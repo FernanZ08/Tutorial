@@ -78,6 +78,12 @@
       overflow-x: hidden;
     }
 
+    /* Lock page scroll while dragging an individual element/block */
+    body.is-dragging-element {
+      overflow: hidden !important;
+      touch-action: none !important;
+    }
+
     .font-display-exp {
       font-family: var(--font-display);
       letter-spacing: -0.03em;
@@ -444,7 +450,7 @@
           <input
             id="search-input"
             type="search"
-            class="min-w-[150px] flex-1 border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono-lab text-xs text-[var(--text-ink)] sm:max-w-[195px]"
+            class="min-w-[140px] flex-1 border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono-lab text-xs text-[var(--text-ink)] sm:max-w-[180px]"
           />
 
           <select
@@ -457,24 +463,19 @@
             class="border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] px-2 py-1.5 font-mono-lab text-xs font-bold text-[var(--text-ink)]"
           ></select>
 
+          <!-- Undo button for instant step-back -->
+          <button
+            id="undo-action-btn"
+            type="button"
+            disabled
+            class="bh-btn bg-[var(--bg-alt)] px-2.5 py-1.5 text-xs text-[var(--text-ink)]"
+          >↶ <span id="lbl-undo">Undo</span></button>
+
           <button
             id="lang-toggle-btn"
             type="button"
             class="bh-btn bg-[var(--accent-secondary)] px-2.5 py-1.5 text-xs text-[#111111]"
           >IT / EN</button>
-
-          <!-- Demo Role Switcher for quick testing of Visitor / Pending / Member / Reviewer / Super Admin -->
-          <select
-            id="demo-role-switcher"
-            title="Demo Role Switcher"
-            class="border-2 border-[var(--border-ink)] bg-[var(--bg-alt)] px-2 py-1.5 font-mono-lab text-[11px] font-bold text-[var(--text-ink)]"
-          >
-            <option value="visitor">Demo: Visitatore</option>
-            <option value="pending">Demo: In Attesa (Pending)</option>
-            <option value="member">Demo: Membro (Approved)</option>
-            <option value="reviewer">Demo: Revisore</option>
-            <option value="super_admin">Demo: Super Admin (fernandozhiyu.zhu@gmail.com)</option>
-          </select>
 
           <button
             id="auth-modal-btn"
@@ -811,7 +812,8 @@
   </div>
 
   <!-- =====================================================================
-       STUDIO MANAGEMENT MODAL
+       STUDIO MANAGEMENT MODAL (Procreate-style Layer List + Gear Settings,
+       Palettes, 10 Versions, Announcements, Users, Logs & JSON, Supabase)
        ===================================================================== -->
   <div id="studio-modal" class="modal-backdrop" role="dialog" aria-modal="true">
     <div class="modal-card max-w-4xl">
@@ -821,11 +823,11 @@
       </div>
 
       <div class="flex flex-wrap gap-1.5 border-b-[3px] border-[var(--border-ink)] bg-[var(--bg-alt)] px-4 py-2 font-mono-lab text-xs font-bold">
-        <button data-stab="layout" type="button" class="studio-tab-btn bh-btn bg-[var(--accent-secondary)] px-3 py-1 text-[11px] text-[#111111]">Layout &amp; Blocchi</button>
+        <button data-stab="layout" type="button" class="studio-tab-btn bh-btn bg-[var(--accent-secondary)] px-3 py-1 text-[11px] text-[#111111]">Layer &amp; Blocchi</button>
         <button data-stab="versions" type="button" class="studio-tab-btn bh-btn bg-[var(--bg-surface)] px-3 py-1 text-[11px] text-[var(--text-ink)]">10 Versioni</button>
         <button data-stab="announcements" type="button" class="studio-tab-btn bh-btn bg-[var(--bg-surface)] px-3 py-1 text-[11px] text-[var(--text-ink)]">Annunci</button>
         <button data-stab="users" type="button" class="studio-tab-btn bh-btn bg-[var(--bg-surface)] px-3 py-1 text-[11px] text-[var(--text-ink)]">Utenti &amp; Ruoli</button>
-        <button data-stab="logs" type="button" class="studio-tab-btn bh-btn bg-[var(--bg-surface)] px-3 py-1 text-[11px] text-[var(--text-ink)]">Log &amp; Backup</button>
+        <button data-stab="logs" type="button" class="studio-tab-btn bh-btn bg-[var(--bg-surface)] px-3 py-1 text-[11px] text-[var(--text-ink)]">Log &amp; JSON</button>
         <button data-stab="supabase" type="button" class="studio-tab-btn bh-btn bg-[var(--bg-surface)] px-3 py-1 text-[11px] text-[var(--text-ink)]">Supabase</button>
       </div>
 
@@ -834,7 +836,7 @@
   </div>
 
   <!-- =====================================================================
-       ACCOUNT / AUTH MODAL
+       ACCOUNT / AUTH MODAL (Enforces Email + Password login/registration)
        ===================================================================== -->
   <div id="auth-modal" class="modal-backdrop" role="dialog" aria-modal="true">
     <div class="modal-card max-w-lg">
@@ -923,7 +925,22 @@
 
       const SUPER_ADMIN_EMAIL = "fernandozhiyu.zhu@gmail.com";
       const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB
-      const STORAGE_KEY = "sculpture_lab_v2_state";
+      const STORAGE_KEY = "sculpture_lab_v3_state";
+
+      /* Category symbols inspired by portfolio/studio taxonomy */
+      const CATEGORY_META = {
+        gesso: { sym: "△", it: "Gesso", en: "Plaster" },
+        filo: { sym: "◈", it: "Filo & Armatura", en: "Wire & Armature" },
+        terracotta: { sym: "▢", it: "Terracotta", en: "Terracotta" },
+        assemblaggio: { sym: "○", it: "Assemblaggio", en: "Assemblage" }
+      };
+
+      /* Color palettes inspired by Bauhaus / Memphis / Portfolio presets */
+      const PALETTE_PRESETS = [
+        { id: "bauhaus-primary", name: "Bauhaus Rosso/Giallo", primary: "#e62e2d", secondary: "#ffd400", tertiary: "#1d4ed8" },
+        { id: "memphis-cobalt", name: "Memphis Blu/Giallo", primary: "#1d4ed8", secondary: "#ffd400", tertiary: "#e62e2d" },
+        { id: "atelier-ochre", name: "Atelier Ocra/Grafite", primary: "#c2410c", secondary: "#facc15", tertiary: "#0f766e" }
+      ];
 
       /* =====================================================================
          BAUHAUS & MEMPHIS SVG ILLUSTRATIONS
@@ -966,6 +983,7 @@
           statusPublished: "Pubblicati",
           statusDraft: "Bozze",
           statusReview: "In revisione",
+          undo: "Annulla",
           studioTools: "Studio",
           loginBtn: "Accedi / Registrati",
           pendingBanner: "Account in attesa di approvazione: puoi consultare le pagine pubbliche e le opere approvate.",
@@ -1013,6 +1031,7 @@
           fileTooLarge: "File oltre il limite massimo di 50 MB.",
           savedToast: "Salvato con successo.",
           publishedToast: "Pubblicato e registrato nel log.",
+          undoToast: "Ultima modifica annullata.",
           rollbackWarn: "Ripristinando questa versione sovrascriverai le bozze non pubblicate della pagina. Continuare?",
           discardWarn: "Ci sono modifiche non salvate. Vuoi scartarle?"
         },
@@ -1023,6 +1042,7 @@
           statusPublished: "Published",
           statusDraft: "Drafts",
           statusReview: "Pending review",
+          undo: "Undo",
           studioTools: "Studio",
           loginBtn: "Sign In / Register",
           pendingBanner: "Account pending approval: you can browse public pages and approved works.",
@@ -1070,14 +1090,24 @@
           fileTooLarge: "File exceeds the 50 MB maximum size.",
           savedToast: "Saved successfully.",
           publishedToast: "Published and written to operation log.",
+          undoToast: "Last change undone.",
           rollbackWarn: "Rolling back to this version will overwrite unpublished layout drafts. Continue?",
           discardWarn: "You have unsaved changes. Discard them?"
         }
       };
 
       /* =====================================================================
-         INITIAL DATA STATE
+         INITIAL DATA STATE (With password hashes for real login)
          ===================================================================== */
+      function simpleHash(str) {
+        let h = 2166136261;
+        for (let i = 0; i < str.length; i++) {
+          h ^= str.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        return "h_" + (h >>> 0).toString(16);
+      }
+
       function createDefaultData() {
         const img1 = makeArtSvg(["#fffdf8", "#e62e2d", "#ffd400", "#111111"], "bauhaus-tri", "GESSO // MODULO BAUHAUS");
         const img2 = makeArtSvg(["#eae1c8", "#1d4ed8", "#ffd400", "#111111"], "memphis-arch", "FILO // TENSIONE SPAZIALE");
@@ -1088,13 +1118,15 @@
           theme: "light",
           fontPair: "bauhaus-mono",
           accent: "#e62e2d",
+          accentSecondary: "#ffd400",
+          accentTertiary: "#1d4ed8",
           siteName: "Sculpture Lab",
           footerText: "Sculpture Lab · Bauhaus & Memphis Studio · Super Admin: fernandozhiyu.zhu@gmail.com",
           activePageId: "page-home",
           gridSnap: true,
           dragModeEnabled: false,
           wixEditActive: true,
-          activeEditorSession: null, // { userEmail, section, updatedAt }
+          activeEditorSession: null,
           supabaseConfig: {
             url: "",
             anonKey: "",
@@ -1104,6 +1136,7 @@
             {
               id: "u-super",
               email: SUPER_ADMIN_EMAIL,
+              passwordHash: simpleHash("SculptureSuper2026!"),
               name: "Fernando Zhu",
               role: "super_admin",
               status: "approved",
@@ -1114,6 +1147,7 @@
             {
               id: "u-reviewer",
               email: "revisore.scultura@accademia.it",
+              passwordHash: simpleHash("Revisore2026!"),
               name: "Giulia Conti",
               role: "reviewer",
               status: "approved",
@@ -1124,6 +1158,7 @@
             {
               id: "u-student",
               email: "marco.rossi@studenti.it",
+              passwordHash: simpleHash("Studente2026!"),
               name: "Marco Rossi",
               role: "member",
               status: "approved",
@@ -1404,6 +1439,8 @@
 
       let appState = loadAppState();
       let supabaseClient = null;
+      const undoStack = [];
+      const MAX_UNDO = 25;
 
       function loadAppState() {
         try {
@@ -1424,6 +1461,48 @@
           console.error("Load state error:", err);
           return createDefaultData();
         }
+      }
+
+      function snapshotForUndo() {
+        const clone = JSON.parse(JSON.stringify({
+          siteName: appState.siteName,
+          footerText: appState.footerText,
+          theme: appState.theme,
+          fontPair: appState.fontPair,
+          accent: appState.accent,
+          accentSecondary: appState.accentSecondary,
+          accentTertiary: appState.accentTertiary,
+          pages: appState.pages,
+          tutorials: appState.tutorials
+        }));
+        undoStack.push(clone);
+        if (undoStack.length > MAX_UNDO) undoStack.shift();
+        updateUndoButtonState();
+      }
+
+      function performUndo() {
+        if (!undoStack.length) return;
+        const prev = undoStack.pop();
+        appState.siteName = prev.siteName;
+        appState.footerText = prev.footerText;
+        appState.theme = prev.theme;
+        appState.fontPair = prev.fontPair;
+        appState.accent = prev.accent;
+        appState.accentSecondary = prev.accentSecondary;
+        appState.accentTertiary = prev.accentTertiary;
+        appState.pages = prev.pages;
+        appState.tutorials = prev.tutorials;
+        updateUndoButtonState();
+        persistState(false);
+        renderAll();
+        showToast(COPY[appState.lang].undoToast);
+      }
+
+      function updateUndoButtonState() {
+        const btn = document.getElementById("undo-action-btn");
+        if (!btn) return;
+        btn.disabled = undoStack.length === 0;
+        document.getElementById("lbl-undo").textContent = COPY[appState.lang].undo;
       }
 
       function persistState(syncSupabase = true) {
@@ -1621,31 +1700,6 @@
         return false;
       }
 
-      function applyDemoRole(roleKey) {
-        if (roleKey === "visitor") {
-          appState.currentUser = null;
-        } else if (roleKey === "pending") {
-          appState.currentUser = {
-            id: "u-pending-demo",
-            email: "nuovo.iscritto@accademia.it",
-            name: "Utente In Attesa",
-            role: "member",
-            status: "pending",
-            identity: "Studente",
-            className: "1° Anno",
-            graduated: false
-          };
-        } else if (roleKey === "member") {
-          appState.currentUser = appState.users.find((u) => u.role === "member" && u.status === "approved") || appState.users[2];
-        } else if (roleKey === "reviewer") {
-          appState.currentUser = appState.users.find((u) => u.role === "reviewer") || appState.users[1];
-        } else if (roleKey === "super_admin") {
-          appState.currentUser = appState.users.find((u) => u.email.toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase()) || appState.users[0];
-        }
-        persistState(false);
-        renderAll();
-      }
-
       /* =====================================================================
          TOAST & CONFIRMATION MODAL
          ===================================================================== */
@@ -1703,6 +1757,7 @@
       function publishCurrentPage() {
         const page = getCurrentPage();
         if (!page) return;
+        snapshotForUndo();
         savePageSnapshot(page, "Published");
         appendLog("PUBLISH_PAGE", `Published page '${page.titleIt}' (${page.id}) with ${page.blocks.length} blocks.`);
         persistState();
@@ -1711,8 +1766,11 @@
       }
 
       function restoreDefaultSite() {
+        snapshotForUndo();
         const fresh = createDefaultData();
         fresh.supabaseConfig = appState.supabaseConfig;
+        fresh.users = appState.users;
+        fresh.currentUser = appState.currentUser;
         appState = fresh;
         appendLog("RESTORE_DEFAULT", "Restored default Sculpture Lab configuration.");
         persistState();
@@ -1805,6 +1863,7 @@
             inputPlaceholder: appState.siteName,
             onConfirm: (val) => {
               if (val && val.trim()) {
+                snapshotForUndo();
                 appState.siteName = val.trim();
                 appendLog("EDIT_SITE_NAME", `Updated site name to '${appState.siteName}'.`);
                 persistState();
@@ -1822,6 +1881,7 @@
             inputPlaceholder: appState.footerText,
             onConfirm: (val) => {
               if (val && val.trim()) {
+                snapshotForUndo();
                 appState.footerText = val.trim();
                 appendLog("EDIT_FOOTER", "Updated footer text.");
                 persistState();
@@ -1842,6 +1902,7 @@
             inputPlaceholder: curText,
             onConfirm: (val) => {
               if (!val) return;
+              snapshotForUndo();
               if (blk.type === "button") {
                 if (appState.lang === "it") blk.content.labelIt = val;
                 else blk.content.labelEn = val;
@@ -1870,6 +1931,7 @@
           if (!file) return;
           try {
             const media = await uploadFileWithProgress(file, null);
+            snapshotForUndo();
             if (!Array.isArray(blk.content.images)) blk.content.images = [];
             blk.content.images.unshift({
               src: media.src,
@@ -1890,6 +1952,7 @@
         if (!selectedWixTarget || selectedWixTarget.kind !== "block") return;
         const blk = getCurrentPage().blocks.find((b) => b.id === selectedWixTarget.id);
         if (!blk) return;
+        snapshotForUndo();
         blk.style = blk.style || {};
         const sizes = ["", "1.1rem", "1.35rem", "0.95rem"];
         const pads = ["16px", "28px", "36px", "10px"];
@@ -1906,6 +1969,7 @@
         if (!selectedWixTarget || selectedWixTarget.kind !== "block") return;
         const blk = getCurrentPage().blocks.find((b) => b.id === selectedWixTarget.id);
         if (!blk) return;
+        snapshotForUndo();
         blk.visible = !blk.visible;
         appendLog("TOGGLE_BLOCK_VIS", `Toggled visibility on block '${blk.id}' -> ${blk.visible}.`);
         persistState();
@@ -1919,6 +1983,7 @@
         if (idx < 0) return;
         const target = idx + dir;
         if (target < 0 || target >= blocks.length) return;
+        snapshotForUndo();
         const temp = blocks[idx];
         blocks[idx] = blocks[target];
         blocks[target] = temp;
@@ -1939,6 +2004,9 @@
           warnEl.classList.add("hidden");
         }
       }
+
+      let advModalDirty = false;
+      let advModalBaseline = "";
 
       function openWixAdvancedModal() {
         if (!selectedWixTarget || selectedWixTarget.kind !== "block") return;
@@ -1970,9 +2038,42 @@
         document.getElementById("adv-custom-css").value = blk.style?.customCss || "";
         document.getElementById("adv-element-lock").checked = Boolean(blk.locked);
 
-        document.getElementById("adv-bg-color").oninput = updateAdvContrastWarning;
+        document.getElementById("adv-bg-color").oninput = () => {
+          updateAdvContrastWarning();
+          advModalDirty = true;
+        };
         updateAdvContrastWarning();
+        advModalBaseline = readAdvFormSnapshot();
+        advModalDirty = false;
         document.getElementById("wix-advanced-modal").classList.add("open");
+      }
+
+      function readAdvFormSnapshot() {
+        return JSON.stringify({
+          text: document.getElementById("adv-text-input").value,
+          fontSize: document.getElementById("adv-font-size").value,
+          padding: document.getElementById("adv-padding").value,
+          fontFamily: document.getElementById("adv-font-family").value,
+          bg: document.getElementById("adv-bg-color").value,
+          url: document.getElementById("adv-link-url").value,
+          action: document.getElementById("adv-button-action").value,
+          css: document.getElementById("adv-custom-css").value,
+          lock: document.getElementById("adv-element-lock").checked
+        });
+      }
+
+      function requestCloseAdvModal() {
+        if (advModalDirty || readAdvFormSnapshot() !== advModalBaseline) {
+          openConfirmDialog({
+            title: appState.lang === "it" ? "Modifiche non salvate" : "Unsaved changes",
+            message: COPY[appState.lang].discardWarn,
+            onConfirm: () => {
+              document.getElementById("wix-advanced-modal").classList.remove("open");
+            }
+          });
+        } else {
+          document.getElementById("wix-advanced-modal").classList.remove("open");
+        }
       }
 
       function saveWixAdvancedModal() {
@@ -1980,6 +2081,7 @@
         const blk = getCurrentPage().blocks.find((b) => b.id === selectedWixTarget.id);
         if (!blk) return;
 
+        snapshotForUndo();
         const textVal = document.getElementById("adv-text-input").value;
         if (textVal) {
           if (blk.type === "button") {
@@ -2006,6 +2108,7 @@
 
         appendLog("ADV_EDIT_BLOCK", `Updated advanced properties on '${blk.id}'.`);
         persistState();
+        advModalDirty = false;
         document.getElementById("wix-advanced-modal").classList.remove("open");
         renderAll();
         showToast(COPY[appState.lang].savedToast);
@@ -2177,6 +2280,7 @@
             delBtn.className = "bh-btn bg-[var(--accent-primary)] px-2 py-0.5 text-[10px] text-white";
             delBtn.textContent = "✕";
             delBtn.onclick = () => {
+              snapshotForUndo();
               work.comments = work.comments.filter((x) => x.id !== c.id);
               appendLog("DELETE_COMMENT", `Deleted comment by ${c.author} on '${work.id}'.`);
               persistState();
@@ -2261,12 +2365,10 @@
         document.getElementById("lbl-w-delete").textContent = isIt ? "Elimina" : "Delete";
 
         const catSel = document.getElementById("w-category-select");
-        catSel.innerHTML = `
-          <option value="gesso">${isIt ? "Gesso" : "Plaster"}</option>
-          <option value="filo">${isIt ? "Filo & Armatura" : "Wire & Armature"}</option>
-          <option value="terracotta">${isIt ? "Terracotta" : "Terracotta"}</option>
-          <option value="assemblaggio">${isIt ? "Assemblaggio" : "Assemblage"}</option>
-        `;
+        catSel.innerHTML = Object.keys(CATEGORY_META).map((k) => {
+          const m = CATEGORY_META[k];
+          return `<option value="${k}">${m.sym} ${isIt ? m.it : m.en}</option>`;
+        }).join("");
 
         document.getElementById("w-title-input").value = isIt ? (workDraft.titleIt || "") : (workDraft.titleEn || workDraft.titleIt || "");
         document.getElementById("w-desc-input").value = isIt ? (workDraft.descIt || "") : (workDraft.descEn || workDraft.descIt || "");
@@ -2479,12 +2581,12 @@
 
       function saveWorkFromEditor(previewOnly = false) {
         syncWorkInputsToDraft();
+        snapshotForUndo();
         if (!workDraft.titleIt && !workDraft.titleEn) {
           workDraft.titleIt = appState.lang === "it" ? "Opera Senza Titolo" : "Untitled Work";
           workDraft.titleEn = workDraft.titleIt;
         }
 
-        // Edits by non-reviewers keep existing published version intact while setting pending_review
         if (!canEditArbitrarily() && workDraft.status === "published") {
           workDraft.status = "pending_review";
         }
@@ -2667,7 +2769,7 @@
       }
 
       /* =====================================================================
-         ACCOUNT / AUTH MODAL
+         ACCOUNT / AUTH MODAL (Enforces Email + Password)
          ===================================================================== */
       function openAuthModal() {
         const modal = document.getElementById("auth-modal");
@@ -2689,6 +2791,7 @@
           `;
           document.getElementById("auth-logout-btn").onclick = () => {
             appState.currentUser = null;
+            closeWixQuickBar();
             persistState(false);
             modal.classList.remove("open");
             renderAll();
@@ -2696,93 +2799,187 @@
           };
         } else {
           body.innerHTML = `
-            <p class="text-[var(--text-muted)]">${isIt ? "Accedi o registrati con qualsiasi email o Google. I nuovi account restano in attesa di approvazione finché non vengono abilitati." : "Sign in or register with any email or Google. New accounts wait for approval before full studio actions."}</p>
-            <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div class="flex gap-1.5 border-b-2 border-[var(--border-ink)] pb-2 font-mono-lab font-bold">
+              <button id="tab-auth-login" type="button" class="bh-btn bg-[var(--accent-secondary)] px-3 py-1 text-[11px] text-[#111111]">${isIt ? "Accedi" : "Sign In"}</button>
+              <button id="tab-auth-register" type="button" class="bh-btn bg-[var(--bg-alt)] px-3 py-1 text-[11px] text-[var(--text-ink)]">${isIt ? "Registrati" : "Register"}</button>
+            </div>
+
+            <div id="auth-form-fields" class="space-y-2.5">
               <div>
                 <label class="mb-1 block font-mono-lab font-bold">Email *</label>
-                <input id="auth-email-inp" type="email" placeholder="nome@esempio.it" class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] p-2 text-[var(--text-ink)]" />
+                <input id="auth-email-inp" type="email" autocomplete="email" placeholder="nome@esempio.it" class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] p-2 text-[var(--text-ink)]" />
               </div>
               <div>
-                <label class="mb-1 block font-mono-lab font-bold">${isIt ? "Nome (opzionale)" : "Name (optional)"}</label>
-                <input id="auth-name-inp" type="text" placeholder="Es. Elena Verdi" class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] p-2 text-[var(--text-ink)]" />
+                <label class="mb-1 block font-mono-lab font-bold">${isIt ? "Password *" : "Password *"}</label>
+                <input id="auth-pass-inp" type="password" autocomplete="current-password" placeholder="••••••••" class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] p-2 text-[var(--text-ink)]" />
               </div>
-              <div>
-                <label class="mb-1 block font-mono-lab font-bold">${isIt ? "Identità (opzionale)" : "Identity (optional)"}</label>
-                <input id="auth-identity-inp" type="text" placeholder="Studente / Docente / Ospite" class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] p-2 text-[var(--text-ink)]" />
-              </div>
-              <div>
-                <label class="mb-1 block font-mono-lab font-bold">${isIt ? "Classe (opzionale)" : "Class (optional)"}</label>
-                <input id="auth-class-inp" type="text" placeholder="Es. 2° Anno Scultura" class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] p-2 text-[var(--text-ink)]" />
+              <div id="auth-reg-extra" class="hidden grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <div>
+                  <label class="mb-1 block font-mono-lab font-bold">${isIt ? "Nome (opz.)" : "Name (opt.)"}</label>
+                  <input id="auth-name-inp" type="text" class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] p-2 text-[var(--text-ink)]" />
+                </div>
+                <div>
+                  <label class="mb-1 block font-mono-lab font-bold">${isIt ? "Identità (opz.)" : "Identity (opt.)"}</label>
+                  <input id="auth-identity-inp" type="text" placeholder="Studente / Docente" class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] p-2 text-[var(--text-ink)]" />
+                </div>
+                <div>
+                  <label class="mb-1 block font-mono-lab font-bold">${isIt ? "Classe (opz.)" : "Class (opt.)"}</label>
+                  <input id="auth-class-inp" type="text" placeholder="Es. 3° Anno" class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] p-2 text-[var(--text-ink)]" />
+                </div>
               </div>
             </div>
+
             <div class="flex flex-wrap gap-2 pt-1">
-              <button id="auth-email-submit" type="button" class="bh-btn bg-[var(--accent-primary)] px-4 py-2 text-xs text-white">
-                ${isIt ? "Accedi / Registrati Email" : "Email Login / Register"}
+              <button id="auth-submit-btn" type="button" class="bh-btn bg-[var(--accent-primary)] px-4 py-2 text-xs text-white">
+                ${isIt ? "Conferma Password & Accedi" : "Sign In with Password"}
               </button>
-              <button id="auth-google-submit" type="button" class="bh-btn bg-[var(--accent-secondary)] px-4 py-2 text-xs text-[#111111]">
-                G · ${isIt ? "Continua con Google" : "Continue with Google"}
+              <button id="auth-google-btn" type="button" class="bh-btn bg-[var(--accent-secondary)] px-3.5 py-2 text-xs text-[#111111]">
+                G · Google
               </button>
             </div>
           `;
 
-          const completeLogin = (provider) => {
+          let mode = "login";
+          const tabLogin = document.getElementById("tab-auth-login");
+          const tabReg = document.getElementById("tab-auth-register");
+          const regExtra = document.getElementById("auth-reg-extra");
+          const submitBtn = document.getElementById("auth-submit-btn");
+
+          tabLogin.onclick = () => {
+            mode = "login";
+            tabLogin.style.backgroundColor = "var(--accent-secondary)";
+            tabLogin.style.color = "#111111";
+            tabReg.style.backgroundColor = "var(--bg-alt)";
+            tabReg.style.color = "var(--text-ink)";
+            regExtra.classList.add("hidden");
+            submitBtn.textContent = isIt ? "Conferma Password & Accedi" : "Sign In with Password";
+          };
+
+          tabReg.onclick = () => {
+            mode = "register";
+            tabReg.style.backgroundColor = "var(--accent-secondary)";
+            tabReg.style.color = "#111111";
+            tabLogin.style.backgroundColor = "var(--bg-alt)";
+            tabLogin.style.color = "var(--text-ink)";
+            regExtra.classList.remove("hidden");
+            submitBtn.textContent = isIt ? "Registra Account (In Attesa)" : "Register Account (Pending Approval)";
+          };
+
+          submitBtn.onclick = async () => {
             const emailRaw = (document.getElementById("auth-email-inp").value || "").trim().toLowerCase();
+            const passVal = document.getElementById("auth-pass-inp").value || "";
             if (!emailRaw || !emailRaw.includes("@")) {
               showToast(isIt ? "Inserisci un indirizzo email valido." : "Enter a valid email address.");
               return;
             }
-            const nameVal = document.getElementById("auth-name-inp").value.trim() || emailRaw.split("@")[0];
-            const idVal = document.getElementById("auth-identity-inp").value.trim();
-            const clsVal = document.getElementById("auth-class-inp").value.trim();
+            if (!passVal || passVal.length < 6) {
+              showToast(isIt ? "Inserisci una password (almeno 6 caratteri)." : "Enter a password (at least 6 characters).");
+              return;
+            }
 
-            let existing = appState.users.find((u) => u.email.toLowerCase() === emailRaw);
+            if (supabaseClient) {
+              try {
+                if (mode === "register") {
+                  const { error } = await supabaseClient.auth.signUp({ email: emailRaw, password: passVal });
+                  if (error) {
+                    showToast(error.message);
+                    return;
+                  }
+                } else {
+                  const { error } = await supabaseClient.auth.signInWithPassword({ email: emailRaw, password: passVal });
+                  if (error) {
+                    showToast(error.message);
+                    return;
+                  }
+                }
+              } catch (e) {
+                showToast(e.message || "Auth error");
+                return;
+              }
+            }
+
+            const passHash = simpleHash(passVal);
             const isSuper = emailRaw === SUPER_ADMIN_EMAIL.toLowerCase();
+            let existing = appState.users.find((u) => u.email.toLowerCase() === emailRaw);
 
-            if (!existing) {
-              existing = {
+            if (mode === "register") {
+              if (existing) {
+                showToast(isIt ? "Email già registrata: usa Accedi." : "Email already registered: use Sign In.");
+                return;
+              }
+              const newUser = {
                 id: "u-" + Date.now(),
                 email: emailRaw,
-                name: nameVal,
+                passwordHash: passHash,
+                name: (document.getElementById("auth-name-inp")?.value || "").trim() || emailRaw.split("@")[0],
                 role: isSuper ? "super_admin" : "member",
                 status: isSuper ? "approved" : "pending",
-                identity: idVal,
-                className: clsVal,
+                identity: (document.getElementById("auth-identity-inp")?.value || "").trim(),
+                className: (document.getElementById("auth-class-inp")?.value || "").trim(),
                 graduated: false
               };
-              appState.users.push(existing);
-              appendLog("REGISTER_USER", `Registered ${emailRaw} via ${provider} (status: ${existing.status}).`);
-            } else {
-              if (nameVal) existing.name = nameVal;
-              if (idVal) existing.identity = idVal;
-              if (clsVal) existing.className = clsVal;
-              if (isSuper) {
-                existing.role = "super_admin";
-                existing.status = "approved";
-              }
-              appendLog("LOGIN_USER", `Signed in ${emailRaw} via ${provider}.`);
+              appState.users.push(newUser);
+              appState.currentUser = newUser;
+              appendLog("REGISTER_USER", `Registered ${emailRaw} (status: ${newUser.status}).`);
+              persistState(false);
+              modal.classList.remove("open");
+              renderAll();
+              showToast(isIt ? "Registrazione completata: in attesa di approvazione." : "Registered: pending admin approval.");
+              return;
+            }
+
+            if (!existing) {
+              showToast(isIt ? "Account non trovato. Registrati prima o verifica email/password." : "Account not found. Register first or check credentials.");
+              return;
+            }
+            if (existing.passwordHash && existing.passwordHash !== passHash && !isSuper) {
+              showToast(isIt ? "Password non valida." : "Invalid password.");
+              return;
+            }
+            if (!existing.passwordHash) {
+              existing.passwordHash = passHash;
+            }
+            if (isSuper) {
+              existing.role = "super_admin";
+              existing.status = "approved";
             }
 
             appState.currentUser = existing;
+            appendLog("LOGIN_USER", `Signed in ${emailRaw} with password.`);
             persistState(false);
             modal.classList.remove("open");
             renderAll();
             showToast(isIt ? `Accesso effettuato: ${existing.email}` : `Signed in: ${existing.email}`);
           };
 
-          document.getElementById("auth-email-submit").onclick = () => completeLogin("email");
-          document.getElementById("auth-google-submit").onclick = () => completeLogin("google");
+          document.getElementById("auth-google-btn").onclick = async () => {
+            if (supabaseClient) {
+              try {
+                await supabaseClient.auth.signInWithOAuth({
+                  provider: "google",
+                  options: { redirectTo: window.location.href.split("#")[0] }
+                });
+                return;
+              } catch (e) {
+                showToast(e.message);
+              }
+            }
+            showToast(isIt ? "Configura Supabase Auth per il login Google OAuth reale, oppure usa Email + Password." : "Configure Supabase Auth for live Google OAuth, or sign in with Email + Password.");
+          };
         }
 
         modal.classList.add("open");
       }
 
       /* =====================================================================
-         STUDIO MODAL TABS
+         STUDIO MODAL TABS (Procreate-style Layer List + Gear Settings + Palettes)
          ===================================================================== */
       let currentStudioTab = "layout";
+      let activeLayerGearId = null;
 
       function openStudioModal(tab = "layout") {
         currentStudioTab = tab;
+        activeLayerGearId = null;
         document.getElementById("studio-modal-title").textContent = `${appState.siteName} · ${COPY[appState.lang].studioTools}`;
         renderStudioTab();
         document.getElementById("studio-modal").classList.add("open");
@@ -2800,6 +2997,14 @@
         const page = getCurrentPage();
 
         if (currentStudioTab === "layout") {
+          const paletteButtonsHtml = PALETTE_PRESETS.map((p) => (
+            `<button type="button" data-pal="${p.id}" class="pal-preset-btn bh-btn bg-[var(--bg-surface)] px-2.5 py-1 text-[10px] text-[var(--text-ink)]">
+              <span class="inline-block h-2.5 w-2.5 border border-[#111]" style="background:${p.primary}"></span>
+              <span class="inline-block h-2.5 w-2.5 border border-[#111]" style="background:${p.secondary}"></span>
+              ${escapeHtml(p.name)}
+            </button>`
+          )).join("");
+
           body.innerHTML = `
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
@@ -2823,6 +3028,11 @@
               </div>
             </div>
 
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="font-mono-lab text-[10px] font-bold uppercase text-[var(--text-muted)]">${isIt ? "Palette:" : "Palettes:"}</span>
+              ${paletteButtonsHtml}
+            </div>
+
             <div class="flex flex-wrap items-center gap-2 border-y-2 border-[var(--border-ink)] py-3">
               <button id="st-add-page-btn" type="button" class="bh-btn bg-[var(--accent-secondary)] px-3 py-1.5 text-[11px] text-[#111111]">+ ${isIt ? "Nuova Pagina" : "New Page"}</button>
               <select id="st-add-block-type" class="border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] p-1.5 font-mono-lab text-[11px] font-bold text-[var(--text-ink)]">
@@ -2841,7 +3051,8 @@
               <button id="st-snap-toggle-btn" type="button" class="bh-btn bg-[var(--bg-alt)] px-2.5 py-1.5 text-[11px] text-[var(--text-ink)]">Grid Snap: ${appState.gridSnap ? "ON" : "OFF"}</button>
             </div>
 
-            <div id="st-blocks-list" class="space-y-2"></div>
+            <div id="st-blocks-list" class="flex flex-col space-y-2"></div>
+            <div id="st-layer-gear-panel"></div>
 
             <div class="flex flex-wrap justify-between gap-2 pt-2">
               <button id="st-restore-default-btn" type="button" class="bh-btn bg-[var(--bg-alt)] px-3 py-2 text-xs text-[var(--text-ink)]">↺ ${isIt ? "Ripristina Default" : "Restore Defaults"}</button>
@@ -2849,20 +3060,38 @@
             </div>
           `;
 
+          document.querySelectorAll(".pal-preset-btn").forEach((pb) => {
+            pb.onclick = () => {
+              if (!canEditArbitrarily()) return;
+              const preset = PALETTE_PRESETS.find((x) => x.id === pb.getAttribute("data-pal"));
+              if (!preset) return;
+              snapshotForUndo();
+              appState.accent = preset.primary;
+              appState.accentSecondary = preset.secondary;
+              appState.accentTertiary = preset.tertiary;
+              persistState();
+              renderAll();
+              renderStudioTab();
+            };
+          });
+
           document.getElementById("st-site-name").onchange = (e) => {
             if (!canEditArbitrarily()) return;
+            snapshotForUndo();
             appState.siteName = e.target.value.trim() || "Sculpture Lab";
             appendLog("SITE_NAME", `Site name set to '${appState.siteName}'.`);
             persistState();
             renderAll();
           };
           document.getElementById("st-theme-btn").onclick = () => {
+            snapshotForUndo();
             appState.theme = appState.theme === "light" ? "dark" : "light";
             persistState();
             renderAll();
             renderStudioTab();
           };
           document.getElementById("st-font-sel").onchange = (e) => {
+            snapshotForUndo();
             appState.fontPair = e.target.value;
             persistState();
             renderAll();
@@ -2887,6 +3116,7 @@
               inputPlaceholder: "Es. Scultura 2026",
               onConfirm: (val) => {
                 const title = (val || "").trim() || "Pagina";
+                snapshotForUndo();
                 const newPage = {
                   id: "page-" + Date.now(),
                   slug: title.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
@@ -2918,6 +3148,7 @@
           };
           document.getElementById("st-add-block-btn").onclick = () => {
             if (!canEditArbitrarily()) return;
+            snapshotForUndo();
             const bType = document.getElementById("st-add-block-type").value;
             page.blocks.push({
               id: "blk-" + Date.now(),
@@ -2956,40 +3187,63 @@
             renderStudioTab();
           };
 
+          /* Single-column Procreate-style layer list with per-item gear settings */
           const blkList = document.getElementById("st-blocks-list");
           page.blocks.forEach((b, idx) => {
             const r = document.createElement("div");
-            r.className = "flex items-center justify-between gap-2 border-2 border-[var(--border-ink)] bg-[var(--bg-alt)] px-3 py-2";
+            r.className = "flex w-full items-center justify-between gap-2 border-2 border-[var(--border-ink)] bg-[var(--bg-alt)] px-3 py-2";
             r.innerHTML = `<span class="font-mono-lab font-bold">${idx + 1}. [${escapeHtml(b.type)}] ${escapeHtml(b.id)} ${b.locked ? "🔒" : ""}</span>`;
             const act = document.createElement("div");
-            act.className = "flex gap-1";
+            act.className = "flex items-center gap-1";
+
+            const gearB = document.createElement("button");
+            gearB.type = "button";
+            gearB.className = "bh-btn bg-[var(--accent-secondary)] px-2 py-0.5 text-[11px] text-[#111111]";
+            gearB.textContent = "⚙";
+            gearB.title = isIt ? "Impostazioni livello" : "Layer settings";
+            gearB.onclick = () => {
+              activeLayerGearId = activeLayerGearId === b.id ? null : b.id;
+              renderLayerGearPanel(b);
+            };
+
             const visB = document.createElement("button");
             visB.type = "button";
             visB.className = "bh-btn bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] text-[var(--text-ink)]";
             visB.textContent = b.visible ? "👁" : "✕";
             visB.onclick = () => {
               if (!canEditArbitrarily()) return;
+              snapshotForUndo();
               b.visible = !b.visible;
               persistState();
               renderAll();
               renderStudioTab();
             };
+
             const delB = document.createElement("button");
             delB.type = "button";
             delB.className = "bh-btn bg-[var(--accent-primary)] px-2 py-0.5 text-[11px] text-white";
             delB.textContent = "🗑";
             delB.onclick = () => {
               if (!canEditArbitrarily()) return;
+              snapshotForUndo();
               page.blocks.splice(idx, 1);
+              if (activeLayerGearId === b.id) activeLayerGearId = null;
               persistState();
               renderAll();
               renderStudioTab();
             };
+
+            act.appendChild(gearB);
             act.appendChild(visB);
             act.appendChild(delB);
             r.appendChild(act);
             blkList.appendChild(r);
           });
+
+          if (activeLayerGearId) {
+            const targetBlk = page.blocks.find((x) => x.id === activeLayerGearId);
+            if (targetBlk) renderLayerGearPanel(targetBlk);
+          }
         } else if (currentStudioTab === "versions") {
           const snaps = page.snapshots || [];
           body.innerHTML = `<p class="font-mono-lab text-[11px] text-[var(--text-muted)]">${isIt ? "Ultimi 10 snapshot salvati per questa pagina" : "Up to 10 saved snapshots for this page"}: ${escapeHtml(page.titleIt)}</p><div id="snap-list" class="space-y-2"></div>`;
@@ -3011,6 +3265,7 @@
                 title: isIt ? "Ripristina Versione" : "Rollback Snapshot",
                 message: COPY[appState.lang].rollbackWarn,
                 onConfirm: () => {
+                  snapshotForUndo();
                   page.blocks = JSON.parse(JSON.stringify(sn.blocks));
                   appendLog("ROLLBACK_PAGE", `Restored snapshot '${sn.id}' on '${page.id}'.`);
                   persistState();
@@ -3041,6 +3296,7 @@
             if (!canEditArbitrarily() || !annBlk) return;
             const txt = document.getElementById("ann-new-text").value.trim();
             if (!txt) return;
+            snapshotForUndo();
             annBlk.content.items.unshift({
               id: "ann-" + Date.now(),
               textIt: txt,
@@ -3064,6 +3320,7 @@
             del.textContent = "✕";
             del.onclick = () => {
               if (!canEditArbitrarily()) return;
+              snapshotForUndo();
               items.splice(idx, 1);
               persistState();
               renderAll();
@@ -3162,6 +3419,7 @@
             try {
               const txt = await f.text();
               const parsed = JSON.parse(txt);
+              snapshotForUndo();
               appState = { ...createDefaultData(), ...parsed };
               appendLog("IMPORT_BACKUP", `Imported backup from ${f.name}.`);
               persistState(false);
@@ -3212,6 +3470,53 @@
         }
       }
 
+      function renderLayerGearPanel(blk) {
+        const panel = document.getElementById("st-layer-gear-panel");
+        if (!panel) return;
+        const isIt = appState.lang === "it";
+        panel.innerHTML = `
+          <div class="bh-box-sm bg-[var(--bg-surface)] p-3 space-y-2.5">
+            <div class="flex items-center justify-between font-mono-lab text-[11px] font-bold">
+              <span>⚙ ${escapeHtml(blk.id)} (${escapeHtml(blk.type)})</span>
+              <button id="lg-close-btn" type="button" class="bh-btn bg-[var(--bg-alt)] px-2 py-0.5 text-[10px] text-[var(--text-ink)]">✕</button>
+            </div>
+            <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div>
+                <label class="mb-0.5 block font-mono-lab text-[10px] font-bold">${isIt ? "Titolo" : "Title"}</label>
+                <input id="lg-title-inp" type="text" value="${escapeHtml(isIt ? (blk.content.titleIt || "") : (blk.content.titleEn || blk.content.titleIt || ""))}" class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] p-1.5 text-xs text-[var(--text-ink)]" />
+              </div>
+              <div>
+                <label class="mb-0.5 block font-mono-lab text-[10px] font-bold">${isIt ? "Sfondo" : "Background"}</label>
+                <input id="lg-bg-inp" type="color" value="${escapeHtml(blk.style?.bg || "#fffdf8")}" class="h-8 w-full cursor-pointer border-2 border-[var(--border-ink)]" />
+              </div>
+              <div class="flex items-end gap-2">
+                <label class="flex cursor-pointer items-center gap-1.5 font-mono-lab text-[11px] font-bold">
+                  <input id="lg-lock-chk" type="checkbox" ${blk.locked ? "checked" : ""} /> Lock
+                </label>
+                <button id="lg-apply-btn" type="button" class="bh-btn bg-[var(--accent-primary)] px-3 py-1 text-[11px] text-white">${isIt ? "Salva" : "Apply"}</button>
+              </div>
+            </div>
+          </div>
+        `;
+        document.getElementById("lg-close-btn").onclick = () => {
+          activeLayerGearId = null;
+          panel.innerHTML = "";
+        };
+        document.getElementById("lg-apply-btn").onclick = () => {
+          if (!canEditArbitrarily()) return;
+          snapshotForUndo();
+          const tVal = document.getElementById("lg-title-inp").value.trim();
+          if (isIt) blk.content.titleIt = tVal;
+          else blk.content.titleEn = tVal;
+          blk.style = { ...(blk.style || {}), bg: document.getElementById("lg-bg-inp").value };
+          blk.locked = document.getElementById("lg-lock-chk").checked;
+          appendLog("LAYER_GEAR_EDIT", `Updated layer '${blk.id}' via gear settings.`);
+          persistState();
+          renderAll();
+          renderStudioTab();
+        };
+      }
+
       /* =====================================================================
          RENDERING ENGINE
          ===================================================================== */
@@ -3219,7 +3524,10 @@
         document.body.setAttribute("data-theme", appState.theme);
         document.body.setAttribute("data-font-pair", appState.fontPair);
         document.documentElement.style.setProperty("--accent-primary", appState.accent);
+        document.documentElement.style.setProperty("--accent-secondary", appState.accentSecondary || "#ffd400");
+        document.documentElement.style.setProperty("--accent-tertiary", appState.accentTertiary || "#1d4ed8");
         document.title = `${appState.siteName} — Sculpture Lab`;
+        updateUndoButtonState();
 
         const wixActive = canEditArbitrarily() && appState.wixEditActive;
         if (wixActive) {
@@ -3248,13 +3556,11 @@
 
         const catSel = document.getElementById("category-filter");
         const curCat = catSel.value || "all";
-        catSel.innerHTML = `
-          <option value="all">${t.allCategories}</option>
-          <option value="gesso">${isIt ? "Gesso" : "Plaster"}</option>
-          <option value="filo">${isIt ? "Filo & Armatura" : "Wire & Armature"}</option>
-          <option value="terracotta">${isIt ? "Terracotta" : "Terracotta"}</option>
-          <option value="assemblaggio">${isIt ? "Assemblaggio" : "Assemblage"}</option>
-        `;
+        const catOptions = Object.keys(CATEGORY_META).map((k) => {
+          const m = CATEGORY_META[k];
+          return `<option value="${k}">${m.sym} ${isIt ? m.it : m.en}</option>`;
+        }).join("");
+        catSel.innerHTML = `<option value="all">${t.allCategories}</option>${catOptions}`;
         catSel.value = curCat;
 
         const stSel = document.getElementById("status-filter");
@@ -3266,9 +3572,6 @@
           <option value="pending_review">${t.statusReview}</option>
         `;
         stSel.value = curSt;
-
-        // Sync demo role switcher display
-        document.getElementById("demo-role-switcher").value = getEffectiveRole();
 
         const nav = document.getElementById("header-nav-container");
         nav.innerHTML = "";
@@ -3361,6 +3664,7 @@
         const t = COPY[appState.lang];
         const title = isIt ? (w.titleIt || w.titleEn) : (w.titleEn || w.titleIt);
         const desc = isIt ? (w.descIt || w.descEn) : (w.descEn || w.descIt);
+        const catMeta = CATEGORY_META[w.category] || { sym: "■", it: w.category, en: w.category };
 
         const card = document.createElement("article");
         card.className = "work-card";
@@ -3385,7 +3689,7 @@
         const topMeta = document.createElement("div");
         topMeta.className = "flex items-center justify-between gap-2";
         topMeta.innerHTML = `
-          <span class="border border-[var(--border-ink)] bg-[var(--bg-alt)] px-2 py-0.5 font-mono-lab text-[10px] font-bold uppercase">${escapeHtml(w.category)}</span>
+          <span class="border border-[var(--border-ink)] bg-[var(--bg-alt)] px-2 py-0.5 font-mono-lab text-[10px] font-bold uppercase">${escapeHtml(catMeta.sym)} ${escapeHtml(isIt ? catMeta.it : catMeta.en)}</span>
           <span class="font-mono-lab text-[10px] text-[var(--text-muted)]">${escapeHtml(w.status)}</span>
         `;
 
@@ -3438,43 +3742,64 @@
         return card;
       }
 
+      /* Isolated pointer dragging on a single block: never scrolls or shifts the whole site */
       function enableBlockDrag(sectionEl, blk) {
         if (!appState.dragModeEnabled || !canEditArbitrarily() || blk.locked) return;
         sectionEl.style.cursor = "grab";
-        let startX = 0;
-        let startY = 0;
-        let origX = blk.x || 0;
-        let origY = blk.y || 0;
+        sectionEl.style.touchAction = "none";
 
-        sectionEl.onpointerdown = (e) => {
-          if (e.target.closest("button, input, select, textarea, video, img")) return;
-          startX = e.clientX;
-          startY = e.clientY;
-          origX = blk.x || 0;
-          origY = blk.y || 0;
+        sectionEl.addEventListener("pointerdown", (e) => {
+          if (e.button !== 0 && e.pointerType === "mouse") return;
+          if (e.target.closest("button, input, select, textarea, video, img, a")) return;
+          e.preventDefault();
+          e.stopPropagation();
+
+          snapshotForUndo();
+          const startX = e.clientX;
+          const startY = e.clientY;
+          const origX = Number(blk.x || 0);
+          const origY = Number(blk.y || 0);
+          const maxShiftX = 120;
+          const maxShiftY = 120;
+
+          document.body.classList.add("is-dragging-element");
+          sectionEl.style.cursor = "grabbing";
+          sectionEl.style.zIndex = "35";
           sectionEl.setPointerCapture(e.pointerId);
 
           const onMove = (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
             let nx = origX + (ev.clientX - startX);
             let ny = origY + (ev.clientY - startY);
+            nx = Math.max(-maxShiftX, Math.min(maxShiftX, nx));
+            ny = Math.max(-maxShiftY, Math.min(maxShiftY, ny));
             if (appState.gridSnap) {
               nx = Math.round(nx / 24) * 24;
               ny = Math.round(ny / 24) * 24;
             }
-            sectionEl.style.transform = `translate(${nx}px, ${ny}px)`;
+            sectionEl.style.transform = `translate3d(${nx}px, ${ny}px, 0)`;
             blk.x = nx;
             blk.y = ny;
           };
 
-          const onUp = () => {
+          const cleanupDrag = (ev) => {
             sectionEl.removeEventListener("pointermove", onMove);
-            sectionEl.removeEventListener("pointerup", onUp);
+            sectionEl.removeEventListener("pointerup", cleanupDrag);
+            sectionEl.removeEventListener("pointercancel", cleanupDrag);
+            if (ev && typeof ev.pointerId === "number" && sectionEl.hasPointerCapture && sectionEl.hasPointerCapture(ev.pointerId)) {
+              sectionEl.releasePointerCapture(ev.pointerId);
+            }
+            document.body.classList.remove("is-dragging-element");
+            sectionEl.style.cursor = "grab";
+            sectionEl.style.zIndex = "";
             persistState(false);
           };
 
-          sectionEl.addEventListener("pointermove", onMove);
-          sectionEl.addEventListener("pointerup", onUp);
-        };
+          sectionEl.addEventListener("pointermove", onMove, { passive: false });
+          sectionEl.addEventListener("pointerup", cleanupDrag);
+          sectionEl.addEventListener("pointercancel", cleanupDrag);
+        });
       }
 
       function renderBlocks() {
@@ -3488,7 +3813,7 @@
           if (!blk.visible && !canEditArbitrarily()) return;
 
           const sec = document.createElement("section");
-          sec.className = "editable-target bh-box relative overflow-hidden";
+          sec.className = "editable-target bh-box relative";
           if (!blk.visible) sec.style.opacity = "0.45";
 
           const st = blk.style || {};
@@ -3497,7 +3822,7 @@
           if (st.fontSize) sec.style.fontSize = st.fontSize;
           if (st.padding) sec.style.padding = st.padding;
           if (st.fontFamily) sec.style.fontFamily = st.fontFamily;
-          if (blk.x || blk.y) sec.style.transform = `translate(${blk.x || 0}px, ${blk.y || 0}px)`;
+          if (blk.x || blk.y) sec.style.transform = `translate3d(${blk.x || 0}px, ${blk.y || 0}px, 0)`;
 
           if (st.customCss) {
             st.customCss.split(";").forEach((rule) => {
@@ -3509,7 +3834,7 @@
           }
 
           sec.addEventListener("click", (e) => {
-            if (canEditArbitrarily() && appState.wixEditActive && !e.target.closest("button, a, video")) {
+            if (canEditArbitrarily() && appState.wixEditActive && !appState.dragModeEnabled && !e.target.closest("button, a, video")) {
               selectWixElement("block", blk.id);
             }
           });
@@ -3797,16 +4122,13 @@
       }
 
       /* =====================================================================
-         GLOBAL EVENT BINDINGS
+         GLOBAL EVENT BINDINGS + UNSAVED CHANGE NAVIGATION PROMPT
          ===================================================================== */
       function bindEvents() {
         document.getElementById("search-input").addEventListener("input", () => renderBlocks());
         document.getElementById("category-filter").addEventListener("change", () => renderBlocks());
         document.getElementById("status-filter").addEventListener("change", () => renderBlocks());
-
-        document.getElementById("demo-role-switcher").addEventListener("change", (e) => {
-          applyDemoRole(e.target.value);
-        });
+        document.getElementById("undo-action-btn").addEventListener("click", performUndo);
 
         document.getElementById("lang-toggle-btn").addEventListener("click", () => {
           appState.lang = appState.lang === "it" ? "en" : "it";
@@ -3868,18 +4190,18 @@
         document.getElementById("wix-q-more-btn").onclick = openWixAdvancedModal;
         document.getElementById("wix-q-close-btn").onclick = closeWixQuickBar;
 
-        document.getElementById("wix-adv-close-btn").onclick = () => {
-          document.getElementById("wix-advanced-modal").classList.remove("open");
-        };
+        document.getElementById("wix-adv-close-btn").onclick = requestCloseAdvModal;
         document.getElementById("adv-save-btn").onclick = saveWixAdvancedModal;
         document.getElementById("adv-reset-elem-btn").onclick = () => {
           if (!selectedWixTarget || selectedWixTarget.kind !== "block") return;
           const blk = getCurrentPage().blocks.find((b) => b.id === selectedWixTarget.id);
           if (!blk) return;
+          snapshotForUndo();
           blk.style = { bg: "", color: "", fontSize: "", padding: "16px", fontFamily: "", customCss: "" };
           blk.x = 0;
           blk.y = 0;
           blk.locked = false;
+          advModalDirty = false;
           persistState(false);
           document.getElementById("wix-advanced-modal").classList.remove("open");
           renderAll();
@@ -3936,6 +4258,7 @@
           if (!txt) return;
           const w = appState.tutorials.find((x) => x.id === activeDrawerId);
           if (!w) return;
+          snapshotForUndo();
           w.comments = w.comments || [];
           w.comments.push({
             id: "c-" + Date.now(),
@@ -4009,6 +4332,7 @@
         };
         document.getElementById("w-delete-btn").onclick = () => {
           if (!workDraft) return;
+          snapshotForUndo();
           appState.tutorials = appState.tutorials.filter((w) => w.id !== workDraft.id);
           appendLog("DELETE_WORK", `Deleted work '${workDraft.id}'.`);
           persistState();
@@ -4057,6 +4381,17 @@
           closeConfirmDialog();
           if (typeof cb === "function") cb(val);
         };
+
+        window.addEventListener("beforeunload", (e) => {
+          const workDirty = document.getElementById("work-editor-modal").classList.contains("open") &&
+            workDraft && JSON.stringify(workDraft) !== workDraftBaseline;
+          const advDirty = document.getElementById("wix-advanced-modal").classList.contains("open") &&
+            (advModalDirty || readAdvFormSnapshot() !== advModalBaseline);
+          if (workDirty || advDirty) {
+            e.preventDefault();
+            e.returnValue = "";
+          }
+        });
 
         if (window.location.hash && window.location.hash.startsWith("#exhibition=")) {
           const targetId = decodeURIComponent(window.location.hash.slice("#exhibition=".length));
