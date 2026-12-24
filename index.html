@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="it">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title id="docTitle">Sculpture Lab</title>
+<title id="docTitle">Laboratorio di Scultura</title>
 <link id="gfontLink" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;700&family=Inter:wght@400;600&family=Lora:wght@400;600&family=Playfair+Display:wght@600;700&display=swap">
 <style>
 :root{
@@ -53,13 +53,13 @@ footer.site-footer{margin-top:36px;padding-top:16px;border-top:1px solid var(--b
 <div class="wrap">
   <header class="topbar">
     <div>
-      <h1 id="siteNameHeading">Sculpture Lab</h1>
+      <h1 id="siteNameHeading">Laboratorio di Scultura</h1>
       <div id="annBar"></div>
     </div>
     <div class="row" id="headerRight"></div>
   </header>
 
-  <nav id="nav" aria-label="Main Menu"></nav>
+  <nav id="nav" aria-label="Menu"></nav>
   <main id="app">Loading…</main>
   <footer class="site-footer" id="siteFooter"></footer>
 </div>
@@ -73,8 +73,157 @@ const MAX_FILE_BYTES = 50 * 1024 * 1024;
 
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
+/* --- Bilingual I18N (Italiano / English) --- */
+let lang = localStorage.getItem('lab_lang') === 'en' ? 'en' : 'it';
+
+const I18N = {
+  it: {
+    site_default: 'Laboratorio di Scultura',
+    tutorials: 'Tutorial',
+    featured: 'In evidenza',
+    exhibition: 'Mostra & QR',
+    profile: 'Profilo',
+    mine: 'I miei',
+    review: 'Revisione',
+    editor: 'Modifica sito',
+    editor_on: 'Modifica sito (ATTIVO)',
+    users: 'Account & Log',
+    login: 'Accedi',
+    logout: 'Esci',
+    notifications: 'Notifiche',
+    no_notifications: 'Nessuna notifica.',
+    visitor: 'Modalità visitatore',
+    pending: 'in attesa',
+    search_ph: 'Cerca per titolo, categoria, materiale, tecnica…',
+    all_cats: 'Tutte le categorie',
+    no_tut: 'Nessun tutorial trovato.',
+    featured_h2: 'Opere e tutorial in evidenza',
+    no_featured: 'Nessun elemento in evidenza.',
+    new_tut: 'Nuovo tutorial',
+    edit_tut: 'Modifica tutorial (richiede approvazione)',
+    online_notice: 'La versione attualmente pubblicata resterà online finché questa modifica non verrà approvata.',
+    title_ph: 'Titolo',
+    desc_ph: 'Descrizione',
+    steps_ph: 'Passaggi (una fase per riga)',
+    tech_ph: 'Tecnica',
+    year_ph: 'Anno scolastico',
+    signature: 'Firma autore:',
+    media_lbl: 'Foto e video (massimo 50 MB per file):',
+    rm_media: 'Rimuovi media esistenti',
+    rm_media_msg: 'I media precedenti verranno rimossi al salvataggio.',
+    save_draft: 'Salva bozza',
+    submit: 'Invia per approvazione',
+    preview: 'Anteprima',
+    edit: 'Modifica',
+    del: 'Elimina',
+    del_tut: 'Elimina tutorial',
+    confirm_del_tut: 'Eliminare definitivamente questo tutorial?',
+    like: 'Mi piace',
+    save: 'Salva',
+    saved: 'Salvato',
+    comment_ph: 'Scrivi un commento…',
+    post_comment: 'Invia commento',
+    sign_in_like: 'Accedi per mettere Mi piace.',
+    sign_in_save: 'Accedi per salvare.',
+    login_h2: 'Accedi o registrati',
+    sign_in_google: 'Accedi con Google',
+    register: 'Registrati',
+    reg_sent: 'Registrazione inviata. Controlla la tua email e attendi l’approvazione.',
+    prof_h2: 'Profilo personale',
+    prof_wait: 'Account in attesa di approvazione da parte del super amministratore.',
+    save_prof: 'Salva profilo',
+    prof_saved: 'Profilo salvato.',
+    saved_tuts: 'Tutorial salvati',
+    no_saved: 'Nessun tutorial salvato.',
+    review_pending: 'In attesa di approvazione',
+    review_pub: 'Tutorial pubblicati (gestione)',
+    approve: 'Approva e pubblica',
+    reject: 'Rifiuta',
+    reject_reason: 'Motivo del rifiuto (facoltativo)',
+    step_label: 'Fase',
+    notice_prefix: 'Avviso: '
+  },
+  en: {
+    site_default: 'Sculpture Lab',
+    tutorials: 'Tutorials',
+    featured: 'Featured',
+    exhibition: 'Exhibition & QR',
+    profile: 'Profile',
+    mine: 'My Tutorials',
+    review: 'Review',
+    editor: 'Edit Site',
+    editor_on: 'Edit Site (ON)',
+    users: 'Accounts & Logs',
+    login: 'Sign In',
+    logout: 'Sign Out',
+    notifications: 'Notifications',
+    no_notifications: 'No notifications.',
+    visitor: 'Visitor mode',
+    pending: 'pending',
+    search_ph: 'Search by title, category, material, technique…',
+    all_cats: 'All categories',
+    no_tut: 'No tutorials found.',
+    featured_h2: 'Featured Works & Tutorials',
+    no_featured: 'No featured items yet.',
+    new_tut: 'New Tutorial',
+    edit_tut: 'Edit Tutorial (requires approval)',
+    online_notice: 'The currently published version stays online until this edit is approved.',
+    title_ph: 'Title',
+    desc_ph: 'Description',
+    steps_ph: 'Steps (one per line)',
+    tech_ph: 'Technique',
+    year_ph: 'School year',
+    signature: 'Author Signature:',
+    media_lbl: 'Photos & Videos (max 50 MB per file):',
+    rm_media: 'Remove Existing Media',
+    rm_media_msg: 'Previous media will be removed on save.',
+    save_draft: 'Save Draft',
+    submit: 'Submit for Approval',
+    preview: 'Preview',
+    edit: 'Edit',
+    del: 'Delete',
+    del_tut: 'Delete Tutorial',
+    confirm_del_tut: 'Permanently delete this tutorial?',
+    like: 'Like',
+    save: 'Save',
+    saved: 'Saved',
+    comment_ph: 'Write a comment…',
+    post_comment: 'Post Comment',
+    sign_in_like: 'Sign in to like this tutorial.',
+    sign_in_save: 'Sign in to save this tutorial.',
+    login_h2: 'Sign In or Register',
+    sign_in_google: 'Sign in with Google',
+    register: 'Register',
+    reg_sent: 'Registration sent. Check your email and wait for approval.',
+    prof_h2: 'Profile',
+    prof_wait: 'Your account is pending approval by the super admin.',
+    save_prof: 'Save Profile',
+    prof_saved: 'Profile saved.',
+    saved_tuts: 'Saved Tutorials',
+    no_saved: 'No saved tutorials.',
+    review_pending: 'Pending Approval',
+    review_pub: 'Published Tutorials (Manage)',
+    approve: 'Approve & Publish',
+    reject: 'Reject',
+    reject_reason: 'Rejection reason (optional)',
+    step_label: 'Step',
+    notice_prefix: 'Notice: '
+  }
+};
+
+const t = key => (I18N[lang] && I18N[lang][key]) || I18N.it[key] || key;
+
+function setLang(newLang) {
+  lang = newLang === 'en' ? 'en' : 'it';
+  localStorage.setItem('lab_lang', lang);
+  document.documentElement.lang = lang;
+  renderHeaderRight();
+  applyThemeAndShell();
+  navigate(activeRoute);
+}
+
 const DEFAULT_CONFIG = {
-  siteName: 'Sculpture Lab',
+  siteName: 'Laboratorio di Scultura',
   bg: '#e9e7e2',
   fg: '#20242a',
   acc: '#1f4e8c',
@@ -82,18 +231,18 @@ const DEFAULT_CONFIG = {
   fontHead: "'Cormorant Garamond', Georgia, serif",
   fontBody: "'Lora', Georgia, serif",
   menuItems: [
-    { id: 'home', label: 'Tutorials', type: 'builtin', target: 'home' },
-    { id: 'featured', label: 'Featured', type: 'builtin', target: 'featured' },
-    { id: 'exhibition', label: 'Exhibition & QR', type: 'builtin', target: 'exhibition' }
+    { id: 'home', label: 'Tutorial', type: 'builtin', target: 'home' },
+    { id: 'featured', label: 'In evidenza', type: 'builtin', target: 'featured' },
+    { id: 'exhibition', label: 'Mostra & QR', type: 'builtin', target: 'exhibition' }
   ],
   customPages: [],
   homeBlocks: [
-    { id: 'b-intro', type: 'text', title: 'Welcome to the Lab', text: 'A dedicated space for sculpture tutorials, processes, and materials.', x: 12, y: 12, w: 680, locked: false }
+    { id: 'b-intro', type: 'text', title: 'Benvenuti in Laboratorio', text: 'Spazio dedicato ai tutorial, processi di lavorazione e materiali della scultura.', x: 12, y: 12, w: 680, locked: false }
   ],
   announcement: { enabled: false, text: '', startAt: '', endAt: '' },
   featuredIds: [],
-  exhibition: { title: 'Lab Exhibition', subtitle: 'Scan the QR code to open the exhibition page.', note: '' },
-  footerText: 'Sculpture Lab · Archives and artworks preserved.',
+  exhibition: { title: 'Mostra del Laboratorio', subtitle: 'Scansiona il codice QR per aprire la pagina della mostra.', note: '' },
+  footerText: 'Laboratorio di Scultura · Archivi e opere conservati.',
   staffPerms: { announcement: true, featured: true, exhibition: true }
 };
 
@@ -184,8 +333,8 @@ function applyThemeAndShell() {
   root.style.setProperty('--font-head', c.fontHead || DEFAULT_CONFIG.fontHead);
   root.style.setProperty('--font-body', c.fontBody || DEFAULT_CONFIG.fontBody);
 
-  $('docTitle').textContent = c.siteName || DEFAULT_CONFIG.siteName;
-  $('siteNameHeading').textContent = c.siteName || DEFAULT_CONFIG.siteName;
+  $('docTitle').textContent = c.siteName || t('site_default');
+  $('siteNameHeading').textContent = c.siteName || t('site_default');
 
   const annBox = $('annBar');
   annBox.textContent = '';
@@ -194,7 +343,7 @@ function applyThemeAndShell() {
   const inWindow = (!ann.startAt || now >= new Date(ann.startAt).getTime()) &&
                    (!ann.endAt || now <= new Date(ann.endAt).getTime());
   if (ann.enabled && ann.text && inWindow) {
-    const d = el('div', 'Notice: ' + ann.text, annBox);
+    const d = el('div', t('notice_prefix') + ann.text, annBox);
     d.className = 'notice';
   }
 
@@ -206,38 +355,41 @@ function renderNav() {
   const n = $('nav');
   n.textContent = '';
   const c = activeConfig();
+  const builtinLabels = { home: t('tutorials'), featured: t('featured'), exhibition: t('exhibition') };
+
   (c.menuItems || []).forEach(item => {
-    const b = el('button', item.label, n);
+    const lbl = item.type === 'builtin' && builtinLabels[item.target] ? builtinLabels[item.target] : item.label;
+    const b = el('button', lbl, n);
     if (activeRoute === item.target) b.classList.add('active');
     b.onclick = () => navigate(item.target);
   });
 
   if (me) {
-    const bProf = el('button', 'Profile', n);
+    const bProf = el('button', t('profile'), n);
     if (activeRoute === 'profile') bProf.classList.add('active');
     bProf.onclick = () => navigate('profile');
 
     if (me.approvato) {
-      const bMine = el('button', 'My Tutorials', n);
+      const bMine = el('button', t('mine'), n);
       if (activeRoute === 'mine') bMine.classList.add('active');
       bMine.onclick = () => navigate('mine');
     }
     if (isReviewer()) {
-      const bRev = el('button', 'Review', n);
+      const bRev = el('button', t('review'), n);
       if (activeRoute === 'review') bRev.classList.add('active');
       bRev.onclick = () => navigate('review');
 
-      const bEd = el('button', editMode ? 'Edit Site (ON)' : 'Edit Site', n);
+      const bEd = el('button', editMode ? t('editor_on') : t('editor'), n);
       if (activeRoute === 'editor') bEd.classList.add('active');
       bEd.onclick = () => navigate('editor');
     }
     if (isSuper()) {
-      const bUsr = el('button', 'Accounts & Logs', n);
+      const bUsr = el('button', t('users'), n);
       if (activeRoute === 'users') bUsr.classList.add('active');
       bUsr.onclick = () => navigate('users');
     }
   } else {
-    const bLog = el('button', 'Sign In', n);
+    const bLog = el('button', t('login'), n);
     if (activeRoute === 'login') bLog.classList.add('active');
     bLog.onclick = () => navigate('login');
   }
@@ -246,14 +398,25 @@ function renderNav() {
 function renderHeaderRight() {
   const hr = $('headerRight');
   hr.textContent = '';
+
+  const langSel = el('select', '', hr);
+  langSel.style.width = 'auto';
+  langSel.style.padding = '5px 8px';
+  [['it', 'Italiano'], ['en', 'English']].forEach(([code, label]) => {
+    const opt = el('option', label, langSel);
+    opt.value = code;
+  });
+  langSel.value = lang;
+  langSel.onchange = () => setLang(langSel.value);
+
   if (!me) {
-    el('span', 'Visitor mode', hr).className = 'badge';
+    el('span', t('visitor'), hr).className = 'badge';
     return;
   }
-  const bBell = el('button', 'Notifications', hr, 'ghost');
+  const bBell = el('button', t('notifications'), hr, 'ghost');
   bBell.onclick = showNotifications;
-  el('span', `${me.email} (${me.ruolo}${me.approvato ? '' : ', pending'})`, hr).className = 'badge';
-  btn('Sign Out', async () => {
+  el('span', `${me.email} (${me.ruolo}${me.approvato ? '' : ', ' + t('pending')})`, hr).className = 'badge';
+  btn(t('logout'), async () => {
     await db.auth.signOut();
     location.reload();
   }, hr, 'secondary');
@@ -337,7 +500,7 @@ function renderBlocksContainer(container, blocks, pageKey) {
         blk.locked = !blk.locked;
         renderBlocksContainer(container, blocks, pageKey);
       }, bar, 'ghost');
-      btn('Delete', () => {
+      btn(t('del'), () => {
         const idx = blocks.findIndex(x => x.id === blk.id);
         if (idx >= 0) blocks.splice(idx, 1);
         renderBlocksContainer(container, blocks, pageKey);
@@ -404,7 +567,7 @@ async function renderTutorialCard(row, parent, allowModDelete = false) {
     const ol = el('ol', '', art);
     c.passaggi.forEach((step, idx) => {
       const li = el('li', '', ol);
-      el('strong', `Step ${idx + 1}: `, li);
+      el('strong', `${t('step_label')} ${idx + 1}: `, li);
       el('span', step, li);
     });
   }
@@ -429,23 +592,23 @@ async function renderTutorialCard(row, parent, allowModDelete = false) {
 
     const actRow = el('div', '', art);
     actRow.className = 'row';
-    btn(`${iLiked ? '♥' : '♡'} Like (${likeCount})`, async () => {
-      if (!me) return alert('Sign in to like this tutorial.');
+    btn(`${iLiked ? '♥' : '♡'} ${t('like')} (${likeCount})`, async () => {
+      if (!me) return alert(t('sign_in_like'));
       if (iLiked) await db.from('tutorial_likes').delete().eq('tutorial_id', row.id).eq('user_id', me.id);
       else await db.from('tutorial_likes').insert({ tutorial_id: row.id, user_id: me.id });
       navigate(activeRoute);
     }, actRow, iLiked ? '' : 'ghost');
 
-    btn(iSaved ? '★ Saved' : '☆ Save', async () => {
-      if (!me) return alert('Sign in to save this tutorial.');
+    btn(iSaved ? `★ ${t('saved')}` : `☆ ${t('save')}`, async () => {
+      if (!me) return alert(t('sign_in_save'));
       if (iSaved) await db.from('tutorial_bookmarks').delete().eq('tutorial_id', row.id).eq('user_id', me.id);
       else await db.from('tutorial_bookmarks').insert({ tutorial_id: row.id, user_id: me.id });
       navigate(activeRoute);
     }, actRow, iSaved ? '' : 'ghost');
 
     if (allowModDelete && isReviewer()) {
-      btn('Delete Tutorial', async () => {
-        if (!confirm('Permanently delete this tutorial?')) return;
+      btn(t('del_tut'), async () => {
+        if (!confirm(t('confirm_del_tut'))) return;
         ok(await db.from('tutorials').delete().eq('id', row.id));
         await logAction('delete_tutorial', row.id);
         navigate(activeRoute);
@@ -474,8 +637,8 @@ async function renderTutorialCard(row, parent, allowModDelete = false) {
 
     if (me) {
       const inpC = el('input', '', cBox);
-      inpC.placeholder = 'Write a comment…';
-      btn('Post Comment', async () => {
+      inpC.placeholder = t('comment_ph');
+      btn(t('post_comment'), async () => {
         if (!inpC.value.trim()) return;
         const nome = me.nome?.trim() || me.email;
         ok(await db.from('tutorial_comments').insert({ tutorial_id: row.id, user_id: me.id, autore_nome: nome, corpo: inpC.value.trim() }));
@@ -491,9 +654,9 @@ async function viewHome() {
   renderBlocksContainer(a, activeConfig().homeBlocks || [], 'home');
 
   const q = el('input', '', a);
-  q.placeholder = 'Search by title, category, material, technique…';
+  q.placeholder = t('search_ph');
   const catSel = el('select', '', a);
-  ['All categories', 'Figurative Sculpture', 'Bas-relief', 'Molding & Casting', 'Mixed Media'].forEach(x => el('option', x, catSel).value = x);
+  [t('all_cats'), 'Figurative Sculpture', 'Bas-relief', 'Molding & Casting', 'Mixed Media'].forEach(x => el('option', x, catSel).value = x);
 
   const list = el('div', '', a);
   const rows = ok(await db.from('pubblicati').select());
@@ -504,12 +667,12 @@ async function viewHome() {
     const cf = catSel.value;
     const matched = (rows || []).filter(r => {
       const p = r.pubblico || {};
-      const catOk = cf === 'All categories' || p.categoria === cf;
+      const catOk = cf === t('all_cats') || p.categoria === cf;
       const txtOk = !kw || JSON.stringify(p).toLowerCase().includes(kw);
       return catOk && txtOk;
     });
     if (!matched.length) {
-      el('p', 'No tutorials found.', list);
+      el('p', t('no_tut'), list);
       return;
     }
     for (const r of matched) {
@@ -524,11 +687,11 @@ async function viewHome() {
 async function viewFeatured() {
   const a = $('app');
   a.textContent = '';
-  el('h2', 'Featured Works & Tutorials', a);
+  el('h2', t('featured_h2'), a);
   const rows = ok(await db.from('pubblicati').select());
   const fIds = cfg.featuredIds || [];
   const chosen = fIds.length ? rows.filter(r => fIds.includes(r.id)) : rows.slice(0, 3);
-  if (!chosen.length) { el('p', 'No featured items yet.', a); return; }
+  if (!chosen.length) { el('p', t('no_featured'), a); return; }
   for (const r of chosen) await renderTutorialCard({ id: r.id, pubblico: r.pubblico }, a, false);
 }
 
@@ -538,7 +701,7 @@ function viewExhibition() {
   const ex = cfg.exhibition || DEFAULT_CONFIG.exhibition;
   const box = el('div', '', a);
   box.className = 'card';
-  el('h2', ex.title || 'Lab Exhibition', box);
+  el('h2', ex.title || t('exhibition'), box);
   el('p', ex.subtitle || '', box);
   if (ex.note) el('p', ex.note, box);
 
@@ -547,7 +710,7 @@ function viewExhibition() {
   const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(location.href)}`;
   const img = el('img', '', qrBox);
   img.src = qrUrl;
-  img.alt = 'Exhibition QR Code';
+  img.alt = 'QR Code';
   el('small', location.href, qrBox);
 }
 
@@ -555,15 +718,15 @@ function viewEditTutorial(row) {
   const a = $('app');
   const c = row?.bozza || row?.pubblico || {};
   a.textContent = '';
-  el('h2', row ? 'Edit Tutorial (requires approval)' : 'New Tutorial', a);
+  el('h2', row ? t('edit_tut') : t('new_tut'), a);
   if (row?.pubblico) {
-    el('div', 'The currently published version stays online until this edit is approved.', a).className = 'notice';
+    el('div', t('online_notice'), a).className = 'notice';
   }
 
-  const t = el('input', '', a); t.placeholder = 'Title'; t.value = c.titolo || '';
-  const d = el('textarea', '', a); d.placeholder = 'Description'; d.rows = 5; d.value = c.descrizione || '';
+  const tt = el('input', '', a); tt.placeholder = t('title_ph'); tt.value = c.titolo || '';
+  const d = el('textarea', '', a); d.placeholder = t('desc_ph'); d.rows = 5; d.value = c.descrizione || '';
   const stepsArea = el('textarea', '', a);
-  stepsArea.placeholder = 'Steps (one per line)';
+  stepsArea.placeholder = t('steps_ph');
   stepsArea.rows = 5;
   stepsArea.value = (c.passaggi || []).join('\n');
 
@@ -575,15 +738,15 @@ function viewEditTutorial(row) {
   ['clay', 'plaster', 'wood', 'stone', 'metal', 'other'].forEach(o => el('option', o, mat).value = o);
   if (c.materiale) mat.value = c.materiale;
 
-  const tec = el('input', '', a); tec.placeholder = 'Technique'; tec.value = c.tecnica || '';
-  const ann = el('input', '', a); ann.placeholder = 'School year'; ann.value = c.anno || '2026/27';
+  const tec = el('input', '', a); tec.placeholder = t('tech_ph'); tec.value = c.tecnica || '';
+  const ann = el('input', '', a); ann.placeholder = t('year_ph'); ann.value = c.anno || '2026/27';
 
-  el('div', 'Author Signature:', a);
+  el('div', t('signature'), a);
   const sig = el('select', '', a);
   ['completo', 'nome', 'anonimo'].forEach(o => el('option', o, sig).value = o);
   if (c.firma) sig.value = c.firma;
 
-  el('div', 'Photos & Videos (max 50 MB per file):', a);
+  el('div', t('media_lbl'), a);
   const fInp = el('input', '', a);
   fInp.type = 'file';
   fInp.multiple = true;
@@ -598,13 +761,13 @@ function viewEditTutorial(row) {
   let media = structuredClone(c.media || []);
 
   const persist = async stato => {
-    if (!t.value.trim()) throw new Error('Please enter a title.');
+    if (!tt.value.trim()) throw new Error(t('title_ph'));
     const files = [...fInp.files];
     const nuovi = [];
     for (let i = 0; i < files.length; i++) {
       const x = files[i];
-      if (x.size > MAX_FILE_BYTES) throw new Error(`"${x.name}" exceeds the 50 MB limit.`);
-      st.textContent = `Uploading ${i + 1} of ${files.length}: ${x.name}…`;
+      if (x.size > MAX_FILE_BYTES) throw new Error(`"${x.name}" > 50 MB.`);
+      st.textContent = `Uploading ${i + 1}/${files.length}: ${x.name}…`;
       progBar.style.width = `${Math.round((i / files.length) * 100)}%`;
       const isVid = x.type.startsWith('video/') || /\.(mp4|mov|webm)$/i.test(x.name);
       const body = isVid ? x : await shrinkImage(x);
@@ -617,7 +780,7 @@ function viewEditTutorial(row) {
 
     const passaggi = stepsArea.value.split('\n').map(s => s.trim()).filter(Boolean);
     const bozza = {
-      titolo: t.value.trim(),
+      titolo: tt.value.trim(),
       descrizione: d.value,
       passaggi,
       categoria: cat.value,
@@ -640,31 +803,31 @@ function viewEditTutorial(row) {
   const actRow = el('div', '', a);
   actRow.className = 'row';
   if (media.length) {
-    btn('Remove Existing Media', () => { media = []; st.textContent = 'Previous media will be removed on save.'; }, actRow, 'ghost');
+    btn(t('rm_media'), () => { media = []; st.textContent = t('rm_media_msg'); }, actRow, 'ghost');
   }
-  btn('Save Draft', () => persist('bozza'), actRow, 'secondary');
-  btn('Submit for Approval', () => persist('attesa'), actRow);
-  btn('Preview', () => {
+  btn(t('save_draft'), () => persist('bozza'), actRow, 'secondary');
+  btn(t('submit'), () => persist('attesa'), actRow);
+  btn(t('preview'), () => {
     prevZone.textContent = '';
     const passaggi = stepsArea.value.split('\n').map(s => s.trim()).filter(Boolean);
-    renderTutorialCard({ bozza: { titolo: t.value, descrizione: d.value, passaggi, categoria: cat.value, materiale: mat.value, tecnica: tec.value, anno: ann.value, media } }, prevZone, false);
+    renderTutorialCard({ bozza: { titolo: tt.value, descrizione: d.value, passaggi, categoria: cat.value, materiale: mat.value, tecnica: tec.value, anno: ann.value, media } }, prevZone, false);
   }, actRow, 'ghost');
 }
 
 async function viewMine() {
   const a = $('app');
   a.textContent = '';
-  btn('New Tutorial', () => viewEditTutorial(null), a);
+  btn(t('new_tut'), () => viewEditTutorial(null), a);
   const rows = ok(await db.from('tutorials').select('*').eq('author_id', me.id).order('creato', { ascending: false }));
   for (const r of rows || []) {
     const x = el('article', '', a);
     el('h3', r.bozza?.titolo || 'Untitled', x);
-    el('div', `Status: ${r.stato}${r.nota ? ' · Reason: ' + r.nota : ''}`, x);
+    el('div', `Status: ${r.stato}${r.nota ? ' · ' + r.nota : ''}`, x);
     const rowB = el('div', '', x);
     rowB.className = 'row';
-    btn('Edit', () => viewEditTutorial(r), rowB);
-    btn('Delete', async () => {
-      if (!confirm('Delete this tutorial?')) return;
+    btn(t('edit'), () => viewEditTutorial(r), rowB);
+    btn(t('del'), async () => {
+      if (!confirm(t('confirm_del_tut'))) return;
       ok(await db.from('tutorials').delete().eq('id', r.id));
       await logAction('delete_own_tutorial', r.id);
       viewMine();
@@ -675,29 +838,29 @@ async function viewMine() {
 async function viewReview() {
   const a = $('app');
   a.textContent = '';
-  el('h2', 'Pending Approval', a);
+  el('h2', t('review_pending'), a);
   const pending = ok(await db.from('tutorials').select('*').eq('stato', 'attesa'));
   for (const r of pending || []) {
     const x = el('article', '', a);
-    const t = el('input', '', x); t.value = r.bozza?.titolo || '';
+    const tt = el('input', '', x); tt.value = r.bozza?.titolo || '';
     const d = el('textarea', '', x); d.value = r.bozza?.descrizione || '';
     await renderTutorialCard({ bozza: r.bozza }, x, false);
-    const motivo = el('input', '', x); motivo.placeholder = 'Rejection reason (optional)';
+    const motivo = el('input', '', x); motivo.placeholder = t('reject_reason');
     const rowB = el('div', '', x);
     rowB.className = 'row';
-    btn('Approve & Publish', async () => {
-      ok(await db.rpc('modera', { tid: r.id, ok: true, motivo: '', contenuto: { ...r.bozza, titolo: t.value, descrizione: d.value } }));
+    btn(t('approve'), async () => {
+      ok(await db.rpc('modera', { tid: r.id, ok: true, motivo: '', contenuto: { ...r.bozza, titolo: tt.value, descrizione: d.value } }));
       await logAction('approve_tutorial', r.id);
       viewReview();
     }, rowB);
-    btn('Reject', async () => {
+    btn(t('reject'), async () => {
       ok(await db.rpc('modera', { tid: r.id, ok: false, motivo: motivo.value, contenuto: r.bozza }));
       await logAction('reject_tutorial', r.id);
       viewReview();
     }, rowB, 'danger');
   }
 
-  el('h2', 'Published Tutorials (Manage)', a);
+  el('h2', t('review_pub'), a);
   const pubs = ok(await db.from('tutorials').select('*').not('pubblico', 'is', null));
   for (const r of pubs || []) {
     await renderTutorialCard(r, a, true);
@@ -714,7 +877,7 @@ async function viewSiteEditor() {
   a.textContent = '';
   const box = el('div', '', a);
   box.className = 'card';
-  el('h2', 'Visual Site Editor', box);
+  el('h2', t('editor'), box);
 
   const nameInp = el('input', '', box); nameInp.placeholder = 'Site name'; nameInp.value = draftCfg.siteName || '';
   nameInp.oninput = () => { draftCfg.siteName = nameInp.value; applyThemeAndShell(); };
@@ -829,7 +992,7 @@ async function viewSiteEditor() {
     editMode = false;
     draftCfg = null;
     await loadConfigFromDb();
-    alert('Published and saved to version history.');
+    alert('Published.');
     navigate('home');
   }, pubRow);
 
@@ -856,8 +1019,8 @@ async function viewSiteEditor() {
   for (const v of versions || []) {
     const vr = el('div', '', box);
     vr.className = 'row';
-    el('span', `${new Date(v.creato).toLocaleString('en-GB')} · ${v.autore_email || ''}`, vr);
-    btn('Restore Version', async () => {
+    el('span', `${new Date(v.creato).toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB')} · ${v.autore_email || ''}`, vr);
+    btn('Restore', async () => {
       cfg = structuredClone(v.config);
       draftCfg = structuredClone(v.config);
       ok(await db.from('site_config').upsert({ id: 'main', config: cfg, aggiornato: new Date().toISOString() }));
@@ -871,7 +1034,7 @@ async function viewSiteEditor() {
 async function viewUsersAndLogs() {
   const a = $('app');
   a.textContent = '';
-  el('h2', 'Manage Accounts & Roles', a);
+  el('h2', t('users'), a);
   const list = ok(await db.from('profiles').select('*').order('approvato', { ascending: true }));
   for (const u of list || []) {
     const x = el('article', '', a);
@@ -882,14 +1045,14 @@ async function viewUsersAndLogs() {
     const lbl = el('label', '', x);
     const chk = el('input', '', lbl); chk.type = 'checkbox'; chk.checked = Boolean(u.approvato);
     el('span', ' Approved', lbl);
-    btn('Save Account', async () => {
+    btn(t('save'), async () => {
       ok(await db.rpc('gestisci', { uid: u.id, ok: chk.checked, nuovo: rSel.value }));
       await logAction('update_user_role', `${u.email} -> ${rSel.value}, approved=${chk.checked}`);
       alert('Updated.');
     }, x);
   }
 
-  el('h2', 'Default Reviewer Permissions', a);
+  el('h2', 'Reviewer Permissions', a);
   const pCard = el('div', '', a); pCard.className = 'card';
   const mkPerm = (label, key) => {
     const l = el('label', '', pCard);
@@ -900,14 +1063,14 @@ async function viewUsersAndLogs() {
       ok(await db.from('site_config').upsert({ id: 'main', config: cfg, aggiornato: new Date().toISOString() }));
     };
   };
-  mkPerm('Edit announcements', 'announcement');
-  mkPerm('Edit featured works', 'featured');
-  mkPerm('Edit Exhibition & QR page', 'exhibition');
+  mkPerm('Announcements', 'announcement');
+  mkPerm('Featured', 'featured');
+  mkPerm('Exhibition & QR', 'exhibition');
 
   el('h2', 'Audit Log', a);
   const logs = ok(await db.from('audit_logs').select('*').order('creato', { ascending: false }).limit(50));
   for (const lg of logs || []) {
-    el('div', `[${new Date(lg.creato).toLocaleString('en-GB')}] ${lg.attore_email || ''} — ${lg.azione} ${lg.dettaglio || ''}`, a);
+    el('div', `[${new Date(lg.creato).toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB')}] ${lg.attore_email || ''} — ${lg.azione} ${lg.dettaglio || ''}`, a);
   }
 }
 
@@ -915,15 +1078,15 @@ async function showNotifications() {
   if (!me) return;
   const { data } = await db.from('notifications').select('*').eq('user_id', me.id).order('creato', { ascending: false }).limit(20);
   const msgs = (data || []).map(n => `${n.letto ? '✓' : '•'} ${n.messaggio}`);
-  alert(msgs.length ? msgs.join('\n') : 'No notifications.');
+  alert(msgs.length ? msgs.join('\n') : t('no_notifications'));
   await db.from('notifications').update({ letto: true }).eq('user_id', me.id).eq('letto', false);
 }
 
 function viewLogin() {
   const a = $('app');
   a.textContent = '';
-  el('h2', 'Sign In or Register', a);
-  btn('Sign in with Google', async () => {
+  el('h2', t('login_h2'), a);
+  btn(t('sign_in_google'), async () => {
     ok(await db.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } }));
   }, a);
 
@@ -931,36 +1094,36 @@ function viewLogin() {
   const p = el('input', '', a); p.type = 'password'; p.placeholder = 'Password';
   const cred = () => ({ email: e.value.trim(), password: p.value });
   const rowB = el('div', '', a); rowB.className = 'row';
-  btn('Sign In', async () => { ok(await db.auth.signInWithPassword(cred())); location.reload(); }, rowB);
-  btn('Register', async () => {
+  btn(t('login'), async () => { ok(await db.auth.signInWithPassword(cred())); location.reload(); }, rowB);
+  btn(t('register'), async () => {
     ok(await db.auth.signUp({ ...cred(), options: { emailRedirectTo: location.origin + location.pathname } }));
-    alert('Registration sent. Check your email and wait for approval.');
+    alert(t('reg_sent'));
   }, rowB, 'ghost');
 }
 
 async function viewProfile() {
   const a = $('app');
   a.textContent = '';
-  el('h2', 'Profile', a);
-  if (!me.approvato) el('div', 'Your account is pending approval by the super admin.', a).className = 'warn';
+  el('h2', t('prof_h2'), a);
+  if (!me.approvato) el('div', t('prof_wait'), a).className = 'warn';
   const nome = el('input', '', a); nome.placeholder = 'Full name (optional)'; nome.value = me.nome || '';
-  const ident = el('input', '', a); ident.placeholder = 'Role/identity: student, teacher, alumni, guest (optional)'; ident.value = me.identita || '';
+  const ident = el('input', '', a); ident.placeholder = 'student, teacher, alumni, guest (optional)'; ident.value = me.identita || '';
   const classe = el('input', '', a); classe.placeholder = 'Class (optional)'; classe.value = me.classe || '';
-  btn('Save Profile', async () => {
+  btn(t('save_prof'), async () => {
     const patch = { nome: nome.value.trim(), identita: ident.value.trim(), classe: classe.value.trim() };
     ok(await db.from('profiles').update(patch).eq('id', me.id));
     Object.assign(me, patch);
-    alert('Profile saved.');
+    alert(t('prof_saved'));
   }, a);
 
-  el('h3', 'Saved Tutorials', a);
+  el('h3', t('saved_tuts'), a);
   const { data: bms } = await db.from('tutorial_bookmarks').select('tutorial_id').eq('user_id', me.id);
   const ids = (bms || []).map(x => x.tutorial_id);
   if (ids.length) {
     const { data: pubs } = await db.from('pubblicati').select('*').in('id', ids);
     for (const r of pubs || []) await renderTutorialCard({ id: r.id, pubblico: r.pubblico }, a, false);
   } else {
-    el('p', 'No saved tutorials.', a);
+    el('p', t('no_saved'), a);
   }
 }
 
@@ -996,6 +1159,7 @@ async function navigate(target) {
 
 (async () => {
   try {
+    document.documentElement.lang = lang;
     await loadConfigFromDb();
     const { data: sessData } = await db.auth.getSession();
     const session = sessData?.session;
