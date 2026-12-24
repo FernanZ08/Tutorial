@@ -36,6 +36,7 @@ const ICON_PATHS = {
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/>',
   sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>',
   undo: '<path d="M8 5 4 9l4 4"/><path d="M4 9h9a7 7 0 0 1 0 14h-3"/>',
+  redo: '<path d="m16 5 4 4-4 4"/><path d="M20 9h-9a7 7 0 0 0 0 14h3"/>',
   clipboard: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4a3 3 0 0 1 6 0"/><path d="m9.5 14 2 2 3.5-4"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M3 20c.6-3.4 3-5 6-5s5.4 1.6 6 5"/><path d="M16 5.2a3.5 3.5 0 0 1 0 6M18.5 15.4c1.5.7 2.4 2.2 2.7 4.6"/>',
   palette: '<path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-.8-.6-1.3-.6-2.1 0-1 .8-1.7 2-1.7H17a4.5 4.5 0 0 0 4.5-4.5C21.3 6.6 17.1 3 12 3Z"/><circle cx="7.5" cy="10" r="1.1" fill="currentColor" stroke="none"/><circle cx="11" cy="6.8" r="1.1" fill="currentColor" stroke="none"/><circle cx="15.5" cy="9" r="1.1" fill="currentColor" stroke="none"/>',
@@ -106,6 +107,10 @@ function icon(name, cls) {
   return `<svg class="ic ${cls || ""}" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${path}</svg>`;
 }
 function iconLabel(name, label) { return icon(name) + `<span>${escapeHtml(label)}</span>`; }
+/* Icona con piccola etichetta sotto: ogni pulsante-icona dice cosa fa. */
+function iconBtn(name, label) {
+  return icon(name) + `<span class="ic-label">${escapeHtml(label)}</span>`;
+}
 
 const DIFFICULTIES = {
   principiante: "Principiante", intermedio: "Intermedio", avanzato: "Avanzato"
@@ -204,6 +209,7 @@ function blockShortTitle(blk) {
 function emptyBlock(tipo) {
   return {
     id: uid("blk"), tipo, visibile: true, bloccato: false, x: 0, y: 0, livello: 0,
+    dimensione: { larghezza: 100, scala: 1 }, /* % pagina + fattore font/media */
     stile: { bg: "", colore: "", fontSize: "", padding: "", fontFamily: "", css: "" },
     contenuto: {
       tag: "", titolo: BLOCK_TYPES[tipo] || tipo, testo: "", etichetta: "Apri", icona: "",
@@ -257,6 +263,7 @@ function defaultSiteConfig() {
     ],
     footer_links: [{ etichetta: "Sito della scuola", url: SCHOOL.sito }],
     sicurezza_default: DEFAULT_SAFETY,
+    carosello: [], /* foto home caricate dall'admin: {id,src,tipo,titolo,testo} */
     eventi: [{ id: "evt-demo", titolo: "Mostra del laboratorio di scultura",
       data: in14, ora: "17:00", luogo: "Via Mario Greppi 18, 28100 Novara (NO)",
       descrizione: "Opere degli studenti con guida espositiva tramite QR code.",
@@ -314,7 +321,7 @@ const state = {
   layersOpen: false, layersCollapsed: false, panelSide: "right", panelWidth: 320, filtersOpen: false,
   loading: true, onlyBookmarks: false, bottomTab: "home",
   filters: { materiale: "", tecnica: "", classe: "", anno: "", difficolta: "" }, sort: "recenti",
-  pageId: null, selectedBlockId: null, undoStack: [],
+  pageId: null, selectedBlockId: null, undoStack: [], redoStack: [],
   tutorials: [], myLikes: new Set(), myBookmarks: new Set(),
   notifications: [], users: [], versions: [], logs: [],
   drawerId: null, lockTimer: null, otherLock: null
@@ -418,6 +425,11 @@ function normalizeConfig(cfg) {
   if (!Array.isArray(out.pagine) || !out.pagine.length) out.pagine = def.pagine;
   if (!Array.isArray(out.footer_links)) out.footer_links = [];
   if (!Array.isArray(out.eventi)) out.eventi = [];
+  if (!Array.isArray(out.carosello)) out.carosello = [];
+  out.carosello = out.carosello.filter((x) => x && x.src).map((x) => ({
+    id: x.id || uid("car"), src: String(x.src), tipo: x.tipo === "video" ? "video" : "image",
+    titolo: String(x.titolo || ""), testo: String(x.testo || "")
+  }));
   if (!out.footer || out.footer === "Sculpture Lab · Bauhaus & Memphis Studio") {
     out.footer = def.footer;
   }
@@ -536,26 +548,29 @@ function bindPanelResize() {
     handle.addEventListener("pointercancel", up);
   });
 }
-function setIconBtn(id, name, badgeId) {
+function setIconBtn(id, name, label, badgeId) {
   const b = $(id); if (!b) return;
-  b.innerHTML = icon(name) + (badgeId
+  b.innerHTML = iconBtn(name, label) + (badgeId
     ? `<span id="${badgeId}" class="badge badge-dot hidden">0</span>` : "");
 }
 function bindChrome() {
   /* Icone barra superiore (niente emoji, etichette in title/aria-label). */
-  setIconBtn("filter-toggle", "sliders");
-  setIconBtn("undo-btn", "undo");
-  setIconBtn("review-btn", "clipboard", "review-count");
-  setIconBtn("users-btn", "users");
-  setIconBtn("studio-btn", "palette");
-  setIconBtn("notifications-btn", "bell", "notifications-count");
-  setIconBtn("panel-side", "panel");
-  setIconBtn("layers-collapse", "chevDown");
-  setIconBtn("layers-close", "x");
+  setIconBtn("filter-toggle", "sliders", "Filtri");
+  setIconBtn("undo-btn", "undo", "Annulla");
+  setIconBtn("redo-btn", "redo", "Ripeti");
+  document.querySelectorAll(".panel-undo-row [data-undo-btn]").forEach((b) => { b.innerHTML = iconLabel("undo", "Annulla"); });
+  document.querySelectorAll(".panel-undo-row [data-redo-btn]").forEach((b) => { b.innerHTML = iconLabel("redo", "Ripeti"); });
+  setIconBtn("review-btn", "clipboard", "Revisione", "review-count");
+  setIconBtn("users-btn", "users", "Utenti");
+  setIconBtn("studio-btn", "palette", "Studio");
+  setIconBtn("notifications-btn", "bell", "Avvisi", "notifications-count");
+  setIconBtn("panel-side", "panel", "Lato");
+  setIconBtn("layers-collapse", "chevDown", "Riduci");
+  setIconBtn("layers-close", "x", "Chiudi");
   const fab = $("new-tutorial-btn");
-  if (fab) fab.innerHTML = icon("plus") + `<span class="fab-label">Nuovo tutorial</span>`;
+  if (fab) fab.innerHTML = icon("plus") + `<span class="fab-label">Nuovo</span>`;
   const backTop = $("back-to-top");
-  if (backTop) backTop.innerHTML = icon("arrowUp");
+  if (backTop) backTop.innerHTML = iconBtn("arrowUp", "Su");
   try {
     state.panelSide = localStorage.getItem("sl-panel-side") === "left" ? "left" : "right";
     const w = Number(localStorage.getItem("sl-panel-width"));
@@ -610,11 +625,18 @@ function bindChrome() {
   $("users-btn").addEventListener("click", openUsers);
   $("studio-btn").addEventListener("click", () => openStudio("sito"));
   $("notifications-btn").addEventListener("click", openNotifications);
-  $("undo-btn").addEventListener("click", performUndo);
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("[data-undo-btn]")) performUndo();
+    else if (e.target.closest("[data-redo-btn]")) performRedo();
+  });
   $("drawer-backdrop").addEventListener("click", closeDrawer);
   document.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && state.editing) {
-      e.preventDefault(); performUndo();
+    if ((e.ctrlKey || e.metaKey) && (state.editing || state.previewDraft) &&
+        !e.target.closest("input,textarea,select,[contenteditable]")) {
+      const k = e.key.toLowerCase();
+      if (k === "z" && e.shiftKey) { e.preventDefault(); performRedo(); }
+      else if (k === "z") { e.preventDefault(); performUndo(); }
+      else if (k === "y") { e.preventDefault(); performRedo(); }
     }
     if (e.key === "Escape") { closeDrawer(); closeLightbox(); }
     /* Frecce: sposta il blocco selezionato (griglia 24px); Alt+↑/↓: livello. */
@@ -759,8 +781,9 @@ function renderNav() {
   for (const p of activeConfig().pagine.filter((x) => x.menu !== false)) {
     const b = document.createElement("button");
     b.type = "button";
-    b.className = "btn btn-sm " + (p.id === currentPage()?.id ? "btn-yellow" : "btn-alt");
-    b.textContent = p.titolo;
+    b.className = "btn btn-sm nav-btn " + (p.id === currentPage()?.id ? "btn-yellow" : "btn-alt");
+    b.innerHTML = iconBtn(p.id === activeConfig().pagine[0]?.id ? "home" : "frame", p.titolo);
+    b.title = p.titolo; b.setAttribute("aria-label", "Pagina " + p.titolo);
     b.onclick = () => {
       state.pageId = p.id; state.selectedBlockId = null;
       state.onlyBookmarks = false;
@@ -830,17 +853,19 @@ function renderChromeButtons() {
   $("status-filter").classList.toggle("hidden", !canModerate());
   $("mine-wrap").classList.toggle("hidden", !isApproved());
   $("undo-btn").classList.toggle("hidden", !state.editing);
-  $("undo-btn").disabled = !state.undoStack.length;
+  $("redo-btn").classList.toggle("hidden", !state.editing);
+  document.body.classList.toggle("is-editing", !!state.editing);
+  updateUndoButtons();
   const authBtn = $("auth-btn");
   if (state.user) {
     const label = state.profile?.nome || state.user.email;
     const role = state.profile ? state.profile.ruolo + (state.profile.approvato ? "" : " · in attesa") : "";
     const short = String(label).split("@")[0].split(" ")[0];
-    authBtn.innerHTML = icon("user") + `<span class="auth-name">${escapeHtml(short)}</span>`;
+    authBtn.innerHTML = icon("user") + `<span class="ic-label auth-name">${escapeHtml(short)}</span>`;
     authBtn.title = label + (role ? " (" + role + ")" : "");
     authBtn.setAttribute("aria-label", "Account: " + authBtn.title);
   } else {
-    authBtn.innerHTML = iconLabel("user", "Accedi");
+    authBtn.innerHTML = iconBtn("user", "Accedi");
     authBtn.title = "Accedi / Registrati";
     authBtn.setAttribute("aria-label", "Accedi o registrati");
   }
@@ -914,8 +939,12 @@ function renderEditBanner() {
     btn.type = "button"; btn.className = "btn btn-sm " + cls;
     btn.innerHTML = iconLabel(iconName, label);
     btn.title = label; btn.setAttribute("aria-label", label);
-    btn.onclick = fn; row.appendChild(btn);
+    btn.onclick = fn; row.appendChild(btn); return btn;
   };
+  const undoB = mk("undo", "Annulla", "btn-alt undo-redo-btn", performUndo);
+  undoB.onclick = null; undoB.dataset.undoBtn = ""; undoB.title = "Annulla ultima modifica (Ctrl+Z)";
+  const redoB = mk("redo", "Ripeti", "btn-alt undo-redo-btn", performRedo);
+  redoB.onclick = null; redoB.dataset.redoBtn = ""; redoB.title = "Ripeti modifica annullata (Ctrl+Shift+Z)";
   if (state.editing) {
     mk("move", state.dragMode ? "Trascina: ON" : "Trascina",
       state.dragMode ? "btn-yellow" : "btn-alt",
@@ -934,6 +963,7 @@ function renderEditBanner() {
     mk("x", "Chiudi", "btn-alt", () => { state.previewDraft = false; renderAll(); });
   }
   b.appendChild(row);
+  updateUndoButtons();
 }
 function filteredTutorials(onlyFeatured) {
   const q = ($("search-input").value || "").trim().toLowerCase();
@@ -1072,17 +1102,17 @@ function workCard(t) {
   const authorBtn = card.querySelector("[data-author]");
   if (authorBtn) authorBtn.onclick = (e) => { e.stopPropagation(); openAuthorPage(c.autore); };
   const actions = card.querySelector(".work-actions");
-  const addBtn = (name, label, cls, fn) => {
+  const addBtn = (name, label, cls, fn, short) => {
     const b = document.createElement("button");
     b.type = "button"; b.className = "icon-btn " + cls;
-    b.innerHTML = icon(name); b.title = label; b.setAttribute("aria-label", label);
+    b.innerHTML = iconBtn(name, short || label); b.title = label; b.setAttribute("aria-label", label);
     b.onclick = (e) => { e.stopPropagation(); fn(); }; actions.appendChild(b);
   };
-  addBtn("qr", "Codice QR mostra", "", () => openQr(t));
+  addBtn("qr", "Codice QR mostra", "", () => openQr(t), "QR");
   addBtn("share", "Condividi", "", () => shareTutorial(t));
   if (hasPermesso("in_evidenza")) {
     addBtn("star", t.in_evidenza ? "Rimuovi dall'evidenza" : "Metti in evidenza",
-      t.in_evidenza ? "icon-btn-accent" : "", () => toggleFeatured(t));
+      t.in_evidenza ? "icon-btn-accent" : "", () => toggleFeatured(t), "Evidenza");
   }
   if (canEditTutorial(t)) addBtn("pencil", "Modifica", "", () => openTutorialEditor(t.id));
   if (canModerate()) addBtn("trash", "Elimina", "icon-btn-danger", () => deleteTutorial(t));
@@ -1090,19 +1120,19 @@ function workCard(t) {
   if (canModerate() || hasPermesso("in_evidenza")) {
     const bar = document.createElement("span");
     bar.className = "card-admin-bar";
-    const mk = (name, title, fn) => {
+    const mk = (name, title, fn, short) => {
       const b = document.createElement("button");
-      b.type = "button"; b.innerHTML = icon(name); b.title = title;
+      b.type = "button"; b.innerHTML = iconBtn(name, short || title); b.title = title;
       b.setAttribute("aria-label", title);
       b.onclick = (e) => { e.stopPropagation(); fn(); };
       bar.appendChild(b);
     };
-    if (canEditTutorial(t)) mk("pencil", "Modifica opera", () => openTutorialEditor(t.id));
+    if (canEditTutorial(t)) mk("pencil", "Modifica opera", () => openTutorialEditor(t.id), "Modifica");
     if (hasPermesso("in_evidenza")) {
       mk("star", t.in_evidenza ? "Rimuovi dall'evidenza" : "Metti in evidenza",
-        () => toggleFeatured(t));
+        () => toggleFeatured(t), "Evidenza");
     }
-    if (canModerate()) mk("trash", "Elimina opera", () => deleteTutorial(t));
+    if (canModerate()) mk("trash", "Elimina opera", () => deleteTutorial(t), "Elimina");
     card.querySelector(".work-media").appendChild(bar);
   }
   return card;
@@ -1118,8 +1148,23 @@ async function deleteTutorial(t) {
   if (state.drawerId === t.id) closeDrawer();
   await loadTutorials(); renderAll(); toast("Opera eliminata.");
 }
+/* Dimensione blocco: larghezza % della pagina (30–100) + scala font/media
+   (0.7–1.6). Config vecchie senza `dimensione`: 100% / 1× (invariato). */
+function blockSize(blk) {
+  const d = blk?.dimensione || {};
+  const larghezza = Number(d.larghezza);
+  const scala = Number(d.scala);
+  return {
+    larghezza: Number.isFinite(larghezza) ? Math.max(30, Math.min(100, larghezza)) : 100,
+    scala: Number.isFinite(scala) && scala > 0 ? Math.max(0.7, Math.min(1.6, scala)) : 1
+  };
+}
 function applyBlockStyle(sec, blk, idx) {
   const st = blk.stile || {};
+  const size = blockSize(blk);
+  sec.style.width = size.larghezza + "%";
+  sec.style.alignSelf = size.larghezza < 100 ? "flex-start" : "";
+  sec.style.setProperty("--blk-scale", String(size.scala));
   if (st.bg) sec.style.backgroundColor = st.bg;
   if (st.colore) sec.style.color = st.colore;
   if (st.fontSize) sec.style.fontSize = st.fontSize;
@@ -1158,47 +1203,84 @@ function observeReveal(el) {
   }
   revealObserver.observe(el);
 }
-/* ================= Carosello opere in evidenza (home) ================= */
+/* ================= Carosello home: sempre visibile =================
+   Priorità: 1) foto caricate dall'admin (config.carosello)
+             2) copertine opere in evidenza / più recenti
+             3) segnaposto elegante scuola/scultura (mai vuoto). */
 let heroTimer = null;
 function heroSlides() {
+  const admin = (activeConfig().carosello || []).filter((x) => x?.src);
+  if (admin.length) {
+    return admin.slice(0, 8).map((x) => ({
+      kind: "admin", src: x.src, tipo: x.tipo === "video" ? "video" : "image",
+      titolo: x.titolo || "Laboratorio di Scultura",
+      testo: x.testo || "Opere e tutorial degli studenti del Liceo Casorati di Novara.",
+      tag: "In evidenza", tutorialId: null
+    }));
+  }
   const withCover = state.tutorials.filter((t) => t.pubblico?.copertina?.src);
   const featured = withCover.filter((t) => t.in_evidenza);
-  return (featured.length ? featured : withCover).slice(0, 6);
+  const works = (featured.length ? featured : withCover).slice(0, 6);
+  if (works.length) {
+    return works.map((t) => ({
+      kind: "opera", src: t.pubblico.copertina.src,
+      tipo: t.pubblico.copertina.tipo === "video" ? "video" : "image",
+      titolo: t.pubblico.titolo || "Senza titolo",
+      testo: t.pubblico.descrizione || "",
+      tag: t.in_evidenza ? "In evidenza"
+        : (CATEGORIES[t.pubblico.categoria]?.label || t.pubblico.categoria || "Opera"),
+      tutorialId: t.id
+    }));
+  }
+  /* Nessuna opera pubblicata: segnaposto con logo e gradienti della scuola. */
+  return [
+    { kind: "placeholder", grad: "grad-a", tag: 'Liceo "Felice Casorati" · Novara',
+      titolo: "Laboratorio di Scultura",
+      testo: "Qui scorreranno le foto delle opere degli studenti: gesso, filo, terracotta e nuove forme." },
+    { kind: "placeholder", grad: "grad-b", tag: "Arti Figurative · Scenografia · Design",
+      titolo: "Forma, materia, spazio",
+      testo: "Tutorial passo passo e schede espositive con QR code, dal laboratorio alla mostra." },
+    { kind: "placeholder", grad: "grad-c", tag: "Prossimamente in home",
+      titolo: "Le vostre opere, in grande",
+      testo: "Pubblica un tutorial o carica le foto del carosello da Studio → Sito." }
+  ];
 }
 function renderHeroCarousel() {
   if (state.loading) {
     const sk = document.createElement("section");
     sk.className = "hero-carousel skeleton-hero";
-    sk.setAttribute("aria-label", "Caricamento opere in evidenza");
+    sk.setAttribute("aria-label", "Caricamento carosello opere");
     sk.innerHTML = `<div class="skeleton-line w40"></div><div class="skeleton-line w70"></div>`;
     return sk;
   }
-  const slides = heroSlides();
-  if (!slides.length) return null; /* nessuna opera: il carosello si nasconde */
+  const slides = heroSlides(); /* mai vuoto: vedi heroSlides() */
   const root = document.createElement("section");
   root.className = "hero-carousel";
   root.setAttribute("aria-roledescription", "carosello");
-  root.setAttribute("aria-label", "Opere in evidenza");
+  root.setAttribute("aria-label", "Foto e opere in evidenza");
   root.tabIndex = 0;
   const track = document.createElement("div");
   track.className = "hero-track";
-  slides.forEach((t, i) => {
-    const c = t.pubblico;
-    const cat = CATEGORIES[c.categoria] || { label: c.categoria || "" };
+  slides.forEach((sl, i) => {
     const slide = document.createElement("article");
-    slide.className = "hero-slide" + (i === 0 ? " active" : "");
+    slide.className = "hero-slide" + (i === 0 ? " active" : "") +
+      (sl.kind === "placeholder" ? " hero-placeholder " + sl.grad : "");
+    const media = sl.kind === "placeholder"
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg" alt="" aria-hidden="true" />`
+      : sl.tipo === "video"
+        ? `<video src="${escapeHtml(safeUrl(sl.src))}" muted loop playsinline preload="metadata"></video>`
+        : `<img src="${escapeHtml(safeUrl(sl.src))}" alt="${escapeHtml(sl.titolo || "")}" ${i ? 'loading="lazy"' : ""} />`;
     slide.innerHTML = `
-      ${c.copertina.tipo === "video"
-        ? `<video src="${escapeHtml(safeUrl(c.copertina.src))}" muted loop playsinline preload="metadata"></video>`
-        : `<img src="${escapeHtml(safeUrl(c.copertina.src))}" alt="${escapeHtml(c.titolo || "")}" ${i ? 'loading="lazy"' : ""} />`}
+      ${media}
       <div class="hero-shade"></div>
       <div class="hero-caption">
-        <span class="tag ${t.in_evidenza ? "tag-yellow" : "tag-blue"}">${t.in_evidenza ? "In evidenza" : escapeHtml(cat.label)}</span>
-        <h2>${escapeHtml(c.titolo || "Senza titolo")}</h2>
-        <p>${escapeHtml(c.descrizione || "")}</p>
-        <button type="button" class="btn btn-yellow" data-open>Apri opera →</button>
+        <span class="tag tag-yellow">${escapeHtml(sl.tag || "In evidenza")}</span>
+        <h2>${escapeHtml(sl.titolo || "Senza titolo")}</h2>
+        ${sl.testo ? `<p>${escapeHtml(sl.testo)}</p>` : ""}
+        ${sl.tutorialId ? `<button type="button" class="btn btn-yellow" data-open>Apri opera →</button>` : ""}
       </div>`;
-    slide.querySelector("[data-open]").onclick = () => openDrawer(t.id);
+    const open = slide.querySelector("[data-open]");
+    if (open) open.onclick = () => openDrawer(sl.tutorialId);
     track.appendChild(slide);
   });
   root.appendChild(track);
@@ -1216,21 +1298,21 @@ function renderHeroCarousel() {
     dots.querySelectorAll("button").forEach((d, i) =>
       d.classList.toggle("active", i === index));
   };
-  slides.forEach((t, i) => {
+  slides.forEach((sl, i) => {
     const d = document.createElement("button");
     d.type = "button";
     d.className = i === 0 ? "active" : "";
-    d.setAttribute("aria-label", "Vai all'opera " + (i + 1) + ": " + (t.pubblico.titolo || ""));
+    d.setAttribute("aria-label", "Vai alla foto " + (i + 1) + ": " + (sl.titolo || ""));
     d.onclick = () => { go(i); restart(); };
     dots.appendChild(d);
   });
   if (slides.length > 1) {
-    for (const [cls, label, dir] of [["hero-prev", "Opera precedente", -1],
-                                     ["hero-next", "Opera successiva", 1]]) {
+    for (const [cls, label, short, dir] of [["hero-prev", "Foto precedente", "Prima", -1],
+                                     ["hero-next", "Foto successiva", "Dopo", 1]]) {
       const b = document.createElement("button");
       b.type = "button"; b.className = "hero-arrow " + cls;
-      b.textContent = dir < 0 ? "‹" : "›";
-      b.setAttribute("aria-label", label);
+      b.innerHTML = `<span class="hero-arrow-glyph" aria-hidden="true">${dir < 0 ? "‹" : "›"}</span><span class="ic-label">${short}</span>`;
+      b.setAttribute("aria-label", label); b.title = label;
       b.onclick = () => { go(index + dir); restart(); };
       root.appendChild(b);
     }
@@ -1286,8 +1368,7 @@ function renderBlocks() {
   if (!page) { renderLayersPanel(); return; }
   ensureLayers(page);
   if (page.id === activeConfig().pagine[0]?.id) {
-    const hero = renderHeroCarousel();
-    if (hero) canvas.appendChild(hero);
+    canvas.appendChild(renderHeroCarousel()); /* carosello sempre in home */
     const hasEventsBlock = (page.blocchi || []).some((b) => b.tipo === "eventi");
     if (!hasEventsBlock && sortedEvents().length) {
       const sec = document.createElement("section");
@@ -1344,13 +1425,26 @@ function addBlockEditorChrome(sec, blk) {
   handle.setAttribute("aria-label", handle.title);
   if (!editable) handle.disabled = true;
   sec.appendChild(handle);
+  /* Maniglia di ridimensionamento in basso a destra (mouse + tocco). */
+  const resize = document.createElement("button");
+  resize.type = "button";
+  resize.className = "resize-handle" + (blk.bloccato ? " locked" : "");
+  resize.dataset.resizeHandle = "1";
+  resize.innerHTML = blk.bloccato ? icon("lock") : icon("move");
+  resize.title = blk.bloccato
+    ? "Elemento bloccato: sbloccalo per ridimensionarlo"
+    : "Trascina per ridimensionare · frecce da tastiera";
+  resize.setAttribute("aria-label", resize.title);
+  if (!editable) resize.disabled = true;
+  sec.appendChild(resize);
+  enableResize(sec, blk, resize);
   if (!editable || blk.bloccato) return;
   const bar = document.createElement("span");
   bar.className = "block-add-media";
   for (const [kind, label] of [["image", "Immagine"], ["video", "Video"]]) {
     const b = document.createElement("button");
     b.type = "button"; b.className = "icon-btn";
-    b.innerHTML = icon(kind);
+    b.innerHTML = iconBtn(kind, label);
     b.title = "Aggiungi " + label.toLowerCase() + " qui";
     b.setAttribute("aria-label", b.title);
     b.onclick = async (e) => {
@@ -1562,10 +1656,10 @@ function renderDrawer(t, previewContent) {
       ${t.in_evidenza ? `<span class="tag tag-red">${icon("star")} In evidenza</span>` : ""}
       ${canEditTutorial(t) || canModerate() ? statusTag(t) : ""}</span>
       <span class="row">
-        ${t.pubblico ? `<button type="button" class="icon-btn" data-qr title="Codice QR" aria-label="Codice QR">${icon("qr")}</button>` : ""}
-        ${canEditTutorial(t) ? `<button type="button" class="icon-btn" data-edit title="Modifica" aria-label="Modifica">${icon("pencil")}</button>` : ""}
-        ${canModerate() ? `<button type="button" class="icon-btn icon-btn-danger" data-delete title="Elimina" aria-label="Elimina">${icon("trash")}</button>` : ""}
-        <button type="button" class="icon-btn" data-close title="Chiudi" aria-label="Chiudi">${icon("x")}</button>
+        ${t.pubblico ? `<button type="button" class="icon-btn" data-qr title="Codice QR" aria-label="Codice QR">${iconBtn("qr", "QR")}</button>` : ""}
+        ${canEditTutorial(t) ? `<button type="button" class="icon-btn" data-edit title="Modifica" aria-label="Modifica">${iconBtn("pencil", "Modifica")}</button>` : ""}
+        ${canModerate() ? `<button type="button" class="icon-btn icon-btn-danger" data-delete title="Elimina" aria-label="Elimina">${iconBtn("trash", "Elimina")}</button>` : ""}
+        <button type="button" class="icon-btn" data-close title="Chiudi" aria-label="Chiudi">${iconBtn("x", "Chiudi")}</button>
       </span>
     </div>
     <div class="drawer-progress" aria-hidden="true"><span data-drawer-progress></span></div>
@@ -1587,10 +1681,10 @@ function renderDrawer(t, previewContent) {
       <div class="drawer-actions">
         <button type="button" class="btn btn-sm ${liked ? "btn-primary" : "btn-alt"}" data-like title="Mi piace" aria-label="Mi piace">${icon("heart")}<span>${t.likes_count || 0}</span></button>
         <button type="button" class="btn btn-sm ${saved ? "btn-yellow" : "btn-alt"}" data-bookmark>${icon("bookmark")}<span>${saved ? "Salvato" : "Salva"}</span></button>
-        <button type="button" class="icon-btn" data-print title="Stampa / PDF" aria-label="Stampa o PDF">${icon("printer")}</button>
+        <button type="button" class="icon-btn" data-print title="Stampa / PDF" aria-label="Stampa o PDF">${iconBtn("printer", "Stampa")}</button>
         <button type="button" class="btn btn-sm btn-blue" data-share>${icon("share")}<span>Condividi</span></button>
         <a class="btn btn-sm btn-green" data-whatsapp target="_blank" rel="noopener" title="Condividi su WhatsApp" aria-label="Condividi su WhatsApp">${icon("share")}<span>WhatsApp</span></a>
-        ${hasPermesso("in_evidenza") ? `<button type="button" class="icon-btn ${t.in_evidenza ? "icon-btn-accent" : ""}" data-feature title="${t.in_evidenza ? "Rimuovi dall'evidenza" : "Metti in evidenza"}" aria-label="${t.in_evidenza ? "Rimuovi dall'evidenza" : "Metti in evidenza"}">${icon("star")}</button>` : ""}
+        ${hasPermesso("in_evidenza") ? `<button type="button" class="icon-btn ${t.in_evidenza ? "icon-btn-accent" : ""}" data-feature title="${t.in_evidenza ? "Rimuovi dall'evidenza" : "Metti in evidenza"}" aria-label="${t.in_evidenza ? "Rimuovi dall'evidenza" : "Metti in evidenza"}">${iconBtn("star", "Evidenza")}</button>` : ""}
       </div>
       ${(m.materiali.length || m.tecniche.length) ? `<div class="materials-box">
         ${m.materiali.length ? `<h3 class="section-title">Materiali</h3>
@@ -1777,7 +1871,7 @@ async function loadComments(t) {
       <span class="muted">${escapeHtml(when)}</span></div><p>${escapeHtml(cm.corpo)}</p></div>`;
     if (canModerate() || cm.user_id === state.user?.id) {
       const del = document.createElement("button");
-      del.type = "button"; del.className = "btn btn-sm btn-primary"; del.textContent = "✕";
+      del.type = "button"; del.className = "icon-btn icon-btn-sm icon-btn-danger"; del.innerHTML = iconBtn("trash", "Elimina"); del.setAttribute("aria-label", "Elimina commento");
       del.title = "Elimina commento";
       del.onclick = async () => {
         if (!await confirmDialog("Eliminare questo commento?")) return;
@@ -2114,7 +2208,7 @@ function openModal(title, color, narrow) {
   backdrop.className = "modal-backdrop";
   backdrop.innerHTML = `<div class="modal-card ${narrow ? "narrow" : ""}" role="dialog" aria-modal="true">
     <div class="modal-head ${color || ""}"><h2>${escapeHtml(title)}</h2>
-    <button type="button" class="btn btn-sm btn-alt" data-close>✕</button></div>
+    <button type="button" class="icon-btn modal-close" data-close title="Chiudi" aria-label="Chiudi">${iconBtn("x", "Chiudi")}</button></div>
     <div class="modal-body"></div></div>`;
   backdrop.querySelector("[data-close]").onclick = closeModal;
   backdrop.addEventListener("click", (e) => { if (e.target === backdrop) closeModal(); });
@@ -2475,6 +2569,21 @@ function pickAndUpload(onProgress, kind) {
     input.click();
   });
 }
+/* Scegli più foto/video insieme (carosello home). */
+function pickMultipleAndUpload(onProgress, kind) {
+  return new Promise((resolve, reject) => {
+    const input = document.createElement("input");
+    input.type = "file"; input.multiple = true;
+    input.accept = ACCEPT_MEDIA[kind] || ACCEPT_MEDIA.all;
+    input.onchange = async () => {
+      const files = [...(input.files || [])];
+      if (!files.length) return resolve([]);
+      try { resolve(await uploadFiles(files, onProgress)); }
+      catch (e) { reject(e); }
+    };
+    input.click();
+  });
+}
 /* Carica più file in sequenza (stessa compressione/progresso di uploadMedia). */
 async function uploadFiles(files, onProgress) {
   const list = [...files].filter((f) =>
@@ -2634,7 +2743,7 @@ function openTutorialEditor(id, restoredContent) {
   const foot = document.createElement("div");
   foot.className = "modal-foot";
   foot.innerHTML = `<span class="row">
-      ${existing ? `<button type="button" class="icon-btn icon-btn-danger" data-delete title="Elimina" aria-label="Elimina">${icon("trash")}</button>` : ""}
+      ${existing ? `<button type="button" class="icon-btn icon-btn-danger" data-delete title="Elimina" aria-label="Elimina">${iconBtn("trash", "Elimina")}</button>` : ""}
       ${canModerate() && existing ? `<button type="button" class="btn btn-green" data-approve>${icon("check")}<span>Approva</span></button>` : ""}
     </span>
     <span class="row">
@@ -2703,9 +2812,9 @@ function openTutorialEditor(id, restoredContent) {
       row.innerHTML = `<div class="row between">
           <span class="step-num" aria-label="Fase ${i + 1}">${i + 1}</span>
           <span class="row">
-            <button type="button" class="icon-btn icon-btn-sm" data-up ${i === 0 ? "disabled" : ""} title="Sposta su" aria-label="Sposta fase su">${icon("chevUp")}</button>
-            <button type="button" class="icon-btn icon-btn-sm" data-down ${i === c.passi.length - 1 ? "disabled" : ""} title="Sposta giù" aria-label="Sposta fase giù">${icon("chevDown")}</button>
-            <button type="button" class="icon-btn icon-btn-sm icon-btn-danger" data-del title="Elimina fase" aria-label="Elimina fase">${icon("trash")}</button>
+            <button type="button" class="icon-btn icon-btn-sm" data-up ${i === 0 ? "disabled" : ""} title="Sposta su" aria-label="Sposta fase su">${iconBtn("chevUp", "Su")}</button>
+            <button type="button" class="icon-btn icon-btn-sm" data-down ${i === c.passi.length - 1 ? "disabled" : ""} title="Sposta giù" aria-label="Sposta fase giù">${iconBtn("chevDown", "Giù")}</button>
+            <button type="button" class="icon-btn icon-btn-sm icon-btn-danger" data-del title="Elimina fase" aria-label="Elimina fase">${iconBtn("trash", "Elimina")}</button>
           </span></div>
         <textarea rows="2" data-step-text placeholder="Cosa fai in questa fase?">${escapeHtml(step.testo)}</textarea>
         <div class="step-media-row">
@@ -2955,17 +3064,71 @@ window.addEventListener("beforeunload", () => {
     }).catch(() => {});
   }
 });
+const UNDO_MAX = 50;
 function pushUndo() {
   if (!state.siteDraft) return;
-  state.undoStack.push(JSON.stringify(state.siteDraft));
-  if (state.undoStack.length > 25) state.undoStack.shift();
-  renderChromeButtons();
+  const snap = JSON.stringify(state.siteDraft);
+  if (state.undoStack[state.undoStack.length - 1] !== snap) {
+    state.undoStack.push(snap);
+    if (state.undoStack.length > UNDO_MAX) state.undoStack.shift();
+  }
+  state.redoStack = [];
+  updateUndoButtons();
+}
+function updateUndoButtons() {
+  const canUndo = state.undoStack.length > 0;
+  const canRedo = state.redoStack.length > 0;
+  document.querySelectorAll("[data-undo-btn]").forEach((b) => {
+    b.disabled = !canUndo;
+    b.classList.toggle("has-history", canUndo);
+    b.title = canUndo
+      ? "Annulla ultima modifica (Ctrl+Z) · " + state.undoStack.length + " passi"
+      : "Niente da annullare";
+  });
+  document.querySelectorAll("[data-redo-btn]").forEach((b) => {
+    b.disabled = !canRedo;
+    b.classList.toggle("has-history", canRedo);
+    b.title = canRedo
+      ? "Ripeti modifica annullata (Ctrl+Shift+Z) · " + state.redoStack.length + " passi"
+      : "Niente da ripetere";
+  });
+}
+function restoreDraftSnapshot(snap) {
+  state.siteDraft = normalizeConfig(JSON.parse(snap));
+  if (!state.siteDraft.pagine.some((p) => p.id === state.pageId)) {
+    state.pageId = state.siteDraft.pagine[0]?.id;
+  }
+  const page = currentPage();
+  if (state.selectedBlockId &&
+      !page?.blocchi.some((b) => b.id === state.selectedBlockId)) {
+    state.selectedBlockId = null;
+  }
+  renderAll();
+  scheduleSaveDraft();
+  updateUndoButtons();
 }
 function performUndo() {
-  const prev = state.undoStack.pop();
-  if (!prev) return;
-  state.siteDraft = JSON.parse(prev);
-  renderAll(); toast("Ultima modifica annullata.");
+  if (!state.siteDraft) return;
+  const current = JSON.stringify(state.siteDraft);
+  let prev = state.undoStack.pop();
+  while (prev && prev === current) prev = state.undoStack.pop();
+  if (!prev) { updateUndoButtons(); toast("Niente da annullare."); return; }
+  state.redoStack.push(current);
+  if (state.redoStack.length > UNDO_MAX) state.redoStack.shift();
+  restoreDraftSnapshot(prev);
+  toast("Modifica annullata" + (state.undoStack.length
+    ? " · ancora " + state.undoStack.length + " passi" : "") + ".");
+}
+function performRedo() {
+  if (!state.siteDraft) return;
+  const current = JSON.stringify(state.siteDraft);
+  let next = state.redoStack.pop();
+  while (next && next === current) next = state.redoStack.pop();
+  if (!next) { updateUndoButtons(); toast("Niente da ripetere."); return; }
+  state.undoStack.push(current);
+  if (state.undoStack.length > UNDO_MAX) state.undoStack.shift();
+  restoreDraftSnapshot(next);
+  toast("Modifica ripetuta.");
 }
 let saveDraftTimer = null;
 function scheduleSaveDraft() {
@@ -3022,22 +3185,22 @@ function renderQuickBar() {
   ensureLayers(currentPage());
   bar.innerHTML = `<span class="qb-label">${icon(BLOCK_ICONS[blk.tipo] || "cube")}
     <span>${escapeHtml(BLOCK_TYPES[blk.tipo] || blk.tipo)} · L${blk.livello}${blk.bloccato ? " · bloccato" : ""}</span></span>`;
-  const add = (name, label, fn, cls) => {
+  const add = (name, label, fn, cls, short) => {
     const b = document.createElement("button");
     b.type = "button"; b.className = "icon-btn " + (cls || "");
-    b.innerHTML = icon(name); b.title = label; b.setAttribute("aria-label", label);
+    b.innerHTML = iconBtn(name, short || label); b.title = label; b.setAttribute("aria-label", label);
     b.onclick = fn; bar.appendChild(b); return b;
   };
-  add("type", "Modifica testo", quickEditText);
-  add("image", "Aggiungi immagine", () => quickAddMedia("image"));
-  add("video", "Aggiungi video", () => quickAddMedia("video"));
+  add("type", "Modifica testo", quickEditText, "", "Testo");
+  add("image", "Aggiungi immagine", () => quickAddMedia("image"), "", "Foto");
+  add("video", "Aggiungi video", () => quickAddMedia("video"), "", "Video");
   add("panel", state.layersOpen ? "Nascondi pannello" : "Pannello di modifica",
     () => { state.layersOpen = !state.layersOpen; state.layersCollapsed = false; renderAll(); },
-    state.layersOpen ? "icon-btn-accent" : "");
+    state.layersOpen ? "icon-btn-accent" : "", "Pannello");
   add("move", state.dragMode ? "Trascinamento attivo" : "Trascina da qualsiasi punto",
     () => { state.dragMode = !state.dragMode; renderAll(); },
-    state.dragMode ? "icon-btn-accent" : "");
-  add("settings", "Proprietà avanzate", () => openAdvancedPanel(blk));
+    state.dragMode ? "icon-btn-accent" : "", "Muovi");
+  add("settings", "Proprietà avanzate", () => openAdvancedPanel(blk), "", "Opzioni");
   add("trash", "Elimina elemento", async () => {
     if (!await confirmDialog("Eliminare questo elemento?")) return;
     mutateDraft(() => {
@@ -3045,10 +3208,10 @@ function renderQuickBar() {
       page.blocchi = page.blocchi.filter((b) => b.id !== blk.id);
       state.selectedBlockId = null;
     });
-  }, "icon-btn-danger");
+  }, "icon-btn-danger", "Elimina");
   add("x", "Deseleziona", () => {
     state.selectedBlockId = null; renderBlocks(); renderQuickBar();
-  });
+  }, "", "Chiudi");
 }
 function moveBlock(dir) {
   const page = currentPage();
@@ -3121,7 +3284,7 @@ function renderEditorPanel() {
   const title = panel.querySelector("[data-layers-title]");
   if (title) title.textContent = "Modifica · " + (page?.titolo || "");
   const collapseBtn = $("layers-collapse");
-  if (collapseBtn) collapseBtn.innerHTML = icon(state.layersCollapsed ? "chevUp" : "chevDown");
+  if (collapseBtn) collapseBtn.innerHTML = iconBtn(state.layersCollapsed ? "chevUp" : "chevDown", state.layersCollapsed ? "Apri" : "Riduci");
 
   /* --- Aggiungi: griglia di icone --- */
   const addGrid = panel.querySelector("[data-add-blocks]");
@@ -3157,23 +3320,25 @@ function renderEditorPanel() {
 
     const actions = document.createElement("div");
     actions.className = "sel-actions";
-    const act = (name, label, fn, cls) => {
+    const act = (name, label, fn, cls, short) => {
       const b = document.createElement("button");
       b.type = "button"; b.className = "icon-btn " + (cls || "");
-      b.innerHTML = icon(name); b.title = label; b.setAttribute("aria-label", label);
+      b.innerHTML = iconBtn(name, short || label); b.title = label; b.setAttribute("aria-label", label);
       b.disabled = !editable;
       b.onclick = fn; actions.appendChild(b); return b;
     };
-    act("type", "Modifica testo", quickEditText);
-    act("image", "Aggiungi immagine", () => quickAddMedia("image"));
-    act("video", "Aggiungi video", () => quickAddMedia("video"));
+    act("type", "Modifica testo", quickEditText, "", "Testo");
+    act("image", "Aggiungi immagine", () => quickAddMedia("image"), "", "Foto");
+    act("video", "Aggiungi video", () => quickAddMedia("video"), "", "Video");
     act(blk.visibile === false ? "eyeOff" : "eye",
       blk.visibile === false ? "Mostra elemento" : "Nascondi elemento",
-      () => mutateDraft(() => blk.visibile = blk.visibile === false));
+      () => mutateDraft(() => blk.visibile = blk.visibile === false), "",
+      blk.visibile === false ? "Mostra" : "Nascondi");
     act(blk.bloccato ? "lock" : "unlock",
       blk.bloccato ? "Sblocca elemento" : "Blocca elemento",
-      () => mutateDraft(() => blk.bloccato = !blk.bloccato));
-    act("settings", "Proprietà avanzate", () => openAdvancedPanel(blk));
+      () => mutateDraft(() => blk.bloccato = !blk.bloccato), "",
+      blk.bloccato ? "Sblocca" : "Blocca");
+    act("settings", "Proprietà avanzate", () => openAdvancedPanel(blk), "", "Opzioni");
     act("trash", "Elimina elemento", async () => {
       if (!await confirmDialog("Eliminare questo elemento?")) return;
       mutateDraft(() => {
@@ -3181,7 +3346,7 @@ function renderEditorPanel() {
         pg.blocchi = pg.blocchi.filter((b) => b.id !== blk.id);
         state.selectedBlockId = null;
       });
-    }, "icon-btn-danger");
+    }, "icon-btn-danger", "Elimina");
     sel.appendChild(actions);
 
     /* Colori sfondo / testo */
@@ -3206,7 +3371,7 @@ function renderEditorPanel() {
       });
       const clear = document.createElement("button");
       clear.type = "button"; clear.className = "icon-btn icon-btn-sm";
-      clear.innerHTML = icon("x"); clear.title = "Rimuovi " + label.toLowerCase();
+      clear.innerHTML = iconBtn("x", "Togli"); clear.title = "Rimuovi " + label.toLowerCase();
       clear.setAttribute("aria-label", clear.title);
       clear.disabled = input.disabled;
       clear.onclick = () => mutateDraft(() => { st[key] = ""; });
@@ -3227,7 +3392,7 @@ function renderEditorPanel() {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "icon-pick" + ((blk.contenuto.icona || "") === name ? " active" : "");
-      b.innerHTML = icon(name || "none");
+      b.innerHTML = iconBtn(name || "none", name || "Nessuna");
       b.title = name ? "Icona: " + name : "Nessuna icona";
       b.setAttribute("aria-label", b.title);
       b.disabled = !editable || blk.bloccato;
@@ -3239,22 +3404,37 @@ function renderEditorPanel() {
     /* Livello + posizione nella pagina */
     const layerRow = document.createElement("div");
     layerRow.className = "sel-actions";
-    const lbtn = (name, label, fn) => {
+    const lbtn = (name, label, fn, short) => {
       const b = document.createElement("button");
       b.type = "button"; b.className = "icon-btn";
-      b.innerHTML = icon(name); b.title = label; b.setAttribute("aria-label", label);
+      b.innerHTML = iconBtn(name, short || label); b.title = label; b.setAttribute("aria-label", label);
       b.disabled = !editable || blk.bloccato;
       b.onclick = fn; layerRow.appendChild(b);
     };
-    lbtn("front", "In primo piano", () => changeLayer(blk.id, "primo"));
-    lbtn("chevUp", "Porta avanti", () => changeLayer(blk.id, "avanti"));
-    lbtn("chevDown", "Porta indietro", () => changeLayer(blk.id, "indietro"));
-    lbtn("back", "In fondo", () => changeLayer(blk.id, "fondo"));
-    lbtn("arrowUp", "Sposta su nella pagina", () => moveBlock(-1));
-    lbtn("arrowDown", "Sposta giù nella pagina", () => moveBlock(1));
+    lbtn("front", "In primo piano", () => changeLayer(blk.id, "primo"), "Primo");
+    lbtn("chevUp", "Porta avanti", () => changeLayer(blk.id, "avanti"), "Avanti");
+    lbtn("chevDown", "Porta indietro", () => changeLayer(blk.id, "indietro"), "Indietro");
+    lbtn("back", "In fondo", () => changeLayer(blk.id, "fondo"), "Fondo");
+    lbtn("arrowUp", "Sposta su nella pagina", () => moveBlock(-1), "Su");
+    lbtn("arrowDown", "Sposta giù nella pagina", () => moveBlock(1), "Giù");
     if (blk.x || blk.y) {
       lbtn("home", "Riporta alla posizione originale",
-        () => mutateDraft(() => { blk.x = 0; blk.y = 0; }));
+        () => mutateDraft(() => { blk.x = 0; blk.y = 0; }), "Centro");
+    }
+    /* Dimensione anche a tocchi (oltre alla maniglia in basso a destra). */
+    const size = blockSize(blk);
+    const stepSize = (dir) => mutateDraft(() => {
+      const cur = blockSize(blk);
+      blk.dimensione = {
+        larghezza: Math.max(30, Math.min(100, Math.round(cur.larghezza + dir * 10))),
+        scala: Math.max(0.7, Math.min(1.6, Math.round((cur.scala + dir * 0.1) * 100) / 100))
+      };
+    });
+    lbtn("chevDown", "Riduci elemento", () => stepSize(-1), "Piccolo");
+    lbtn("chevUp", "Ingrandisci elemento", () => stepSize(1), "Grande");
+    if (size.larghezza !== 100 || size.scala !== 1) {
+      lbtn("ruler", "Dimensione originale",
+        () => mutateDraft(() => { blk.dimensione = { larghezza: 100, scala: 1 }; }), "Misura");
     }
     sel.appendChild(layerRow);
   }
@@ -3274,12 +3454,12 @@ function renderEditorPanel() {
       <span class="layer-main"><strong>${escapeHtml(BLOCK_TYPES[b.tipo] || b.tipo)}</strong>
       <span class="layer-title">${escapeHtml(blockShortTitle(b).slice(0, 48))}</span></span>
       <span class="row layer-tools">
-        <button type="button" class="icon-btn icon-btn-sm" data-layer-up title="Porta avanti" aria-label="Porta avanti">${icon("chevUp")}</button>
-        <button type="button" class="icon-btn icon-btn-sm" data-layer-down title="Porta indietro" aria-label="Porta indietro">${icon("chevDown")}</button>
+        <button type="button" class="icon-btn icon-btn-sm" data-layer-up title="Porta avanti" aria-label="Porta avanti">${iconBtn("chevUp", "Avanti")}</button>
+        <button type="button" class="icon-btn icon-btn-sm" data-layer-down title="Porta indietro" aria-label="Porta indietro">${iconBtn("chevDown", "Indietro")}</button>
         <button type="button" class="icon-btn icon-btn-sm" data-layer-vis
-          title="${b.visibile === false ? "Mostra" : "Nascondi"}" aria-label="${b.visibile === false ? "Mostra elemento" : "Nascondi elemento"}">${icon(b.visibile === false ? "eyeOff" : "eye")}</button>
+          title="${b.visibile === false ? "Mostra" : "Nascondi"}" aria-label="${b.visibile === false ? "Mostra elemento" : "Nascondi elemento"}">${iconBtn(b.visibile === false ? "eyeOff" : "eye", b.visibile === false ? "Mostra" : "Nascondi")}</button>
         <button type="button" class="icon-btn icon-btn-sm" data-layer-lock
-          title="${b.bloccato ? "Sblocca" : "Blocca"}" aria-label="${b.bloccato ? "Sblocca elemento" : "Blocca elemento"}">${icon(b.bloccato ? "lock" : "unlock")}</button>
+          title="${b.bloccato ? "Sblocca" : "Blocca"}" aria-label="${b.bloccato ? "Sblocca elemento" : "Blocca elemento"}">${iconBtn(b.bloccato ? "lock" : "unlock", b.bloccato ? "Sblocca" : "Blocca")}</button>
       </span>`;
     const up = row.querySelector("[data-layer-up]");
     const down = row.querySelector("[data-layer-down]");
@@ -3399,6 +3579,99 @@ function applyMediasToBlock(blk, medias) {
   mutateDraft(() => insertMediaBlocks(medias, blk));
   return true;
 }
+/* Ridimensiona trascinando l'angolo in basso a destra.
+   Orizzontale = larghezza (% pagina); verticale = scala font/media.
+   Foto/video/galleria: scala proporzionale alla larghezza (proporzioni ok).
+   Testo: larghezza libera, scala dolce dal movimento verticale.
+   Bloccato o senza permessi: niente ridimensionamento. */
+function enableResize(sec, blk, handle) {
+  if (!handle) return;
+  const isMedia = ["immagine", "video", "galleria"].includes(blk.tipo);
+  const applySize = (larghezza, scala) => {
+    blk.dimensione = { larghezza, scala };
+    sec.style.width = larghezza + "%";
+    sec.style.alignSelf = larghezza < 100 ? "flex-start" : "";
+    sec.style.setProperty("--blk-scale", String(scala));
+  };
+  handle.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (blk.bloccato) toast("Elemento bloccato: sbloccalo per ridimensionarlo.");
+  });
+  handle.addEventListener("keydown", (e) => {
+    if (blk.bloccato || !blockEditableByMe(blk)) return;
+    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+    e.preventDefault(); e.stopPropagation();
+    const cur = blockSize(blk);
+    const now = Date.now();
+    if (now - (state.lastResizeAt || 0) > 900) pushUndo();
+    state.lastResizeAt = now;
+    let { larghezza, scala } = cur;
+    if (e.key === "ArrowRight") larghezza = Math.min(100, larghezza + 5);
+    if (e.key === "ArrowLeft") larghezza = Math.max(30, larghezza - 5);
+    if (e.key === "ArrowUp") scala = Math.min(1.6, Math.round((scala + 0.05) * 100) / 100);
+    if (e.key === "ArrowDown") scala = Math.max(0.7, Math.round((scala - 0.05) * 100) / 100);
+    applySize(Math.round(larghezza), scala);
+    scheduleSaveDraft();
+  });
+  handle.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    if (blk.bloccato) { toast("Elemento bloccato: sbloccalo per ridimensionarlo."); return; }
+    if (!blockEditableByMe(blk)) {
+      toast("Permesso insufficiente per questo blocco."); return;
+    }
+    state.selectedBlockId = blk.id;
+    document.querySelectorAll(".block.selected").forEach((el) => el.classList.remove("selected"));
+    sec.classList.add("selected");
+    const canvas = $("page-canvas");
+    const containerW = Math.max(200, canvas?.clientWidth || sec.offsetWidth);
+    const startX = e.clientX, startY = e.clientY;
+    const start = blockSize(blk);
+    const startWpx = containerW * start.larghezza / 100;
+    let moved = false, undoPushed = false;
+    const chip = document.createElement("span");
+    chip.className = "drag-coords resize-coords";
+    chip.textContent = `${Math.round(start.larghezza)}% · ${start.scala.toFixed(2)}×`;
+    sec.appendChild(chip);
+    const prevZ = sec.style.zIndex;
+    sec.classList.add("resizing-block");
+    sec.style.zIndex = "60";
+    document.body.classList.add("dragging", "resizing");
+    try { handle.setPointerCapture(e.pointerId); } catch (_) { /* ignora */ }
+    const move = (ev) => {
+      const dx = ev.clientX - startX, dy = ev.clientY - startY;
+      const larghezza = Math.max(30, Math.min(100,
+        Math.round((startWpx + dx) / containerW * 100)));
+      let scala;
+      if (isMedia) {
+        /* Proporzionale: la scala segue la larghezza. */
+        scala = start.scala * (larghezza / start.larghezza);
+      } else {
+        scala = start.scala + dy / 260;
+      }
+      scala = Math.max(0.7, Math.min(1.6, Math.round(scala * 20) / 20));
+      const cur = blockSize(blk);
+      if (larghezza === Math.round(cur.larghezza) && scala === cur.scala) return;
+      if (!undoPushed) { pushUndo(); undoPushed = true; }
+      moved = true;
+      applySize(larghezza, scala);
+      chip.textContent = `${larghezza}% · ${scala.toFixed(2)}×`;
+    };
+    const up = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", up);
+      handle.removeEventListener("pointercancel", up);
+      document.body.classList.remove("dragging", "resizing");
+      chip.remove();
+      sec.classList.remove("resizing-block");
+      sec.style.zIndex = prevZ;
+      if (moved) { scheduleSaveDraft(); renderBlocks(); renderQuickBar(); }
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up);
+    handle.addEventListener("pointercancel", up);
+  });
+}
 function enableDrag(sec, blk) {
   if (blk.bloccato || !blockEditableByMe(blk)) return;
   const handle = sec.querySelector("[data-drag-handle]");
@@ -3502,6 +3775,14 @@ function openAdvancedPanel(blk) {
     </div>
     <div data-contrast class="warn hidden"></div>
     <div class="grid2">
+      <label class="field"><span>Larghezza elemento (% pagina, 30–100)</span>
+        <input type="number" min="30" max="100" step="5" data-size-w
+          value="${Math.round(blockSize(blk).larghezza)}" /></label>
+      <label class="field"><span>Scala testo/media (0.7–1.6)</span>
+        <input type="number" min="0.7" max="1.6" step="0.05" data-size-s
+          value="${blockSize(blk).scala}" /></label>
+    </div>
+    <div class="grid2">
       <label class="field"><span>Posizione X (px, griglia 24)</span>
         <input type="number" step="24" data-pos-x value="${Number(blk.x) || 0}" /></label>
       <label class="field"><span>Posizione Y (px, griglia 24)</span>
@@ -3555,6 +3836,7 @@ function openAdvancedPanel(blk) {
   body.querySelector("[data-reset]").onclick = () => mutateDraft(() => {
     blk.stile = { bg: "", colore: "", fontSize: "", padding: "", fontFamily: "", css: "" };
     blk.x = 0; blk.y = 0; blk.bloccato = false;
+    blk.dimensione = { larghezza: 100, scala: 1 };
     closeModal();
   });
   body.querySelector("[data-save]").onclick = () => {
@@ -3577,6 +3859,12 @@ function openAdvancedPanel(blk) {
         colore: body.querySelector("[data-colore]").value,
         css: body.querySelector("[data-css]").value.trim() };
       blk.bloccato = body.querySelector("[data-lock]").checked;
+      blk.dimensione = {
+        larghezza: Math.max(30, Math.min(100,
+          Math.round(Number(body.querySelector("[data-size-w]").value) || 100))),
+        scala: Math.max(0.7, Math.min(1.6,
+          Number(body.querySelector("[data-size-s]").value) || 1))
+      };
       const clampPos = (v) => Math.max(-2400, Math.min(2400, Math.round((Number(v) || 0) / 24) * 24));
       blk.x = clampPos(body.querySelector("[data-pos-x]").value);
       blk.y = clampPos(body.querySelector("[data-pos-y]").value);
@@ -3612,6 +3900,85 @@ async function openStudio(tab) {
   else if (tab === "registro") renderStudioLogs(body);
   else renderStudioBackup(body);
 }
+/* Gestione foto carosello home (config.carosello, nella bozza del sito).
+   Chi può modificare il sito (super o revisore con permessi) può gestirle. */
+function renderCarouselAdmin(body, cfg) {
+  const list = body.querySelector("[data-carousel-list]");
+  const note = body.querySelector("[data-carousel-note]");
+  const addBtn = body.querySelector("[data-carousel-add]");
+  if (!list || !addBtn) return;
+  if (!Array.isArray(cfg.carosello)) cfg.carosello = [];
+  const refresh = () => {
+    list.innerHTML = "";
+    if (!cfg.carosello.length) {
+      list.innerHTML = `<div class="empty">Nessuna foto caricata: in home scorrono
+        le copertine delle opere in evidenza (o il segnaposto della scuola).</div>`;
+    }
+    cfg.carosello.forEach((item, i) => {
+      const row = document.createElement("div");
+      row.className = "carousel-admin-row";
+      row.innerHTML = `
+        ${item.tipo === "video"
+          ? `<video class="carousel-admin-thumb" src="${escapeHtml(safeUrl(item.src))}" muted preload="metadata"></video>`
+          : `<img class="carousel-admin-thumb" src="${escapeHtml(safeUrl(item.src))}" alt="" loading="lazy" />`}
+        <span class="carousel-admin-fields">
+          <input type="text" data-car-titolo value="${escapeHtml(item.titolo || "")}"
+            placeholder="Titolo sulla foto" aria-label="Titolo foto ${i + 1}" />
+          <input type="text" data-car-testo value="${escapeHtml(item.testo || "")}"
+            placeholder="Testo breve (facoltativo)" aria-label="Testo foto ${i + 1}" />
+        </span>
+        <span class="row carousel-admin-tools">
+          <button type="button" class="icon-btn icon-btn-sm" data-car-up ${i === 0 ? "disabled" : ""}
+            title="Sposta prima" aria-label="Sposta foto prima">${iconBtn("chevUp", "Su")}</button>
+          <button type="button" class="icon-btn icon-btn-sm" data-car-down ${i === cfg.carosello.length - 1 ? "disabled" : ""}
+            title="Sposta dopo" aria-label="Sposta foto dopo">${iconBtn("chevDown", "Giù")}</button>
+          <button type="button" class="icon-btn icon-btn-sm icon-btn-danger" data-car-del
+            title="Elimina foto" aria-label="Elimina foto dal carosello">${iconBtn("trash", "Elimina")}</button>
+        </span>`;
+      const saveField = (key) => (e) => {
+        pushUndo(); item[key] = e.target.value.trim();
+        renderBlocks(); scheduleSaveDraft();
+      };
+      row.querySelector("[data-car-titolo]").onchange = saveField("titolo");
+      row.querySelector("[data-car-testo]").onchange = saveField("testo");
+      row.querySelector("[data-car-up]").onclick = () => {
+        mutateDraft(() => { [cfg.carosello[i - 1], cfg.carosello[i]] =
+          [cfg.carosello[i], cfg.carosello[i - 1]]; });
+        renderCarouselAdmin(body, cfg);
+      };
+      row.querySelector("[data-car-down]").onclick = () => {
+        mutateDraft(() => { [cfg.carosello[i + 1], cfg.carosello[i]] =
+          [cfg.carosello[i], cfg.carosello[i + 1]]; });
+        renderCarouselAdmin(body, cfg);
+      };
+      row.querySelector("[data-car-del]").onclick = async () => {
+        if (!await confirmDialog("Togliere questa foto dal carosello home?")) return;
+        mutateDraft(() => { cfg.carosello.splice(i, 1); });
+        renderCarouselAdmin(body, cfg);
+      };
+      list.appendChild(row);
+    });
+    if (note) note.textContent = cfg.carosello.length
+      ? cfg.carosello.length + " foto nel carosello (bozza: Pubblica per renderle visibili a tutti)."
+      : "";
+  };
+  addBtn.onclick = async () => {
+    try {
+      const medias = await pickMultipleAndUpload(showUploadProgress, "all");
+      if (!medias.length) return;
+      mutateDraft(() => {
+        for (const m of medias) {
+          cfg.carosello.push({ id: uid("car"), src: m.src, tipo: m.tipo,
+            titolo: mediaCaption(m), testo: "" });
+        }
+      });
+      toast(medias.length + " foto aggiunte al carosello (bozza).");
+      renderCarouselAdmin(body, cfg);
+    } catch (e) { toast("Errore: " + e.message); }
+    finally { hideUploadProgress(); }
+  };
+  refresh();
+}
 function renderStudioSite(body) {
   const cfg = state.siteDraft;
   const dis = isSuper() ? "" : "disabled";
@@ -3642,6 +4009,17 @@ function renderStudioSite(body) {
     <label class="field"><span>Link piè di pagina (uno per riga: Etichetta | https://…)</span>
       <textarea data-footer-links rows="3" ${dis}>${escapeHtml((cfg.footer_links || [])
         .map((l) => l.etichetta + " | " + l.url).join("\n"))}</textarea></label>
+    <section class="carousel-admin" aria-label="Foto carosello home">
+      <h3 class="section-title">Carosello home</h3>
+      <p class="muted small">Foto grandi in cima alla home. Se carichi foto qui,
+      il carosello mostra queste; altrimenti usa le copertine delle opere in
+      evidenza. Ordina con Su/Giù, poi Pubblica sito.</p>
+      <div data-carousel-list class="carousel-admin-list"></div>
+      <div class="row">
+        <button type="button" class="btn btn-sm btn-yellow" data-carousel-add>${icon("image")}<span>Aggiungi foto</span></button>
+        <span class="muted small" data-carousel-note></span>
+      </div>
+    </section>
     <div class="row between">
       <button type="button" class="btn btn-alt" data-restore-default ${dis}>↺ Ripristina default</button>
       <span class="row">
@@ -3671,7 +4049,10 @@ function renderStudioSite(body) {
       }).filter((l) => /^https?:\/\//i.test(l.url) || l.url.startsWith("#"));
     renderAll(); scheduleSaveDraft();
   };
-  body.querySelectorAll("input,select,textarea").forEach((el) => el.onchange = apply);
+  renderCarouselAdmin(body, cfg);
+  body.querySelectorAll("input,select,textarea").forEach((el) => {
+    if (!el.closest(".carousel-admin")) el.onchange = apply;
+  });
   body.querySelector("[data-save-draft]").onclick = async () => {
     apply(); await saveSiteDraft(true);
   };
@@ -3852,7 +4233,7 @@ function renderStudioPages(body) {
           ${isSuper() ? "" : "disabled"} /> Nel menu</label>
         <button type="button" class="btn btn-sm btn-alt" data-open>Apri</button>
         ${isSuper() ? `<button type="button" class="btn btn-sm btn-alt" data-rename>Rinomina</button>
-        <button type="button" class="btn btn-sm btn-primary" data-del-page title="Elimina pagina" aria-label="Elimina pagina">${icon("trash")}</button>` : ""}
+        <button type="button" class="icon-btn icon-btn-danger" data-del-page title="Elimina pagina" aria-label="Elimina pagina">${iconBtn("trash", "Elimina")}</button>` : ""}
       </span>`;
     row.querySelector("[data-open]").onclick = () => {
       state.pageId = p.id; state.selectedBlockId = null; renderAll(); openStudio("pagine");
@@ -3885,9 +4266,9 @@ function renderStudioPages(body) {
       · livello ${blockLayerValue(blk, i)}
       ${blk.bloccato ? " · bloccato" : ""}${blk.visibile === false ? " · nascosto" : ""}</span>
       <span class="row">
-        <button type="button" class="btn btn-sm btn-yellow" data-gear title="Proprietà" aria-label="Proprietà elemento">${icon("settings")}</button>
-        <button type="button" class="btn btn-sm btn-alt" data-vis title="${blk.visibile === false ? "Mostra" : "Nascondi"}" aria-label="${blk.visibile === false ? "Mostra elemento" : "Nascondi elemento"}">${icon(blk.visibile === false ? "eyeOff" : "eye")}</button>
-        <button type="button" class="btn btn-sm btn-primary" data-del title="Elimina blocco" aria-label="Elimina blocco">${icon("trash")}</button>
+        <button type="button" class="icon-btn" data-gear title="Proprietà" aria-label="Proprietà elemento">${iconBtn("settings", "Opzioni")}</button>
+        <button type="button" class="icon-btn" data-vis title="${blk.visibile === false ? "Mostra" : "Nascondi"}" aria-label="${blk.visibile === false ? "Mostra elemento" : "Nascondi elemento"}">${iconBtn(blk.visibile === false ? "eyeOff" : "eye", blk.visibile === false ? "Mostra" : "Nascondi")}</button>
+        <button type="button" class="icon-btn icon-btn-danger" data-del title="Elimina blocco" aria-label="Elimina blocco">${iconBtn("trash", "Elimina")}</button>
       </span>`;
     row.querySelector("[data-gear]").onclick = () => {
       if (!blockEditableByMe(blk)) return toast("Permesso insufficiente per questo blocco.");

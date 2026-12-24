@@ -180,3 +180,21 @@ salvate in cache.
 
 Dopo l'installazione l'icona "Sculpture Lab" apre il sito a tutto schermo,
 come un'app. 安装后点主屏幕上的 Sculpture Lab 图标即可全屏打开，像 App 一样使用。
+
+## 5. Interfaccia: carosello, icone con etichetta, ridimensiona, Annulla/Ripeti
+
+- **Carosello home sempre visibile**: foto caricate in Studio → Sito →
+  "Carosello home" (aggiungi/elimina/riordina, titolo e testo; poi
+  Pubblica) hanno priorità; altrimenti copertine delle opere in
+  evidenza/recenti; se non c'è nulla, segnaposto con logo Casorati.
+- **Pulsante "＋ Nuovo"** a capsula in basso a destra, separato da
+  navigazione inferiore e pulsante "Su" (mai sovrapposti, safe-area
+  inclusa). Ogni icona ha una piccola etichetta italiana sotto.
+- **Ridimensiona elementi**: in modifica, maniglia gialla in basso a
+  destra di ogni blocco (mouse/touch/tastiera); elementi bloccati non
+  si ridimensionano. Dimensione salvata in bozza/pubblicazione/versioni.
+- **Annulla / Ripeti**: in barra superiore, banner di modifica e cima
+  del pannello laterale; gialli quando attivi, grigi se non c'è nulla
+  da annullare/ripetere. Fino a 50 passi, Ctrl+Z / Ctrl+Shift+Z
+  (o Ctrl+Y), coprono spostamenti, ridimensionamenti, livelli, colori,
+  testi, aggiunta/eliminazione blocchi e pagine.

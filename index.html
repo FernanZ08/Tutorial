@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Space+Grotesk:wght@400;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=20261224b" />
+<link rel="stylesheet" href="styles.css?v=20261224d" />
 <link rel="manifest" href="manifest.webmanifest" />
 <meta name="theme-color" content="#17171c" />
 <meta name="mobile-web-app-capable" content="yes" />
@@ -45,7 +45,8 @@
         <select id="category-filter" aria-label="Categoria"></select>
         <button id="filter-toggle" type="button" class="icon-btn" aria-expanded="false"
           aria-controls="filter-bar" title="Filtri" aria-label="Filtri"></button>
-        <button id="undo-btn" type="button" class="icon-btn hidden" title="Annulla (Ctrl+Z)" aria-label="Annulla"></button>
+        <button id="undo-btn" type="button" class="icon-btn undo-redo hidden" data-undo-btn title="Annulla (Ctrl+Z)" aria-label="Annulla"></button>
+        <button id="redo-btn" type="button" class="icon-btn undo-redo hidden" data-redo-btn title="Ripeti (Ctrl+Shift+Z)" aria-label="Ripeti"></button>
         <button id="review-btn" type="button" class="icon-btn hidden" title="Revisione" aria-label="Revisione"></button>
         <button id="users-btn" type="button" class="icon-btn hidden" title="Utenti" aria-label="Utenti"></button>
         <button id="studio-btn" type="button" class="icon-btn icon-btn-accent hidden" title="Studio" aria-label="Studio"></button>
@@ -113,6 +114,10 @@
       <button type="button" class="icon-btn icon-btn-sm" id="layers-close" title="Chiudi" aria-label="Chiudi pannello"></button>
     </span>
   </div>
+  <div class="panel-undo-row">
+    <button type="button" class="btn btn-alt undo-redo-btn" data-undo-btn title="Annulla ultima modifica (Ctrl+Z)" aria-label="Annulla"></button>
+    <button type="button" class="btn btn-alt undo-redo-btn" data-redo-btn title="Ripeti modifica annullata (Ctrl+Shift+Z)" aria-label="Ripeti"></button>
+  </div>
   <div class="panel-body">
     <section class="panel-section" aria-label="Aggiungi elemento">
       <h4 class="panel-section-title">Aggiungi</h4>
@@ -140,12 +145,12 @@
 </div>
 
 <nav id="bottom-nav" class="bottom-nav no-print" aria-label="Navigazione principale">
-  <button type="button" data-bottom-tab="home" class="active"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 11 8-7 8 7"/><path d="M6 9.5V20h12V9.5"/></svg>Home</button>
-  <button type="button" data-bottom-tab="tutorial"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>Tutorial</button>
-  <button type="button" data-bottom-tab="preferiti"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5h12V21l-6-4-6 4Z"/></svg>Salvati</button>
-  <button type="button" data-bottom-tab="notifiche"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 3h-15Z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/></svg>Notifiche
+  <button type="button" data-bottom-tab="home" class="active"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 11 8-7 8 7"/><path d="M6 9.5V20h12V9.5"/></svg><span class="ic-label">Home</span></button>
+  <button type="button" data-bottom-tab="tutorial"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg><span class="ic-label">Tutorial</span></button>
+  <button type="button" data-bottom-tab="preferiti"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5h12V21l-6-4-6 4Z"/></svg><span class="ic-label">Salvati</span></button>
+  <button type="button" data-bottom-tab="notifiche"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 3h-15Z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/></svg><span class="ic-label">Avvisi</span>
     <span id="bottom-notifications-count" class="badge hidden">0</span></button>
-  <button type="button" data-bottom-tab="profilo"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.8-3.8 3.8-5.5 7.5-5.5s6.7 1.7 7.5 5.5"/></svg>Profilo</button>
+  <button type="button" data-bottom-tab="profilo"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.8-3.8 3.8-5.5 7.5-5.5s6.7 1.7 7.5 5.5"/></svg><span class="ic-label">Profilo</span></button>
 </nav>
 
 <div id="modal-root"></div>
@@ -156,12 +161,12 @@
       <button type="button" class="btn btn-yellow lb-zoom" data-zoom="1">1×</button>
       <button type="button" class="btn btn-dark lb-zoom" data-zoom="2">2×</button>
       <button type="button" class="btn btn-dark lb-zoom" data-zoom="4">4×</button>
-      <button id="lightbox-close" type="button" class="btn btn-primary" aria-label="Chiudi">✕</button>
+      <button id="lightbox-close" type="button" class="btn btn-primary btn-labeled" aria-label="Chiudi"><span aria-hidden="true">✕</span><span class="ic-label">Chiudi</span></button>
     </span>
   </div>
   <div id="lightbox-viewport" class="lightbox-viewport"><img id="lightbox-img" alt="" draggable="false" /></div>
-  <button id="lightbox-prev" type="button" class="lb-nav lb-prev hidden" aria-label="Immagine precedente">‹</button>
-  <button id="lightbox-next" type="button" class="lb-nav lb-next hidden" aria-label="Immagine successiva">›</button>
+  <button id="lightbox-prev" type="button" class="lb-nav lb-prev hidden" aria-label="Immagine precedente"><span aria-hidden="true">‹</span><span class="ic-label">Prima</span></button>
+  <button id="lightbox-next" type="button" class="lb-nav lb-next hidden" aria-label="Immagine successiva"><span aria-hidden="true">›</span><span class="ic-label">Dopo</span></button>
   <p class="lb-hint">Doppio tocco o rotella per zoomare · trascina per spostarti · scorri per cambiare immagine</p>
 </div>
 <div id="toast-stack" class="toast-stack no-print" aria-live="polite"></div>
@@ -171,6 +176,6 @@
 <button id="back-to-top" type="button" class="back-to-top no-print hidden" aria-label="Torna su" title="Torna su"></button>
 <section id="print-area" class="print-area" aria-hidden="true"></section>
 
-<script src="app.js?v=20261224b"></script>
+<script src="app.js?v=20261224d"></script>
 </body>
 </html>
