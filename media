@@ -1,4 +1,25 @@
--- 1. 超级管理员自动赋权触发器增强
+-- 1. Core tables
+create table if not exists public.profiles (
+  id uuid primary key references auth.users on delete cascade,
+  email text,
+  nome text default '',
+  identita text default '',
+  classe text default '',
+  ruolo text not null default 'utente' check (ruolo in ('utente', 'revisore', 'super')),
+  approvato boolean not null default false
+);
+
+create table if not exists public.tutorials (
+  id uuid primary key default gen_random_uuid(),
+  author_id uuid not null default auth.uid() references public.profiles on delete cascade,
+  bozza jsonb not null,
+  pubblico jsonb,
+  stato text not null default 'bozza' check (stato in ('bozza', 'attesa', 'approvato', 'rifiutato')),
+  nota text,
+  creato timestamptz default now()
+);
+
+-- 2. Auto-assign super admin on signup
 create or replace function public.nuovo_utente()
 returns trigger language plpgsql security definer set search_path = public as $$
 declare
@@ -19,12 +40,20 @@ begin
 end;
 $$;
 
--- 2. 评论、点赞、收藏、通知、站点配置、版本历史、操作日志、编辑占用
+drop trigger if exists t_nuovo on auth.users;
+create trigger t_nuovo after insert on auth.users for each row execute function public.nuovo_utente();
+
+create or replace function public.mio_ruolo()
+returns text language sql stable security definer set search_path = public as $$
+  select ruolo from public.profiles where id = auth.uid() and approvato
+$$;
+
+-- 3. Extended feature tables
 create table if not exists public.tutorial_comments (
   id uuid primary key default gen_random_uuid(),
   tutorial_id uuid not null references public.tutorials(id) on delete cascade,
   user_id uuid not null references public.profiles(id) on delete cascade,
-  autore_nome text not null default 'Utente',
+  autore_nome text not null default 'User',
   corpo text not null,
   creato timestamptz default now()
 );
@@ -79,7 +108,103 @@ create table if not exists public.edit_locks (
   aggiornato timestamptz default now()
 );
 
--- 3. 公开统计视图（不暴露敏感字段）
+-- 4. Enable Row Level Security (RLS)
+alter table public.profiles enable row level security;
+alter table public.tutorials enable row level security;
+alter table public.tutorial_comments enable row level security;
+alter table public.tutorial_likes enable row level security;
+alter table public.tutorial_bookmarks enable row level security;
+alter table public.notifications enable row level security;
+alter table public.site_config enable row level security;
+alter table public.site_versions enable row level security;
+alter table public.audit_logs enable row level security;
+alter table public.edit_locks enable row level security;
+
+-- 5. Grants
+revoke all on public.profiles, public.tutorials from anon, authenticated;
+grant select on public.profiles to authenticated;
+grant update (nome, identita, classe) on public.profiles to authenticated;
+grant select, delete on public.tutorials to authenticated;
+grant insert (bozza, stato), update (bozza, stato) on public.tutorials to authenticated;
+
+grant select on public.tutorial_comments, public.tutorial_likes, public.site_config to anon, authenticated;
+grant insert, delete on public.tutorial_comments, public.tutorial_likes to authenticated;
+grant select, insert, delete on public.tutorial_bookmarks to authenticated;
+grant select, insert, update on public.notifications to authenticated;
+grant insert, update on public.site_config to authenticated;
+grant select, insert, delete on public.site_versions to authenticated;
+grant select, insert on public.audit_logs to authenticated;
+grant select, insert, update, delete on public.edit_locks to authenticated;
+
+-- 6. Policies (using drop policy if exists for safe re-runs)
+drop policy if exists p1 on public.profiles;
+create policy p1 on public.profiles for select using (id = auth.uid() or public.mio_ruolo() in ('revisore', 'super'));
+
+drop policy if exists p2 on public.profiles;
+create policy p2 on public.profiles for update using (id = auth.uid());
+
+drop policy if exists t1 on public.tutorials;
+create policy t1 on public.tutorials for select using (author_id = auth.uid() or public.mio_ruolo() in ('revisore', 'super'));
+
+drop policy if exists t2 on public.tutorials;
+create policy t2 on public.tutorials for insert with check (author_id = auth.uid() and public.mio_ruolo() is not null and stato in ('bozza', 'attesa'));
+
+drop policy if exists t3 on public.tutorials;
+create policy t3 on public.tutorials for update using (author_id = auth.uid() and public.mio_ruolo() is not null) with check (stato in ('bozza', 'attesa'));
+
+drop policy if exists t4 on public.tutorials;
+create policy t4 on public.tutorials for delete using (author_id = auth.uid() or public.mio_ruolo() in ('revisore', 'super'));
+
+drop policy if exists c_sel on public.tutorial_comments;
+create policy c_sel on public.tutorial_comments for select using (true);
+
+drop policy if exists c_ins on public.tutorial_comments;
+create policy c_ins on public.tutorial_comments for insert with check (auth.uid() = user_id and public.mio_ruolo() is not null);
+
+drop policy if exists c_del on public.tutorial_comments;
+create policy c_del on public.tutorial_comments for delete using (auth.uid() = user_id or public.mio_ruolo() in ('revisore', 'super'));
+
+drop policy if exists l_sel on public.tutorial_likes;
+create policy l_sel on public.tutorial_likes for select using (true);
+
+drop policy if exists l_all on public.tutorial_likes;
+create policy l_all on public.tutorial_likes for all using (auth.uid() = user_id and public.mio_ruolo() is not null) with check (auth.uid() = user_id and public.mio_ruolo() is not null);
+
+drop policy if exists b_all on public.tutorial_bookmarks;
+create policy b_all on public.tutorial_bookmarks for all using (auth.uid() = user_id and public.mio_ruolo() is not null) with check (auth.uid() = user_id and public.mio_ruolo() is not null);
+
+drop policy if exists n_sel on public.notifications;
+create policy n_sel on public.notifications for select using (auth.uid() = user_id);
+
+drop policy if exists n_upd on public.notifications;
+create policy n_upd on public.notifications for update using (auth.uid() = user_id);
+
+drop policy if exists n_ins on public.notifications;
+create policy n_ins on public.notifications for insert with check (public.mio_ruolo() in ('revisore', 'super'));
+
+drop policy if exists sc_sel on public.site_config;
+create policy sc_sel on public.site_config for select using (true);
+
+drop policy if exists sc_mod on public.site_config;
+create policy sc_mod on public.site_config for all using (public.mio_ruolo() in ('revisore', 'super')) with check (public.mio_ruolo() in ('revisore', 'super'));
+
+drop policy if exists sv_all on public.site_versions;
+create policy sv_all on public.site_versions for all using (public.mio_ruolo() in ('revisore', 'super')) with check (public.mio_ruolo() in ('revisore', 'super'));
+
+drop policy if exists al_sel on public.audit_logs;
+create policy al_sel on public.audit_logs for select using (public.mio_ruolo() in ('revisore', 'super'));
+
+drop policy if exists al_ins on public.audit_logs;
+create policy al_ins on public.audit_logs for insert with check (public.mio_ruolo() is not null);
+
+drop policy if exists el_all on public.edit_locks;
+create policy el_all on public.edit_locks for all using (public.mio_ruolo() is not null) with check (public.mio_ruolo() is not null);
+
+-- 7. Views
+create or replace view public.pubblicati as
+  select id, pubblico from public.tutorials where pubblico is not null;
+grant select on public.pubblicati to anon, authenticated;
+
 create or replace view public.tutorial_stats as
 select
   t.id as tutorial_id,
@@ -90,53 +215,9 @@ left join public.tutorial_likes l on l.tutorial_id = t.id
 left join public.tutorial_comments c on c.tutorial_id = t.id
 where t.pubblico is not null
 group by t.id;
-
 grant select on public.tutorial_stats to anon, authenticated;
-grant select on public.site_config to anon, authenticated;
-grant select, insert, delete on public.tutorial_comments to authenticated;
-grant select on public.tutorial_comments to anon;
-grant select, insert, delete on public.tutorial_likes to authenticated;
-grant select on public.tutorial_likes to anon;
-grant select, insert, delete on public.tutorial_bookmarks to authenticated;
-grant select, update on public.notifications to authenticated;
-grant insert on public.notifications to authenticated;
-grant select, insert, delete on public.site_versions to authenticated;
-grant select, insert on public.audit_logs to authenticated;
-grant select, insert, update, delete on public.edit_locks to authenticated;
-grant insert, update on public.site_config to authenticated;
 
-alter table public.tutorial_comments enable row level security;
-alter table public.tutorial_likes enable row level security;
-alter table public.tutorial_bookmarks enable row level security;
-alter table public.notifications enable row level security;
-alter table public.site_config enable row level security;
-alter table public.site_versions enable row level security;
-alter table public.audit_logs enable row level security;
-alter table public.edit_locks enable row level security;
-
--- 策略示例
-create policy if not exists c_sel on public.tutorial_comments for select using (true);
-create policy if not exists c_ins on public.tutorial_comments for insert with check (auth.uid() = user_id and public.mio_ruolo() is not null);
-create policy c_del on public.tutorial_comments for delete using (auth.uid() = user_id or public.mio_ruolo() in ('revisore','super'));
-
-create policy if not exists l_sel on public.tutorial_likes for select using (true);
-create policy if not exists l_all on public.tutorial_likes for all using (auth.uid() = user_id and public.mio_ruolo() is not null) with check (auth.uid() = user_id and public.mio_ruolo() is not null);
-
-create policy if not exists b_all on public.tutorial_bookmarks for all using (auth.uid() = user_id and public.mio_ruolo() is not null) with check (auth.uid() = user_id and public.mio_ruolo() is not null);
-
-create policy if not exists n_sel on public.notifications for select using (auth.uid() = user_id);
-create policy if not exists n_upd on public.notifications for update using (auth.uid() = user_id);
-create policy if not exists n_ins on public.notifications for insert with check (public.mio_ruolo() in ('revisore','super'));
-
-create policy if not exists sc_sel on public.site_config for select using (true);
-create policy if not exists sc_mod on public.site_config for all using (public.mio_ruolo() in ('revisore','super')) with check (public.mio_ruolo() in ('revisore','super'));
-
-create policy if not exists sv_all on public.site_versions for all using (public.mio_ruolo() in ('revisore','super')) with check (public.mio_ruolo() in ('revisore','super'));
-create policy if not exists al_sel on public.audit_logs for select using (public.mio_ruolo() in ('revisore','super'));
-create policy if not exists al_ins on public.audit_logs for insert with check (public.mio_ruolo() is not null);
-create policy if not exists el_all on public.edit_locks for all using (public.mio_ruolo() is not null) with check (public.mio_ruolo() is not null);
-
--- 4. 审核函数更新：通过后写入 pubblico 并通知作者；拒绝时记录理由并通知作者
+-- 8. RPC Functions
 create or replace function public.modera(tid uuid, ok boolean, motivo text, contenuto jsonb)
 returns void language plpgsql security definer set search_path = public as $$
 declare
@@ -145,15 +226,15 @@ declare
   tit text;
 begin
   if coalesce(public.mio_ruolo(), '') not in ('revisore', 'super') then
-    raise exception 'Non autorizzato';
+    raise exception 'Unauthorized';
   end if;
 
   select t.author_id,
          coalesce(contenuto->>'titolo', t.bozza->>'titolo', 'Tutorial'),
          case contenuto->>'firma'
-           when 'completo' then coalesce(nullif(p.nome, ''), p.email, 'Autore')
-           when 'nome' then coalesce(nullif(split_part(p.nome, ' ', 1), ''), 'Autore')
-           else 'Anonimo'
+           when 'completo' then coalesce(nullif(p.nome, ''), p.email, 'Author')
+           when 'nome' then coalesce(nullif(split_part(p.nome, ' ', 1), ''), 'Author')
+           else 'Anonymous'
          end
     into au, tit, a
   from public.tutorials t
@@ -168,16 +249,35 @@ begin
            nota = null
      where id = tid;
     insert into public.notifications (user_id, messaggio)
-    values (au, 'Il tutorial "' || tit || '" è stato approvato e pubblicato.');
+    values (au, 'Your tutorial "' || tit || '" has been approved and published.');
   else
     update public.tutorials
        set stato = 'rifiutato',
            nota = nullif(trim(coalesce(motivo, '')), '')
      where id = tid;
     insert into public.notifications (user_id, messaggio)
-    values (au, 'Il tutorial "' || tit || '" è stato rifiutato.' ||
+    values (au, 'Your tutorial "' || tit || '" was rejected.' ||
       case when nullif(trim(coalesce(motivo, '')), '') is not null
-           then ' Motivo: ' || trim(motivo) else '' end);
+           then ' Reason: ' || trim(motivo) else '' end);
   end if;
 end;
 $$;
+
+create or replace function public.gestisci(uid uuid, ok boolean, nuovo text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if coalesce(public.mio_ruolo(), '') <> 'super' or uid = auth.uid() then
+    raise exception 'Unauthorized';
+  end if;
+  update public.profiles set approvato = ok, ruolo = nuovo where id = uid;
+end;
+$$;
+
+-- 9. Storage bucket for media
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('media', 'media', true, 52428800, array['image/jpeg', 'video/mp4', 'video/webm', 'video/quicktime'])
+on conflict (id) do nothing;
+
+drop policy if exists m1 on storage.objects;
+create policy m1 on storage.objects for insert to authenticated
+with check (bucket_id = 'media' and public.mio_ruolo() is not null and (storage.foldername(name))[1] = auth.uid()::text);
