@@ -2,7 +2,7 @@
    Strategia: network-first per la shell statica (mai versioni vecchie bloccate),
    cache solo come fallback offline. Le richieste a Supabase e a domini esterni
    NON vengono mai intercettate né salvate in cache. */
-const CACHE = "sculpture-lab-shell-v11";
+const CACHE = "sculpture-lab-shell-v12";
 const SHELL = [
   "./",
   "./index.html",
