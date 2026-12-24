@@ -1,0 +1,123 @@
+<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Laboratorio di Scultura</title>
+<style>
+:root{--bg:#e9e7e2;--fg:#20242a;--acc:#1f4e8c;--card:#fff}
+body{margin:0 auto;max-width:760px;padding:16px;background:var(--bg);color:var(--fg);font:17px/1.55 Georgia,serif}
+h1{font-size:2.2rem;line-height:1.1}article{background:var(--card);padding:16px;margin:16px 0;border-left:6px solid var(--acc)}
+input,textarea,select,button{font:inherit;padding:8px;margin:4px 0;max-width:100%;box-sizing:border-box}
+input:not([type=checkbox]),textarea{width:100%}button{background:var(--acc);color:#fff;border:0;cursor:pointer}
+img,video{max-width:100%;display:block;margin:8px 0}p{white-space:pre-wrap}
+</style>
+<h1>Laboratorio di Scultura</h1><nav id="nav"></nav><main id="app">Caricamento…</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const URL_DB='https://zfccnysnuneccdxgonvh.supabase.co/rest/v1/', KEY='sb_publishable_sU1t0SZggj2YNABAz28pnQ_RUNZN2qy';
+const db=supabase.createClient(URL_DB,KEY);
+let me=null;
+const $=id=>document.getElementById(id);
+const el=(t,txt,p)=>{const e=document.createElement(t);if(txt)e.textContent=txt;if(p)p.append(e);return e};
+const btn=(t,f,p)=>{const b=el('button',t,p);b.onclick=async()=>{b.disabled=true;try{await f()}catch(e){alert(e.message)}b.disabled=false};return b};
+const ok=r=>{if(r.error)throw r.error;return r.data};
+const field=(p,ph,val='',t='input')=>{const i=el(t,'',p);i.placeholder=ph;i.value=val;return i};
+const select=(p,opts,val)=>{const s=el('select','',p);opts.forEach(o=>el('option',o,s).value=o);if(val)s.value=val;return s};
+const staff=()=>me?.approvato&&me.ruolo!=='utente';
+
+function show(c,p){
+ el('h2',c.titolo,p);if(c.autore)el('small',c.autore,p);
+ el('p',c.descrizione,p);el('small',[c.materiale,c.tecnica,c.anno].filter(Boolean).join(', '),p);
+ (c.media||[]).forEach(m=>{const e=el(m.video?'video':'img','',p);e.src=db.storage.from('media').getPublicUrl(m.path).data.publicUrl;if(m.video)e.controls=true;else e.alt=c.titolo});
+}
+async function home(){
+ const a=$('app');a.textContent='';
+ const q=field(a,'Cerca per titolo, materiale, tecnica…'),list=el('div','',a);
+ const rows=ok(await db.from('pubblicati').select());
+ const draw=()=>{list.textContent='';rows.filter(r=>JSON.stringify(r.pubblico).toLowerCase().includes(q.value.toLowerCase())).forEach(r=>show(r.pubblico,el('article','',list)));if(!list.children.length)el('p','Nessun tutorial trovato.',list)};
+ q.oninput=draw;draw();
+}
+async function shrink(file){
+ const i=await createImageBitmap(file),k=Math.min(1,1600/Math.max(i.width,i.height)),c=el('canvas');
+ c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);
+ return new Promise(r=>c.toBlob(r,'image/jpeg',.82));
+}
+function edit(row){
+ const a=$('app'),c=row?.bozza||{};a.textContent='';
+ el('h2',row?'Modifica tutorial':'Nuovo tutorial',a);
+ const t=field(a,'Titolo',c.titolo),d=field(a,'Descrizione',c.descrizione,'textarea');d.rows=8;
+ const m=select(a,['argilla','gesso','legno','pietra','metallo','altro'],c.materiale),te=field(a,'Tecnica',c.tecnica),an=field(a,'Anno scolastico',c.anno||'2026/27');
+ el('div','Firma: completo, solo nome o anonimo',a);const fi=select(a,['completo','nome','anonimo'],c.firma);
+ el('div','Foto e video (max 50 MB per file)',a);
+ const f=el('input','',a);f.type='file';f.multiple=true;f.accept='image/*,video/mp4,video/webm,video/quicktime';
+ const st=el('div','',a);let media=c.media||[];
+ const save=async stato=>{
+  if(!t.value.trim())throw Error('Scrivi un titolo.');
+  const files=[...f.files],nuovi=[];
+  for(const [n,x] of files.entries()){
+   st.textContent=`Caricamento ${n+1} di ${files.length}…`;
+   const video=x.type.startsWith('video/'),body=video?x:await shrink(x);
+   const path=`${me.id}/${crypto.randomUUID()}.${video?x.name.split('.').pop():'jpg'}`;
+   ok(await db.storage.from('media').upload(path,body,{contentType:video?x.type:'image/jpeg'}));
+   nuovi.push({path,video});
+  }
+  const bozza={titolo:t.value,descrizione:d.value,materiale:m.value,tecnica:te.value,anno:an.value,firma:fi.value,media:[...media,...nuovi]};
+  ok(await(row?db.from('tutorials').update({bozza,stato}).eq('id',row.id):db.from('tutorials').insert({bozza,stato})));
+  await mine();
+ };
+ if(media.length)btn('Rimuovi i file già caricati',()=>{media=[];st.textContent='I file precedenti saranno rimossi al salvataggio.'},a);
+ btn('Salva bozza',()=>save('bozza'),a);btn('Invia per approvazione',()=>save('attesa'),a);
+ btn('Anteprima',()=>{st.textContent='';show({titolo:t.value,descrizione:d.value,media},el('article','',st))},a);
+}
+async function mine(){
+ const a=$('app');a.textContent='';btn('Nuovo tutorial',()=>edit(),a);
+ ok(await db.from('tutorials').select().eq('author_id',me.id).order('creato',{ascending:false})).forEach(r=>{
+  const x=el('article','',a);el('h3',r.bozza.titolo,x);el('div','Stato: '+r.stato+(r.nota?'. Motivo: '+r.nota:''),x);
+  btn('Modifica',()=>edit(r),x);btn('Elimina',async()=>{if(confirm('Eliminare?')){ok(await db.from('tutorials').delete().eq('id',r.id));await mine()}},x);
+ });
+}
+async function review(){
+ const a=$('app');a.textContent='';el('h2','Da approvare',a);
+ ok(await db.from('tutorials').select().eq('stato','attesa')).forEach(r=>{
+  const x=el('article','',a),t=field(x,'Titolo',r.bozza.titolo),d=field(x,'Descrizione',r.bozza.descrizione,'textarea');
+  show(r.bozza,x);const n=field(x,'Motivo del rifiuto (facoltativo)');
+  const go=async v=>{ok(await db.rpc('modera',{tid:r.id,ok:v,motivo:n.value,contenuto:{...r.bozza,titolo:t.value,descrizione:d.value}}));await review()};
+  btn('Approva',()=>go(true),x);btn('Rifiuta',()=>go(false),x);
+ });
+ el('h2','Pubblicati',a);
+ ok(await db.from('tutorials').select().not('pubblico','is',null)).forEach(r=>{
+  const x=el('article',r.pubblico.titolo,a);el('br','',x);
+  btn('Elimina',async()=>{if(confirm('Eliminare definitivamente?')){ok(await db.from('tutorials').delete().eq('id',r.id));await review()}},x);
+ });
+}
+async function users(){
+ const a=$('app');a.textContent='';
+ ok(await db.from('profiles').select().neq('id',me.id).order('approvato')).forEach(u=>{
+  const x=el('article','',a);el('div',[u.email,u.nome,u.identita,u.classe].filter(Boolean).join(', '),x);
+  const r=select(x,['utente','revisore','super'],u.ruolo),l=el('label','Approvato ',x),c=el('input','',l);c.type='checkbox';c.checked=u.approvato;el('br','',x);
+  btn('Salva',async()=>{ok(await db.rpc('gestisci',{uid:u.id,ok:c.checked,nuovo:r.value}));alert('Salvato')},x);
+ });
+}
+function login(){
+ const a=$('app');a.textContent='';
+ btn('Accedi con Google',async()=>ok(await db.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}})),a);
+ const e=field(a,'Email'),p=field(a,'Password');p.type='password';
+ const cred=()=>({email:e.value,password:p.value});
+ btn('Accedi',async()=>{ok(await db.auth.signInWithPassword(cred()));location.reload()},a);
+ btn('Registrati',async()=>{ok(await db.auth.signUp({...cred(),options:{emailRedirectTo:location.origin+location.pathname}}));alert('Controlla la tua email per confermare.')},a);
+}
+function profile(){
+ const a=$('app');a.textContent='';
+ if(!me.approvato)el('p','Il tuo account è in attesa di approvazione.',a);
+ const n=field(a,'Nome e cognome (facoltativo)',me.nome),i=field(a,'Identità: studente, docente, esterno (facoltativo)',me.identita),c=field(a,'Classe (facoltativo)',me.classe);
+ btn('Salva profilo',async()=>{const v={nome:n.value,identita:i.value,classe:c.value};ok(await db.from('profiles').update(v).eq('id',me.id));Object.assign(me,v);alert('Salvato')},a);
+}
+(async()=>{try{
+ const s=ok(await db.auth.getSession()).session;
+ if(s)me=ok(await db.from('profiles').select().eq('id',s.user.id).single());
+ const n=$('nav');btn('Tutorial',home,n);
+ if(!me)btn('Accedi',login,n);else{
+  btn('Profilo',profile,n);if(me.approvato)btn('I miei',mine,n);
+  if(staff())btn('Revisione',review,n);if(staff()&&me.ruolo==='super')btn('Account',users,n);
+  btn('Esci',async()=>{await db.auth.signOut();location.reload()},n);
+ }
+ await home();
+}catch(e){$('app').textContent='Errore di collegamento: '+e.message}})();
+</script>
