@@ -93,6 +93,7 @@ const ICON_PATHS = {
   settings: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/>',
   upload: '<path d="M12 16V4M6 10l6-6 6 6"/><path d="M4 20h16"/>',
   refresh: '<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3v4h-4"/>',
+  dots: '<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>',
   none: '<circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/>'
 };
 const BLOCK_ICONS = {
@@ -354,12 +355,36 @@ function canEditTutorial(t) {
   return canModerate() || (isApproved() && state.user && t.author_id === state.user.id);
 }
 
+
+/* Autocontrollo versione: se online c'e una versione piu recente di quella
+   caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
+   UNA volta sola (guardia in sessionStorage, niente loop). */
+const APP_VERSION = "20261224n";
+async function checkForNewVersion() {
+  if (!location.protocol.startsWith("http")) return;
+  try {
+    const res = await fetch(location.pathname + "?check=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) return;
+    const html = await res.text();
+    const m = html.match(/styles\.css\?v=([\w-]+)/);
+    if (!m || m[1] === APP_VERSION) return;
+    if (sessionStorage.getItem("sl-version-reload") === m[1]) return;
+    sessionStorage.setItem("sl-version-reload", m[1]);
+    if ("caches" in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    }
+    location.reload();
+  } catch (_) { /* offline: si continua con la versione caricata */ }
+}
+
 async function init() {
   buildFilters();
   bindChrome();
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("sw.js").catch(() => { /* PWA opzionale */ });
+    navigator.serviceWorker.register("sw.js").then((reg) => reg.update()).catch(() => {});
   }
+  checkForNewVersion();
   state.pageId = activeConfig().pagine[0]?.id;
   renderAll(); /* scheletro di caricamento finché i dati non arrivano */
   if (CONFIGURED && window.supabase) {
@@ -554,6 +579,17 @@ function setIconBtn(id, name, label, badgeId) {
   b.innerHTML = iconBtn(name, label) + (badgeId
     ? `<span id="${badgeId}" class="badge badge-dot hidden">0</span>` : "");
 }
+/* Menu "Altro" (tablet): Revisione / Utenti / Avvisi fuori dalla barra. */
+let moreMenuOpen = false;
+function setMoreMenu(open) {
+  moreMenuOpen = !!open;
+  $("more-menu")?.classList.toggle("open", moreMenuOpen);
+  const btn = $("more-btn");
+  if (btn) {
+    btn.setAttribute("aria-expanded", String(moreMenuOpen));
+    btn.classList.toggle("active", moreMenuOpen);
+  }
+}
 function bindChrome() {
   /* Icone barra superiore (niente emoji, etichette in title/aria-label). */
   setIconBtn("filter-toggle", "sliders", "Filtri");
@@ -565,6 +601,7 @@ function bindChrome() {
   setIconBtn("users-btn", "users", "Utenti");
   setIconBtn("studio-btn", "palette", "Studio");
   setIconBtn("notifications-btn", "bell", "Avvisi", "notifications-count");
+  setIconBtn("more-btn", "dots", "Altro", "more-count");
   setIconBtn("panel-side", "panel", "Lato");
   setIconBtn("layers-collapse", "chevDown", "Riduci");
   setIconBtn("layers-close", "x", "Chiudi");
@@ -621,11 +658,26 @@ function bindChrome() {
     state.layersOpen = false; renderAll();
   });
   $("auth-btn").addEventListener("click", () => state.user ? openAccount() : openAuth());
-  $("new-tutorial-btn").addEventListener("click", () => openTutorialEditor(null));
+  $("new-tutorial-btn").addEventListener("click", () => {
+    if (!state.user) { toast("Accedi o registrati per creare un tutorial."); openAuth(); }
+    else if (!isApproved()) toast("Account in attesa di approvazione: potrai creare tutorial dopo l'approvazione.");
+    else openTutorialEditor(null);
+  });
   $("review-btn").addEventListener("click", openReviewQueue);
   $("users-btn").addEventListener("click", openUsers);
   $("studio-btn").addEventListener("click", () => openStudio("sito"));
   $("notifications-btn").addEventListener("click", openNotifications);
+  /* Menu Altro: apri/chiudi, chiudi fuori, con Esc e dopo ogni azione. */
+  $("more-btn")?.addEventListener("click", (e) => {
+    e.stopPropagation(); setMoreMenu(!moreMenuOpen);
+  });
+  $("more-menu")?.addEventListener("click", () => setMoreMenu(false));
+  document.addEventListener("click", (e) => {
+    if (moreMenuOpen && !e.target.closest("#more-menu, #more-btn")) setMoreMenu(false);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && moreMenuOpen) setMoreMenu(false);
+  });
   document.addEventListener("click", (e) => {
     if (e.target.closest("[data-undo-btn]")) performUndo();
     else if (e.target.closest("[data-redo-btn]")) performRedo();
@@ -840,7 +892,8 @@ function renderChromeButtons() {
     pending.textContent = "Account in attesa di approvazione (" + state.user.email +
       "): puoi consultare le pagine pubbliche e le opere approvate.";
   } else pending.classList.add("hidden");
-  $("new-tutorial-btn").classList.toggle("hidden", !isApproved());
+  /* FAB sempre visibile: ospite->login, in attesa->avviso, approvato->nuovo */
+  $("new-tutorial-btn").classList.remove("hidden");
   $("review-btn").classList.toggle("hidden", !canModerate());
   const waiting = state.tutorials.filter((t) => t.stato === "attesa").length;
   $("review-count").textContent = waiting;
@@ -851,6 +904,16 @@ function renderChromeButtons() {
   const unread = state.notifications.filter((n) => !n.letto).length;
   $("notifications-count").textContent = unread;
   $("notifications-count").classList.toggle("hidden", !unread);
+  /* Altro esiste solo se contiene almeno un'azione (ospite: niente Altro);
+     il suo badge somma revisione in attesa + avvisi non letti. */
+  const hasSecondary = canModerate() || isSuper() || isApproved();
+  $("more-btn")?.classList.toggle("hidden", !hasSecondary);
+  if (!hasSecondary && moreMenuOpen) setMoreMenu(false);
+  const moreBadge = $("more-count");
+  if (moreBadge) {
+    moreBadge.textContent = waiting + unread;
+    moreBadge.classList.toggle("hidden", !(waiting + unread));
+  }
   $("status-filter").classList.toggle("hidden", !canModerate());
   $("mine-wrap").classList.toggle("hidden", !isApproved());
   $("undo-btn").classList.toggle("hidden", !state.editing);

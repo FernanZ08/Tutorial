@@ -1133,3 +1133,73 @@ body.resizing{cursor:nwse-resize;user-select:none}
   body.panel-open .back-to-top{
     bottom:calc(62dvh + .8rem + var(--fab-h) + var(--fab-gap))}
 }
+
+/* ===== FAB sempre visibile + icone piu distanziate (iPad/telefono) =====
+   Il + Nuovo non sparisce mai: ospite, in attesa, approvato, modifica. */
+.fab{display:inline-flex!important;visibility:visible;opacity:1}
+@media print{.fab{display:none!important}}
+.header-tools{gap:.65rem}
+.header-tools .icon-btn{flex:0 0 auto;min-width:60px;height:56px;padding:.35rem .5rem}
+.header-tools .btn-auth{flex:0 0 auto;min-width:64px;min-height:56px}
+.main-nav{gap:.55rem}
+.main-nav .nav-btn{flex:0 0 auto;min-width:60px;min-height:54px;padding:.35rem .65rem}
+.bottom-nav{gap:.35rem;padding-left:.5rem;padding-right:.5rem}
+.bottom-nav button{flex:1 1 0;min-width:56px;min-height:56px}
+@media (max-width:640px){
+  .header-tools{gap:.55rem}
+  .header-tools .icon-btn{min-width:56px;height:54px}
+  .fab{bottom:calc(var(--nav-h,66px) + 14px)}
+}
+
+/* ===== Tablet: barra leggera, secondarie nel menu Altro =====
+   Segnalazione: su iPad le icone restavano schiacciate. Ora su tablet
+   (641-1366px) la riga strumenti contiene SOLO ricerca + categoria +
+   Filtri + Studio + Altro + Accedi/Profilo (max 4 pulsanti-icona):
+   Revisione/Utenti/Avvisi vivono nel menu Altro, Annulla/Ripeti solo
+   nel banner modifica e nel pannello laterale. Niente wrap: una riga
+   sola, gap 12px, pulsanti >=60px, a restringersi e' solo la ricerca.
+   Larghezze (caso peggiore, super admin in modifica, padding 32px):
+   fissi min = ricerca150 + categoria120 + 3x60 icone + Accedi64
+   + 5x12 gap = 574px -> a 768px restano 162px liberi (ricerca ~312),
+   a 820px ricerca al massimo 360, a 1024/1180px ancora piu' aria.
+   Ospite: niente Studio/Altro, solo Filtri + Accedi. */
+.more-menu{display:contents}
+#more-btn{display:none}
+@media (min-width:641px) and (max-width:1366px){
+  .site-header{padding:.6rem 1rem}
+  .header-inner{flex-wrap:wrap;row-gap:.55rem}
+  .main-nav{gap:.75rem}
+  .header-tools{order:3;flex:1 1 100%;position:relative;flex-wrap:nowrap;
+    overflow:visible;justify-content:flex-start;gap:12px;min-width:0}
+  .header-tools .search-wrap{flex:1 1 200px;min-width:150px;max-width:360px;display:flex}
+  .header-tools select#category-filter{display:block;flex:0 1 150px;min-width:120px;
+    min-height:56px}
+  .header-tools>.icon-btn{flex:0 0 auto;min-width:60px;height:56px;padding:.35rem .5rem}
+  .header-tools>.btn-auth{flex:0 0 auto;min-width:64px;max-width:96px;min-height:56px;
+    padding:.35rem .6rem}
+  .header-tools .auth-name{max-width:72px}
+  #more-btn:not(.hidden){display:inline-flex}
+  /* Annulla/Ripeti fuori dalla barra: banner modifica + pannello */
+  #undo-btn,#redo-btn{display:none}
+  body.is-editing .header-tools .search-wrap{display:flex}
+  body.is-editing .header-tools select#category-filter{display:block}
+  body.is-editing .header-tools #filter-toggle{display:inline-flex}
+  .more-menu{display:none;position:absolute;top:calc(100% + 10px);right:0;z-index:60;
+    width:232px;flex-direction:column;gap:6px;padding:8px;border-radius:18px;
+    background:var(--surface);border:1.5px solid var(--line);box-shadow:var(--shadow)}
+  .more-menu.open{display:flex}
+  .more-menu .icon-btn{flex:0 0 auto;width:100%;min-width:0;height:56px;
+    flex-direction:row;justify-content:flex-start;gap:12px;padding:0 14px;
+    border-radius:12px}
+  .more-menu .icon-btn .ic-label{font-size:.85rem}
+  .more-menu .badge-dot{position:static;margin-left:auto}
+  .filter-bar{order:4;flex:1 1 100%}
+}
+@media (min-width:1024px) and (max-width:1366px){
+  .header-tools .search-wrap{max-width:440px}
+  .header-tools select#category-filter{flex-basis:170px}
+}
+@media (min-width:641px) and (max-width:820px){
+  /* Ricerca max 300px: la categoria resta leggibile (~140px a 768px) */
+  .header-tools .search-wrap{max-width:300px}
+}

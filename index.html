@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Space+Grotesk:wght@400;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=20261224l" />
+<link rel="stylesheet" href="styles.css?v=20261224n" />
 <link rel="manifest" href="manifest.webmanifest" />
 <meta name="theme-color" content="#17171c" />
 <meta name="mobile-web-app-capable" content="yes" />
@@ -47,10 +47,17 @@
           aria-controls="filter-bar" title="Filtri" aria-label="Filtri"></button>
         <button id="undo-btn" type="button" class="icon-btn undo-redo hidden" data-undo-btn title="Annulla (Ctrl+Z)" aria-label="Annulla"></button>
         <button id="redo-btn" type="button" class="icon-btn undo-redo hidden" data-redo-btn title="Ripeti (Ctrl+Shift+Z)" aria-label="Ripeti"></button>
-        <button id="review-btn" type="button" class="icon-btn hidden" title="Revisione" aria-label="Revisione"></button>
-        <button id="users-btn" type="button" class="icon-btn hidden" title="Utenti" aria-label="Utenti"></button>
         <button id="studio-btn" type="button" class="icon-btn icon-btn-accent hidden" title="Studio" aria-label="Studio"></button>
-        <button id="notifications-btn" type="button" class="icon-btn hidden" title="Notifiche" aria-label="Notifiche"></button>
+        <!-- Tablet: le icone secondarie stanno nel menu Altro, la barra resta
+             leggera. Su desktop/telefono il contenitore e' display:contents
+             e le icone tornano in linea come prima. -->
+        <button id="more-btn" type="button" class="icon-btn hidden" aria-haspopup="true"
+          aria-expanded="false" aria-controls="more-menu" title="Altro" aria-label="Altro"></button>
+        <div id="more-menu" class="more-menu" role="menu" aria-label="Altre azioni">
+          <button id="review-btn" type="button" class="icon-btn hidden" role="menuitem" title="Revisione" aria-label="Revisione"></button>
+          <button id="users-btn" type="button" class="icon-btn hidden" role="menuitem" title="Utenti" aria-label="Utenti"></button>
+          <button id="notifications-btn" type="button" class="icon-btn hidden" role="menuitem" title="Notifiche" aria-label="Notifiche"></button>
+        </div>
         <button id="auth-btn" type="button" class="btn btn-yellow btn-auth" title="Accedi / Registrati" aria-label="Accedi o registrati"></button>
     </div>
     <div id="filter-bar" class="filter-bar collapsed" aria-label="Filtri opere">
@@ -173,11 +180,11 @@
 </div>
 <div id="toast-stack" class="toast-stack no-print" aria-live="polite"></div>
 <div id="reading-progress" class="reading-progress no-print" aria-hidden="true"><span></span></div>
-<button id="new-tutorial-btn" type="button" class="fab no-print hidden"
+<button id="new-tutorial-btn" type="button" class="fab no-print"
   title="Nuovo tutorial" aria-label="Nuovo tutorial"></button>
 <button id="back-to-top" type="button" class="back-to-top no-print hidden" aria-label="Torna su" title="Torna su"></button>
 <section id="print-area" class="print-area" aria-hidden="true"></section>
 
-<script src="app.js?v=20261224l"></script>
+<script src="app.js?v=20261224n"></script>
 </body>
 </html>
