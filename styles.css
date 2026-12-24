@@ -30,6 +30,10 @@ body.dragging,body.lightbox-open{overflow:hidden;touch-action:none}
 .hidden{display:none!important}
 button{font-family:inherit}
 img,video{max-width:100%}
+/* Icone: dimensione vincolata sempre, anche se il resto del CSS non carica */
+svg{max-width:100%}
+svg.ic{width:20px;height:20px;flex:0 0 auto;display:inline-block;vertical-align:-4px}
+.search-wrap>svg.ic{width:17px;height:17px}
 a{color:var(--tertiary)}
 h1,h2,h3{font-family:var(--font-display);letter-spacing:-.02em;line-height:1.12}
 .mono{font-family:var(--font-mono)}

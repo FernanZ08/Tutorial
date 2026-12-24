@@ -103,7 +103,7 @@ const PICKABLE_ICONS = ["", "cube", "spark", "star", "heart", "image", "video",
   "clock", "shield", "ruler", "palette", "book", "link", "check", "layers"];
 function icon(name, cls) {
   const path = ICON_PATHS[name] || ICON_PATHS.cube;
-  return `<svg class="ic ${cls || ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${path}</svg>`;
+  return `<svg class="ic ${cls || ""}" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${path}</svg>`;
 }
 function iconLabel(name, label) { return icon(name) + `<span>${escapeHtml(label)}</span>`; }
 
