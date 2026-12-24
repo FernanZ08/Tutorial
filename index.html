@@ -3,1627 +3,2769 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SCULPTURE LAB</title>
+  <title>Sculpture Lab — Laboratorio di Scultura</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Experimental Display, Grotesque & Mono pairings -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Syne:wght@700;800&family=JetBrains+Mono:wght@400;600;700&family=Inter:wght@400;600;700&display=swap"
+    rel="stylesheet"
+  />
   <style>
+    /* =====================================================================
+       BAUHAUS + MEMPHIS + EXPERIMENTAL TYPOGRAPHY DESIGN TOKENS
+       ===================================================================== */
     :root {
-      --bg: #F5F1E8;
-      --surface: #FFFDF8;
-      --surface-alt: #EAE4D7;
-      --ink: #111111;
-      --ink-muted: #4A4842;
-      --border: #111111;
-      --accent-red: #E5392B;
-      --accent-blue: #1D4ED8;
-      --accent-yellow: #FACC15;
-      --accent-pink: #F472B6;
-      --font-display: "Arial Black", "Helvetica Neue", sans-serif;
-      --font-body: "Helvetica Neue", Arial, sans-serif;
-      --font-mono: ui-monospace, Menlo, Consolas, monospace;
-      --shadow: 4px 4px 0px #111111;
-      --shadow-sm: 2px 2px 0px #111111;
+      --bg-canvas: #f5f0e1;
+      --bg-surface: #fffdf7;
+      --bg-alt: #ebe3cc;
+      --text-ink: #111111;
+      --text-muted: #49453d;
+      --border-ink: #111111;
+      --accent-primary: #e62e2d; /* Bauhaus Vermilion Red */
+      --accent-secondary: #ffd400; /* Bauhaus Cadmium Yellow */
+      --accent-tertiary: #1d4ed8; /* Bauhaus Cobalt Blue */
+      --shadow-hard: 5px 5px 0px #111111;
+      --shadow-hard-sm: 3px 3px 0px #111111;
+      --shadow-hard-lg: 8px 8px 0px #111111;
+      --font-display: 'Syne', 'Space Grotesk', sans-serif;
+      --font-body: 'Space Grotesk', 'Inter', sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+      --space-scale: 1;
+      --radius-sharp: 0px;
     }
 
-    [data-theme="dark"] {
-      --bg: #141413;
-      --surface: #1D1D1B;
-      --surface-alt: #282825;
-      --ink: #F5F2EB;
-      --ink-muted: #B6B0A4;
-      --border: #F5F2EB;
-      --shadow: 4px 4px 0px #FACC15;
-      --shadow-sm: 2px 2px 0px #FACC15;
+    /* High-contrast Dark Mode */
+    body[data-theme="dark"] {
+      --bg-canvas: #141416;
+      --bg-surface: #1e1f24;
+      --bg-alt: #282a31;
+      --text-ink: #f7f4eb;
+      --text-muted: #b8b3a6;
+      --border-ink: #f7f4eb;
+      --shadow-hard: 5px 5px 0px #f7f4eb;
+      --shadow-hard-sm: 3px 3px 0px #f7f4eb;
+      --shadow-hard-lg: 8px 8px 0px #f7f4eb;
     }
 
-    [data-font="serif"] {
-      --font-display: Georgia, "Times New Roman", serif;
-      --font-body: Georgia, serif;
+    /* Font Pairings */
+    body[data-font-pair="bauhaus-mono"] {
+      --font-display: 'Syne', sans-serif;
+      --font-body: 'JetBrains Mono', monospace;
     }
 
-    [data-font="mono"] {
-      --font-display: var(--font-mono);
-      --font-body: var(--font-mono);
+    body[data-font-pair="grotesk-clean"] {
+      --font-display: 'Space Grotesk', sans-serif;
+      --font-body: 'Inter', sans-serif;
     }
 
-    * { box-sizing: border-box; }
+    body[data-font-pair="avant-experimental"] {
+      --font-display: 'Syne', monospace;
+      --font-body: 'Space Grotesk', monospace;
+    }
 
-    body {
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
       margin: 0;
-      background: var(--bg);
-      color: var(--ink);
+      padding: 0;
+      background-color: var(--bg-canvas);
+      color: var(--text-ink);
       font-family: var(--font-body);
-      line-height: 1.45;
+      line-height: 1.5;
       overflow-x: hidden;
+      transition: background-color 0.2s ease, color 0.2s ease;
     }
 
-    button, input, select, textarea {
-      font-family: inherit;
-      color: inherit;
-    }
-
-    button { cursor: pointer; }
-
-    /* Topbar */
-    .topbar {
-      position: sticky;
-      top: 0;
-      z-index: 30;
-      background: var(--surface);
-      border-bottom: 3px solid var(--border);
-      padding: 10px 16px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
+    .font-display-exp {
       font-family: var(--font-display);
-      font-weight: 900;
-      font-size: 1.15rem;
-      letter-spacing: -0.02em;
-    }
-
-    .memphis-dot {
-      width: 14px;
-      height: 14px;
-      background: var(--accent-yellow);
-      border: 2px solid #111111;
-      border-radius: 50%;
-      display: inline-block;
-    }
-
-    .nav-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .btn {
-      border: 2px solid var(--border);
-      background: var(--surface);
-      color: var(--ink);
-      padding: 6px 11px;
-      font-size: 0.78rem;
-      font-weight: 800;
-      text-transform: uppercase;
-      box-shadow: var(--shadow-sm);
-    }
-    .btn:hover { background: var(--surface-alt); }
-    .btn.active { background: var(--ink); color: var(--surface); }
-    .btn.red { background: var(--accent-red); color: #FFFFFF; }
-    .btn.yellow { background: var(--accent-yellow); color: #111111; }
-    .btn.blue { background: var(--accent-blue); color: #FFFFFF; }
-    .btn.sm { padding: 4px 8px; font-size: 0.72rem; }
-
-    .container {
-      max-width: 1280px;
-      margin: 0 auto;
-      padding: 18px 16px 64px;
-    }
-
-    /* Clean Bauhaus + Experimental Typography Header */
-    .hero-strip {
-      border: 3px solid var(--border);
-      background: var(--surface);
-      box-shadow: var(--shadow);
-      padding: 18px 20px;
-      margin-bottom: 18px;
-      display: flex;
-      align-items: flex-end;
-      justify-content: space-between;
-      gap: 16px;
-      flex-wrap: wrap;
-    }
-
-    .hero-num {
-      font-family: var(--font-mono);
-      font-size: 0.78rem;
-      font-weight: 800;
-      background: var(--accent-pink);
-      color: #111111;
-      border: 2px solid #111111;
-      padding: 1px 6px;
-      display: inline-block;
-      margin-bottom: 6px;
-    }
-
-    .hero-title {
-      font-family: var(--font-display);
-      font-size: clamp(2rem, 4.8vw, 3.6rem);
-      line-height: 0.96;
       letter-spacing: -0.03em;
+    }
+
+    .font-mono-lab {
+      font-family: var(--font-mono);
+    }
+
+    /* Brutalist Bauhaus / Memphis Surfaces & Borders */
+    .bauhaus-box {
+      background-color: var(--bg-surface);
+      border: 3px solid var(--border-ink);
+      box-shadow: var(--shadow-hard);
+    }
+
+    .bauhaus-box-sm {
+      background-color: var(--bg-surface);
+      border: 2.5px solid var(--border-ink);
+      box-shadow: var(--shadow-hard-sm);
+    }
+
+    .bauhaus-btn {
+      border: 2.5px solid var(--border-ink);
+      box-shadow: var(--shadow-hard-sm);
+      font-family: var(--font-mono);
+      font-weight: 700;
       text-transform: uppercase;
-      margin: 0;
-    }
-
-    /* Filter Bar */
-    .filter-bar {
-      border: 2px solid var(--border);
-      background: var(--surface);
-      padding: 10px 12px;
-      margin-bottom: 18px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-
-    .chips { display: flex; gap: 6px; flex-wrap: wrap; }
-    .chip {
-      border: 2px solid var(--border);
-      background: var(--surface);
-      padding: 4px 9px;
-      font-size: 0.74rem;
-      font-weight: 800;
-      text-transform: uppercase;
-    }
-    .chip.active { background: var(--accent-yellow); color: #111111; }
-
-    .search-box {
-      border: 2px solid var(--border);
-      background: var(--bg);
-      padding: 6px 10px;
-      font-size: 0.84rem;
-      min-width: 210px;
-    }
-
-    /* Compact Cards */
-    .cards-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-      gap: 16px;
-    }
-
-    .card {
-      border: 3px solid var(--border);
-      background: var(--surface);
-      box-shadow: var(--shadow);
-      display: flex;
-      flex-direction: column;
+      letter-spacing: 0.04em;
       cursor: pointer;
+      transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
     }
 
-    .card-img-box {
-      aspect-ratio: 4 / 3;
-      border-bottom: 3px solid var(--border);
-      overflow: hidden;
-      background: var(--surface-alt);
-      position: relative;
+    .bauhaus-btn:hover {
+      transform: translate(-1px, -1px);
+      box-shadow: 4px 4px 0px var(--border-ink);
     }
-    .card-img-box img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
+
+    .bauhaus-btn:active {
+      transform: translate(2px, 2px);
+      box-shadow: 1px 1px 0px var(--border-ink);
     }
-    .card-tag-top {
-      position: absolute;
-      top: 8px;
-      left: 8px;
-      background: var(--accent-yellow);
+
+    /* Memphis decorative dots/stripes motif */
+    .memphis-dots {
+      background-image: radial-gradient(var(--border-ink) 1.5px, transparent 1.5px);
+      background-size: 12px 12px;
+    }
+
+    .memphis-stripes {
+      background-image: repeating-linear-gradient(
+        -45deg,
+        transparent,
+        transparent 6px,
+        color-mix(in srgb, var(--border-ink) 12%, transparent) 6px,
+        color-mix(in srgb, var(--border-ink) 12%, transparent) 8px
+      );
+    }
+
+    /* Element Edit Icon Badge (non-intrusive next to editable elements) */
+    .elem-edit-trigger {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      min-width: 24px;
+      background-color: var(--accent-secondary);
       color: #111111;
       border: 2px solid #111111;
-      padding: 1px 6px;
-      font-size: 0.68rem;
-      font-weight: 900;
-      text-transform: uppercase;
-    }
-
-    .card-content {
-      padding: 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      flex: 1;
-    }
-
-    .card-title {
-      font-family: var(--font-display);
-      font-size: 1.05rem;
-      text-transform: uppercase;
-      margin: 0;
-      line-height: 1.15;
-    }
-
-    .card-foot {
-      margin-top: auto;
-      padding-top: 6px;
-      border-top: 1px dashed var(--border);
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.76rem;
+      box-shadow: 2px 2px 0px #111111;
+      font-family: var(--font-mono);
+      font-size: 11px;
       font-weight: 700;
-      color: var(--ink-muted);
-    }
-
-    /* Views & Panels */
-    .view { display: none; }
-    .view.active { display: block; }
-
-    .box {
-      border: 3px solid var(--border);
-      background: var(--surface);
-      box-shadow: var(--shadow);
-      padding: 18px;
-      margin-bottom: 18px;
-    }
-
-    .box-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      flex-wrap: wrap;
-      margin-bottom: 14px;
-    }
-
-    .box-title {
-      font-family: var(--font-display);
-      font-size: 1.25rem;
-      text-transform: uppercase;
-      margin: 0;
-    }
-
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 12px;
-      margin-bottom: 12px;
-    }
-
-    .label {
-      display: block;
-      font-size: 0.74rem;
-      font-weight: 800;
-      text-transform: uppercase;
-      margin-bottom: 4px;
-    }
-
-    .input, .select, .textarea {
-      width: 100%;
-      border: 2px solid var(--border);
-      background: var(--bg);
-      padding: 7px 9px;
-      font-size: 0.86rem;
-    }
-
-    .textarea { min-height: 130px; resize: vertical; }
-
-    .step-item {
-      border: 2px solid var(--border);
-      background: var(--surface-alt);
-      padding: 8px 10px;
-      margin-bottom: 8px;
-    }
-
-    /* Editor Subtabs */
-    .subtabs {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      border-bottom: 2px solid var(--border);
-      padding-bottom: 10px;
-      margin-bottom: 16px;
-    }
-
-    /* Canvas + Procreate Layers */
-    .canvas-bar {
-      border: 2px solid var(--border);
-      background: var(--surface-alt);
-      padding: 8px 10px;
-      margin-bottom: 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .canvas-split {
-      display: grid;
-      grid-template-columns: 1.45fr 0.95fr;
-      gap: 16px;
-      align-items: start;
-    }
-
-    .stage-wrap {
-      border: 2px solid var(--border);
-      background: var(--surface-alt);
-      padding: 12px;
-      display: flex;
-      justify-content: center;
-    }
-
-    .stage {
-      width: 100%;
-      background: var(--bg);
-      border: 2px solid var(--border);
-      padding: 12px;
-      transition: max-width 0.2s ease;
-    }
-    .stage.mobile { max-width: 390px; }
-
-    .c-block {
-      border: 2px solid var(--border);
-      background: var(--surface);
-      padding: 10px;
-      margin-bottom: 8px;
+      line-height: 1;
       cursor: pointer;
-    }
-    .c-block.selected { outline: 3px solid var(--accent-blue); }
-
-    .inspector {
-      border: 2px solid var(--accent-blue);
-      background: var(--surface);
-      padding: 10px;
-      margin-top: 10px;
+      z-index: 25;
+      vertical-align: middle;
+      margin-left: 6px;
+      transition: transform 0.1s ease, background-color 0.15s ease;
     }
 
-    .layer-panel {
-      border: 2px solid var(--border);
-      background: var(--surface);
-      padding: 12px;
+    body.element-edit-active .elem-edit-trigger {
+      display: inline-flex;
     }
 
-    .layer-row {
-      border: 2px solid var(--border);
-      background: var(--surface-alt);
-      padding: 7px 8px;
-      margin-bottom: 6px;
+    .elem-edit-trigger:hover {
+      background-color: var(--accent-primary);
+      color: #ffffff;
+      transform: scale(1.08);
+    }
+
+    /* Tutorial Card styling */
+    .tutorial-card {
+      background-color: var(--bg-surface);
+      border: 3px solid var(--border-ink);
+      box-shadow: var(--shadow-hard);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+      cursor: pointer;
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-    }
-    .layer-row.active { background: var(--accent-yellow); color: #111111; }
-    .layer-row.drag-over { border-top: 4px solid var(--accent-red); }
-
-    .layer-left {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      min-width: 0;
-      flex: 1;
-    }
-
-    .layer-title-btn {
-      background: none;
-      border: none;
-      font-weight: 800;
-      font-size: 0.8rem;
-      white-space: nowrap;
+      flex-direction: column;
       overflow: hidden;
-      text-overflow: ellipsis;
-      text-align: left;
     }
 
-    .layer-btns { display: flex; gap: 3px; flex-shrink: 0; }
-
-    /* Admin Published Content Table/Rows */
-    .admin-item {
-      border: 2px solid var(--border);
-      background: var(--surface-alt);
-      padding: 10px;
-      margin-bottom: 8px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      flex-wrap: wrap;
+    .tutorial-card:hover {
+      transform: translate(-3px, -3px);
+      box-shadow: var(--shadow-hard-lg);
     }
 
-    /* Drawer */
-    .drawer-bg {
+    /* Side Detail Drawer */
+    .drawer-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.6);
+      background: rgba(0, 0, 0, 0.55);
       z-index: 60;
-      display: none;
-      justify-content: flex-end;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
     }
-    .drawer-bg.open { display: flex; }
 
-    .drawer {
-      width: min(640px, 100vw);
-      height: 100%;
-      background: var(--surface);
-      border-left: 3px solid var(--border);
-      overflow-y: auto;
-      padding: 18px;
+    .drawer-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .side-drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      height: 100vh;
+      width: 100%;
+      max-width: 680px;
+      background-color: var(--bg-surface);
+      border-left: 4px solid var(--border-ink);
+      box-shadow: -10px 0 0 rgba(0, 0, 0, 0.25);
+      z-index: 70;
+      transform: translateX(100%);
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
       display: flex;
       flex-direction: column;
-      gap: 14px;
     }
 
-    .drawer-imgs {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-      gap: 8px;
-    }
-    .drawer-imgs img {
-      width: 100%;
-      height: 105px;
-      object-fit: cover;
-      border: 2px solid var(--border);
-      display: block;
-      cursor: pointer;
+    .side-drawer.open {
+      transform: translateX(0);
     }
 
-    .read-step {
-      border-left: 4px solid var(--accent-red);
-      background: var(--surface-alt);
-      padding: 7px 10px;
-      margin-bottom: 8px;
-      font-size: 0.88rem;
-    }
-
-    /* Lightbox */
-    .lb-bg {
+    /* Modal Overlay */
+    .modal-backdrop {
       position: fixed;
       inset: 0;
-      z-index: 90;
-      background: rgba(10, 10, 10, 0.95);
-      color: #FFFFFF;
+      background: rgba(0, 0, 0, 0.65);
+      z-index: 80;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 0.75rem;
+      overflow-y: auto;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-panel {
+      width: 100%;
+      max-width: 820px;
+      max-height: 92vh;
+      background-color: var(--bg-surface);
+      border: 3.5px solid var(--border-ink);
+      box-shadow: var(--shadow-hard-lg);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Enhanced Lightbox Overlay */
+    .lightbox-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(12, 12, 14, 0.95);
+      z-index: 100;
       display: none;
       flex-direction: column;
-      justify-content: space-between;
+      user-select: none;
+      touch-action: none;
     }
-    .lb-bg.open { display: flex; }
 
-    .lb-top {
-      padding: 10px 14px;
-      border-bottom: 1px solid rgba(255,255,255,0.2);
+    .lightbox-overlay.open {
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      flex-wrap: wrap;
     }
 
-    .lb-stage {
+    .lightbox-viewport {
       position: relative;
       flex: 1;
       overflow: hidden;
       display: flex;
       align-items: center;
       justify-content: center;
-      touch-action: none;
       cursor: grab;
     }
 
-    .lb-img {
-      max-width: 88vw;
-      max-height: 70vh;
+    .lightbox-viewport.dragging {
+      cursor: grabbing;
+    }
+
+    .lightbox-img {
+      max-width: 90vw;
+      max-height: 78vh;
       object-fit: contain;
+      border: 3px solid #ffd400;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7);
       transform-origin: center center;
-      user-select: none;
-      -webkit-user-drag: none;
+      will-change: transform;
+      pointer-events: none;
     }
 
-    .lb-arrow {
-      position: absolute;
-      top: 50%;
-      transform: translateY(-50%);
-      background: #111111;
-      color: #FFFFFF;
-      border: 2px solid #FFFFFF;
-      width: 38px;
-      height: 38px;
-      font-size: 1.1rem;
-      font-weight: 900;
-    }
-    .lb-arrow.prev { left: 12px; }
-    .lb-arrow.next { right: 12px; }
-
-    .lb-thumbs {
-      padding: 8px 14px;
-      border-top: 1px solid rgba(255,255,255,0.2);
-      display: flex;
-      gap: 8px;
-      overflow-x: auto;
-    }
-    .lb-thumb {
-      width: 58px;
-      height: 44px;
-      object-fit: cover;
-      border: 2px solid transparent;
-      opacity: 0.6;
-      cursor: pointer;
-    }
-    .lb-thumb.active { border-color: var(--accent-yellow); opacity: 1; }
-
-    .toast {
+    /* Toast Notification */
+    .toast-container {
       position: fixed;
-      bottom: 16px;
-      right: 16px;
+      bottom: 1rem;
+      left: 1rem;
       z-index: 110;
-      background: var(--ink);
-      color: var(--surface);
-      border: 2px solid var(--accent-yellow);
-      padding: 8px 12px;
-      font-size: 0.8rem;
-      font-weight: 800;
-      display: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      max-width: calc(100vw - 2rem);
     }
-    .toast.show { display: block; }
 
-    @media (max-width: 860px) {
-      .canvas-split { grid-template-columns: 1fr; }
+    .toast-item {
+      background-color: var(--accent-secondary);
+      color: #111111;
+      border: 2.5px solid #111111;
+      box-shadow: 4px 4px 0px #111111;
+      padding: 0.65rem 1rem;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 700;
     }
   </style>
 </head>
-<body>
-  <header class="topbar">
-    <div class="brand">
-      <span class="memphis-dot"></span>
-      <span>SCULPTURE LAB</span>
+<body data-theme="light" data-font-pair="bauhaus-mono">
+  <!-- =====================================================================
+       1. MINIMAL TOP TOOLBAR
+       ONLY: Search input + Category filter + Language toggle (IT / EN) +
+             New Tutorial modal + Style/Blocks modal + Element Edit Icons mode
+       ===================================================================== -->
+  <header
+    id="top-toolbar"
+    class="sticky top-0 z-40 border-b-[3.5px] border-[var(--border-ink)] bg-[var(--bg-surface)] px-3 py-2.5 sm:px-6"
+  >
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5">
+      <!-- Brand / Studio Tag -->
+      <div class="flex items-center gap-2">
+        <span
+          class="inline-flex h-8 w-8 items-center justify-center border-2 border-[var(--border-ink)] bg-[var(--accent-primary)] font-mono-lab text-xs font-bold text-white"
+          >SL</span
+        >
+        <span
+          id="el-brand-name"
+          data-edit-key="brandName"
+          data-edit-label-it="Nome Studio"
+          data-edit-label-en="Studio Name"
+          class="font-display-exp text-lg font-extrabold tracking-tight sm:text-xl"
+          >SCULPTURE LAB</span
+        >
+        <button
+          type="button"
+          class="elem-edit-trigger"
+          data-edit-target="brandName"
+          title="Edit Brand"
+          aria-label="Edit Brand"
+        >✎</button>
+      </div>
+
+      <!-- Search + Category + Actions -->
+      <div class="flex flex-1 flex-wrap items-center justify-end gap-2 sm:gap-2.5">
+        <!-- Search Input -->
+        <div class="relative min-w-[165px] flex-1 sm:max-w-[230px]">
+          <input
+            id="search-input"
+            type="search"
+            class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] px-3 py-1.5 font-mono-lab text-xs text-[var(--text-ink)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]"
+            placeholder="Cerca scultura, tecnica..."
+          />
+        </div>
+
+        <!-- Category Filter -->
+        <select
+          id="category-select"
+          class="border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono-lab text-xs font-bold text-[var(--text-ink)] focus:outline-none"
+        >
+          <option value="all" id="opt-cat-all">Tutte le categorie</option>
+          <option value="gesso">Gesso / Plaster</option>
+          <option value="filo">Filo &amp; Armatura / Wire</option>
+          <option value="terracotta">Terracotta / Clay</option>
+          <option value="assemblaggio">Assemblaggio / Assemblage</option>
+        </select>
+
+        <!-- Language Toggle (IT / EN) -->
+        <button
+          id="lang-toggle-btn"
+          type="button"
+          class="bauhaus-btn bg-[var(--accent-secondary)] px-3 py-1.5 text-xs text-[#111111]"
+        >
+          IT / EN
+        </button>
+
+        <!-- New Tutorial Modal Button -->
+        <button
+          id="new-tutorial-btn"
+          type="button"
+          class="bauhaus-btn bg-[var(--accent-primary)] px-3 py-1.5 text-xs text-white"
+        >
+          <span id="lbl-new-tutorial">+ Nuovo Tutorial</span>
+        </button>
+
+        <!-- Style / Blocks Modal Button -->
+        <button
+          id="style-blocks-btn"
+          type="button"
+          class="bauhaus-btn bg-[var(--accent-tertiary)] px-3 py-1.5 text-xs text-white"
+        >
+          <span id="lbl-style-blocks">Stile / Blocchi</span>
+        </button>
+
+        <!-- Element Edit Icon Mode Toggle -->
+        <button
+          id="element-edit-toggle-btn"
+          type="button"
+          class="bauhaus-btn bg-[var(--bg-alt)] px-3 py-1.5 text-xs text-[var(--text-ink)]"
+        >
+          <span>✎</span>
+          <span id="lbl-element-edit">Modifica Elementi</span>
+        </button>
+      </div>
     </div>
-    <nav class="nav-row">
-      <button class="btn active" data-nav="home" id="navHome">Home</button>
-      <button class="btn" data-nav="featured" id="navFeatured">In Evidenza</button>
-      <button class="btn" data-nav="create" id="navCreate">+ Nuovo</button>
-      <button class="btn yellow" data-nav="editor" id="navEditor">Editor</button>
-      <button class="btn" id="btnLang">IT / EN</button>
-    </nav>
   </header>
 
-  <main class="container">
-    <!-- CATALOG VIEW -->
-    <section class="view active" id="view-catalog">
-      <div class="hero-strip">
-        <div>
-          <span class="hero-num">01 / STUDIO</span>
-          <h1 class="hero-title" id="heroTitle">SCULTURA LAB</h1>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="btn red" id="btnQuickNew">+ Tutorial</button>
-          <button class="btn" id="btnQuickEditor">Editor</button>
-        </div>
-      </div>
-
-      <div class="filter-bar">
-        <div class="chips" id="categoryChips"></div>
-        <input type="search" class="search-box" id="searchInput" placeholder="Cerca..." />
-      </div>
-
-      <div class="cards-grid" id="cardsGrid"></div>
-    </section>
-
-    <!-- CREATE / EDIT TUTORIAL VIEW (DUAL-MODE STEPS) -->
-    <section class="view" id="view-create">
-      <div class="box">
-        <div class="box-head">
-          <h2 class="box-title" id="createHeading">Nuovo Tutorial</h2>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button type="button" class="btn sm yellow" id="btnSplitSteps">拆分成逐条步骤 / Dividi Passi</button>
-            <button type="button" class="btn sm" id="btnToBulk">Testo Unico</button>
-          </div>
-        </div>
-
-        <div class="grid-2">
-          <div>
-            <label class="label" for="tutTitle">Titolo</label>
-            <input class="input" id="tutTitle" />
-          </div>
-          <div>
-            <label class="label" for="tutAuthor">Autore</label>
-            <input class="input" id="tutAuthor" />
-          </div>
-          <div>
-            <label class="label" for="tutCategory">Categoria</label>
-            <select class="select" id="tutCategory">
-              <option value="Terracotta">Terracotta</option>
-              <option value="Metalli">Metalli</option>
-              <option value="Stampi">Stampi</option>
-              <option value="Patine">Patine</option>
-            </select>
-          </div>
-          <div>
-            <label class="label" for="tutLevel">Livello</label>
-            <select class="select" id="tutLevel">
-              <option value="Base">Base</option>
-              <option value="Intermedio">Intermedio</option>
-              <option value="Avanzato">Avanzato</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="grid-2">
-          <div>
-            <label class="label" for="tutImg1">Immagine 1 (URL)</label>
-            <input class="input" id="tutImg1" value="https://images.unsplash.com/photo-1579783902614-a3fb3927b6a5?auto=format&fit=crop&w=900&q=80" />
-          </div>
-          <div>
-            <label class="label" for="tutImg2">Immagine 2 (URL)</label>
-            <input class="input" id="tutImg2" value="https://images.unsplash.com/photo-1513364776144-60967b0f800f?auto=format&fit=crop&w=900&q=80" />
-          </div>
-        </div>
-
-        <div id="bulkModeBox">
-          <label class="label" for="stepsBulk">Passaggi (una riga per passo)</label>
-          <textarea class="textarea" id="stepsBulk"></textarea>
-        </div>
-
-        <div id="cardsModeBox" style="display:none;">
-          <div class="box-head" style="margin-bottom:8px;">
-            <span class="label" style="margin:0;">Passaggi Singoli</span>
-            <button type="button" class="btn sm blue" id="btnAddStep">+ Passo</button>
-          </div>
-          <div id="stepsCardsList"></div>
-        </div>
-
-        <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="btn red" id="btnSaveTutorial">Salva e Pubblica</button>
-          <button type="button" class="btn" id="btnCancelEditTut" style="display:none;">Annulla Modifica</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- EDITOR & ADMIN VIEW -->
-    <section class="view" id="view-editor">
-      <div class="box">
-        <div class="box-head">
-          <h2 class="box-title">Editor &amp; Admin</h2>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-            <span id="draftStatus" style="font-size:0.75rem;font-weight:800;"></span>
-            <button type="button" class="btn sm" id="btnDiscardDraft">Annulla Bozza</button>
-            <button type="button" class="btn sm red" id="btnPublish">Pubblica</button>
-          </div>
-        </div>
-
-        <div class="subtabs">
-          <button type="button" class="btn sm active" data-subtab="style">Stile &amp; Layout</button>
-          <button type="button" class="btn sm" data-subtab="canvas">Canvas &amp; Livelli</button>
-          <button type="button" class="btn sm" data-subtab="content">Gestione Contenuti</button>
-        </div>
-
-        <!-- Subtab 1: Style & Layout (Default) -->
-        <div id="sub-style">
-          <div class="grid-2">
-            <div>
-              <label class="label" for="cfgTheme">Palette / Contrasto</label>
-              <select class="select" id="cfgTheme">
-                <option value="light">Chiaro Alto Contrasto</option>
-                <option value="dark">Scuro Alto Contrasto</option>
-              </select>
-            </div>
-            <div>
-              <label class="label" for="cfgFont">Font</label>
-              <select class="select" id="cfgFont">
-                <option value="grotesk">Grotesque</option>
-                <option value="serif">Editorial Serif</option>
-                <option value="mono">Monospace</option>
-              </select>
-            </div>
-            <div>
-              <label class="label" for="cfgAccent">Accento</label>
-              <select class="select" id="cfgAccent">
-                <option value="#E5392B">Rosso</option>
-                <option value="#1D4ED8">Blu</option>
-                <option value="#F472B6">Rosa</option>
-              </select>
-            </div>
-            <div>
-              <label class="label" for="cfgHeroTitle">Titolo Pagina</label>
-              <input class="input" id="cfgHeroTitle" />
-            </div>
-          </div>
-
-          <div class="grid-2">
-            <div>
-              <label class="label" for="cfgNavHome">Menu Home</label>
-              <input class="input" id="cfgNavHome" />
-            </div>
-            <div>
-              <label class="label" for="cfgNavFeatured">Menu In Evidenza</label>
-              <input class="input" id="cfgNavFeatured" />
-            </div>
-            <div>
-              <label class="label" for="cfgNavCreate">Menu Nuovo</label>
-              <input class="input" id="cfgNavCreate" />
-            </div>
-            <div>
-              <label class="label" for="cfgNavEditor">Menu Editor</label>
-              <input class="input" id="cfgNavEditor" />
-            </div>
-          </div>
-        </div>
-
-        <!-- Subtab 2: Canvas + Procreate Layer Stack -->
-        <div id="sub-canvas" style="display:none;">
-          <div class="canvas-bar">
-            <div style="display:flex;gap:6px;align-items:center;">
-              <button type="button" class="btn sm active" id="btnViewDesktop">Desktop</button>
-              <button type="button" class="btn sm" id="btnViewMobile">Mobile</button>
-            </div>
-            <button type="button" class="btn sm blue" id="btnAddBlock">+ Blocco</button>
-          </div>
-
-          <div class="canvas-split">
-            <div>
-              <div class="stage-wrap">
-                <div class="stage" id="canvasStage">
-                  <div id="canvasBlocks"></div>
-                </div>
-              </div>
-              <div id="blockInspector"></div>
-            </div>
-
-            <aside class="layer-panel">
-              <div class="box-head" style="margin-bottom:8px;">
-                <strong style="font-size:0.8rem;text-transform:uppercase;">Livelli</strong>
-                <span id="layerTotal" style="font-size:0.75rem;font-weight:800;">0</span>
-              </div>
-              <div id="layersList"></div>
-            </aside>
-          </div>
-        </div>
-
-        <!-- Subtab 3: Admin Direct Content Management & Versions -->
-        <div id="sub-content" style="display:none;">
-          <h3 style="font-size:0.88rem;text-transform:uppercase;margin:0 0 8px;">Contenuti Pubblicati</h3>
-          <div id="adminPublishedList" style="margin-bottom:16px;"></div>
-
-          <h3 style="font-size:0.88rem;text-transform:uppercase;margin:0 0 8px;">Versioni</h3>
-          <div id="adminVersionsList"></div>
-        </div>
-      </div>
-    </section>
+  <!-- =====================================================================
+       2. DYNAMIC MODULAR PAGE BLOCKS CONTAINER
+       Ordered & toggled via Style/Blocks modal or Element Editor
+       ===================================================================== -->
+  <main id="page-blocks-container" class="mx-auto max-w-7xl space-y-8 px-3 py-6 sm:px-6 sm:py-8">
+    <!-- Blocks rendered dynamically by JS in configured order -->
   </main>
 
-  <!-- DETAIL DRAWER -->
-  <aside class="drawer-bg" id="drawerBg" aria-hidden="true">
-    <div class="drawer" role="dialog" aria-modal="true">
-      <div class="box-head" style="margin-bottom:0;">
-        <div>
-          <span id="dCat" style="font-size:0.72rem;font-weight:800;text-transform:uppercase;"></span>
-          <h2 id="dTitle" style="font-family:var(--font-display);text-transform:uppercase;margin:2px 0;font-size:1.35rem;"></h2>
-          <div id="dAuthor" style="font-size:0.8rem;color:var(--ink-muted);font-weight:700;"></div>
+  <!-- =====================================================================
+       3. SIDE DETAIL DRAWER (Preserves Grid Scroll Position)
+       ===================================================================== -->
+  <div id="drawer-backdrop" class="drawer-backdrop"></div>
+  <aside
+    id="detail-drawer"
+    class="side-drawer"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="drawer-title"
+  >
+    <!-- Drawer Header -->
+    <div
+      class="flex items-center justify-between gap-2 border-b-[3px] border-[var(--border-ink)] bg-[var(--bg-alt)] px-4 py-3 sm:px-6"
+    >
+      <div class="flex items-center gap-2">
+        <span
+          id="drawer-category-badge"
+          class="border-2 border-[var(--border-ink)] bg-[var(--accent-secondary)] px-2 py-0.5 font-mono-lab text-xs font-bold uppercase text-[#111111]"
+        ></span>
+        <span
+          id="drawer-featured-badge"
+          class="hidden border-2 border-[var(--border-ink)] bg-[var(--accent-primary)] px-2 py-0.5 font-mono-lab text-xs font-bold uppercase text-white"
+        ></span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button
+          id="drawer-edit-btn"
+          type="button"
+          class="bauhaus-btn bg-[var(--accent-secondary)] px-3 py-1 text-xs text-[#111111]"
+        >
+          ✎ <span id="lbl-drawer-edit">Modifica</span>
+        </button>
+        <button
+          id="drawer-close-btn"
+          type="button"
+          class="bauhaus-btn bg-[var(--bg-surface)] px-3 py-1 text-xs text-[var(--text-ink)]"
+        >
+          ✕ <span id="lbl-close">Chiudi</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Drawer Scrollable Body -->
+    <div id="drawer-scroll-body" class="flex-1 space-y-6 overflow-y-auto p-4 sm:p-6">
+      <h2
+        id="drawer-title"
+        class="font-display-exp text-2xl font-extrabold leading-tight sm:text-4xl"
+      ></h2>
+
+      <p
+        id="drawer-summary"
+        class="border-l-4 border-[var(--accent-primary)] bg-[var(--bg-alt)] p-3 text-sm sm:text-base"
+      ></p>
+
+      <!-- Cover Image (Click to open Lightbox) -->
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span
+            id="lbl-drawer-cover"
+            class="font-mono-lab text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]"
+            >Copertina / Tavola Principale</span
+          >
+          <span class="font-mono-lab text-[11px] text-[var(--text-muted)]" id="lbl-tap-zoom"
+            >Clicca per ingrandire</span
+          >
         </div>
-        <button type="button" class="btn sm red" id="btnCloseDrawer">✕</button>
+        <div
+          class="overflow-hidden border-[3px] border-[var(--border-ink)] bg-[var(--bg-alt)]"
+        >
+          <img
+            id="drawer-cover-img"
+            src=""
+            alt=""
+            class="max-h-72 w-full cursor-zoom-in object-cover transition-transform duration-200 hover:scale-[1.01]"
+          />
+        </div>
       </div>
 
-      <div class="drawer-imgs" id="dGallery"></div>
-
-      <div style="display:flex;gap:8px;padding:8px 0;border-top:2px solid var(--border);border-bottom:2px solid var(--border);">
-        <button type="button" class="btn sm" id="btnLike">♥ <span id="dLikes">0</span></button>
-        <button type="button" class="btn sm" id="btnSave">★ <span id="dSaved">Salva</span></button>
-      </div>
-
-      <div id="dSteps"></div>
-
-      <div>
-        <div class="label">Commenti</div>
-        <div id="dComments"></div>
-        <div style="display:flex;gap:6px;margin-top:8px;">
-          <input class="input" id="commentInput" />
-          <button type="button" class="btn sm blue" id="btnSendComment">Invia</button>
-        </div>
+      <!-- Step-by-Step Blocks -->
+      <div class="space-y-4">
+        <h3
+          id="lbl-drawer-steps-heading"
+          class="border-b-2 border-[var(--border-ink)] pb-1.5 font-mono-lab text-sm font-bold uppercase tracking-wider"
+        >
+          Passaggi di Lavorazione
+        </h3>
+        <div id="drawer-steps-list" class="space-y-4"></div>
       </div>
     </div>
   </aside>
 
-  <!-- LIGHTBOX -->
-  <div class="lb-bg" id="lbBg" aria-hidden="true">
-    <div class="lb-top">
-      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-        <span id="lbCount" style="font-family:var(--font-mono);font-size:0.8rem;font-weight:800;">1 / 1</span>
-        <button type="button" class="btn sm" data-scale="1">1x</button>
-        <button type="button" class="btn sm" data-scale="2">2x</button>
-        <button type="button" class="btn sm" data-scale="4">4x</button>
-        <button type="button" class="btn sm yellow" id="btnLbReset">Reset</button>
+  <!-- =====================================================================
+       4. NEW / EDIT TUTORIAL MODAL
+       ===================================================================== -->
+  <div id="tutorial-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-panel">
+      <!-- Modal Header -->
+      <div
+        class="flex items-center justify-between border-b-[3px] border-[var(--border-ink)] bg-[var(--accent-secondary)] px-4 py-3 text-[#111111] sm:px-6"
+      >
+        <h2 id="tutorial-modal-title" class="font-display-exp text-lg font-extrabold sm:text-xl">
+          Nuovo Tutorial
+        </h2>
+        <button
+          id="tutorial-modal-close-btn"
+          type="button"
+          class="bauhaus-btn bg-[#fffdf7] px-2.5 py-1 text-xs text-[#111111]"
+        >
+          ✕
+        </button>
       </div>
-      <button type="button" class="btn sm red" id="btnLbClose">✕</button>
-    </div>
 
-    <div class="lb-stage" id="lbStage">
-      <button type="button" class="lb-arrow prev" id="lbPrev">‹</button>
-      <img class="lb-img" id="lbImg" alt="Detail" />
-      <button type="button" class="lb-arrow next" id="lbNext">›</button>
-    </div>
+      <!-- Modal Scrollable Form -->
+      <div class="flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
+        <!-- Title & Category Row -->
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div class="sm:col-span-2">
+            <label
+              id="lbl-field-title"
+              for="input-tut-title"
+              class="mb-1 block font-mono-lab text-xs font-bold uppercase"
+              >Titolo Scultura / Tutorial</label
+            >
+            <input
+              id="input-tut-title"
+              type="text"
+              class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-ink)] focus:outline-none"
+              placeholder="Es. Calco a perdere in gesso..."
+            />
+          </div>
 
-    <div class="lb-thumbs" id="lbThumbs"></div>
+          <div>
+            <label
+              id="lbl-field-category"
+              for="input-tut-category"
+              class="mb-1 block font-mono-lab text-xs font-bold uppercase"
+              >Categoria</label
+            >
+            <select
+              id="input-tut-category"
+              class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] px-3 py-2 font-mono-lab text-xs font-bold text-[var(--text-ink)] focus:outline-none"
+            >
+              <option value="gesso">Gesso</option>
+              <option value="filo">Filo &amp; Armatura</option>
+              <option value="terracotta">Terracotta</option>
+              <option value="assemblaggio">Assemblaggio</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Summary -->
+        <div>
+          <label
+            id="lbl-field-summary"
+            for="input-tut-summary"
+            class="mb-1 block font-mono-lab text-xs font-bold uppercase"
+            >Sintesi Tecnica / Note</label
+          >
+          <textarea
+            id="input-tut-summary"
+            rows="2"
+            class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-ink)] focus:outline-none"
+            placeholder="Breve descrizione dei materiali e del processo..."
+          ></textarea>
+        </div>
+
+        <!-- Cover Image Local Upload (Click preview to replace) -->
+        <div class="bauhaus-box-sm bg-[var(--bg-alt)] p-3.5">
+          <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <span
+              id="lbl-field-cover"
+              class="font-mono-lab text-xs font-bold uppercase"
+              >Immagine di Copertina (File Locale)</span
+            >
+            <label
+              class="bauhaus-btn bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] text-[var(--text-ink)]"
+            >
+              <span id="lbl-upload-cover">Carica Foto</span>
+              <input
+                id="input-cover-file"
+                type="file"
+                accept="image/*"
+                class="hidden"
+              />
+            </label>
+          </div>
+          <div
+            id="cover-preview-box"
+            title="Click to replace cover image"
+            class="group relative flex min-h-[140px] cursor-pointer items-center justify-center overflow-hidden border-2 border-dashed border-[var(--border-ink)] bg-[var(--bg-surface)]"
+          >
+            <img
+              id="cover-preview-img"
+              src=""
+              alt="Cover Preview"
+              class="max-h-48 w-full object-cover"
+            />
+            <div
+              class="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition-opacity group-hover:opacity-100"
+            >
+              <span
+                id="lbl-click-replace-cover"
+                class="border-2 border-white bg-[#111111] px-3 py-1 font-mono-lab text-xs font-bold text-white"
+                >Clicca per sostituire</span
+              >
+            </div>
+          </div>
+        </div>
+
+        <!-- Multi-line Step Splitter Box -->
+        <div class="bauhaus-box-sm bg-[var(--bg-alt)] p-3.5">
+          <label
+            id="lbl-multiline-steps"
+            for="multiline-steps-input"
+            class="mb-1 block font-mono-lab text-xs font-bold uppercase"
+            >Testo Multi-Riga per Divisione Rapida</label
+          >
+          <p id="lbl-multiline-hint" class="mb-2 text-xs text-[var(--text-muted)]">
+            Scrivi una fase per riga: cliccando "Dividi in passaggi" verranno creati blocchi separati pre-compilati con la foto di copertina o esistente.
+          </p>
+          <textarea
+            id="multiline-steps-input"
+            rows="3"
+            class="mb-2.5 w-full border-2 border-[var(--border-ink)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-ink)] focus:outline-none"
+            placeholder="1. Costruire l'armatura interna&#10;2. Stendere il primo strato di gesso&#10;3. Rifinire i bordi con raspa"
+          ></textarea>
+          <button
+            id="split-steps-btn"
+            type="button"
+            class="bauhaus-btn bg-[var(--accent-tertiary)] px-3 py-1.5 text-xs text-white"
+          >
+            ⚡ <span id="lbl-split-steps">Dividi in passaggi</span>
+          </button>
+        </div>
+
+        <!-- Step-by-Step Vertical Blocks -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h3
+              id="lbl-steps-editor-heading"
+              class="font-mono-lab text-xs font-bold uppercase tracking-wider"
+            >
+              Blocchi Passaggio (Testo + Foto Locale + Elimina)
+            </h3>
+            <button
+              id="add-single-step-btn"
+              type="button"
+              class="bauhaus-btn bg-[var(--accent-secondary)] px-2.5 py-1 text-xs text-[#111111]"
+            >
+              + <span id="lbl-add-step">Aggiungi Passaggio</span>
+            </button>
+          </div>
+          <div id="step-blocks-editor-list" class="space-y-3"></div>
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div
+        class="flex flex-wrap items-center justify-between gap-2 border-t-[3px] border-[var(--border-ink)] bg-[var(--bg-alt)] px-4 py-3 sm:px-6"
+      >
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            id="tut-save-btn"
+            type="button"
+            class="bauhaus-btn bg-[var(--accent-primary)] px-4 py-2 text-xs text-white"
+          >
+            <span id="lbl-save-tut">Salva</span>
+          </button>
+          <button
+            id="tut-feature-btn"
+            type="button"
+            class="bauhaus-btn bg-[var(--accent-secondary)] px-3.5 py-2 text-xs text-[#111111]"
+          >
+            ★ <span id="lbl-feature-tut">In Evidenza</span>
+          </button>
+        </div>
+        <button
+          id="tut-delete-btn"
+          type="button"
+          class="bauhaus-btn hidden bg-[#111111] px-3.5 py-2 text-xs text-[#ff5c5c]"
+        >
+          🗑 <span id="lbl-delete-tut">Elimina</span>
+        </button>
+      </div>
+    </div>
   </div>
 
-  <div class="toast" id="toast"></div>
+  <!-- =====================================================================
+       5. STYLE / BLOCKS MODAL (Streamlined + Export/Reset)
+       ===================================================================== -->
+  <div id="style-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-panel max-w-xl">
+      <div
+        class="flex items-center justify-between border-b-[3px] border-[var(--border-ink)] bg-[var(--accent-tertiary)] px-4 py-3 text-white sm:px-6"
+      >
+        <h2 id="style-modal-title" class="font-display-exp text-lg font-extrabold">
+          Stile &amp; Blocchi Pagina
+        </h2>
+        <button
+          id="style-modal-close-btn"
+          type="button"
+          class="bauhaus-btn bg-[var(--bg-surface)] px-2.5 py-1 text-xs text-[var(--text-ink)]"
+        >
+          ✕
+        </button>
+      </div>
 
-  <script>
-    const KEY = "sculpture_lab_clean_v1";
-
-    const INIT = {
-      lang: "it",
-      nav: "home",
-      subtab: "style",
-      category: "ALL",
-      search: "",
-      viewport: "desktop",
-      selectedBlock: "b-1",
-      editingTutId: null,
-      published: {
-        theme: "light",
-        font: "grotesk",
-        accent: "#E5392B",
-        heroTitle: "SCULTURA LAB",
-        menu: { home: "Home", featured: "In Evidenza", create: "+ Nuovo", editor: "Editor" },
-        blocks: [
-          { id: "b-1", name: "Blocco 01", title: "FORMA & MATERIA", text: "Modellazione, calchi e superfici.", visible: true, locked: false },
-          { id: "b-2", name: "Blocco 02", title: "NOTE D'OFFICINA", text: "Controllo tempi e finiture.", visible: true, locked: false }
-        ]
-      },
-      draft: null,
-      versions: [{ id: "v-1", date: "2026-12-24", note: "Baseline" }],
-      tutorials: [
-        {
-          id: "t-1",
-          title: "Stampo in Gesso",
-          author: "Elena Conti",
-          category: "Stampi",
-          level: "Intermedio",
-          featured: true,
-          likes: 12,
-          saved: false,
-          images: [
-            "https://images.unsplash.com/photo-1579783902614-a3fb3927b6a5?auto=format&fit=crop&w=900&q=80",
-            "https://images.unsplash.com/photo-1513364776144-60967b0f800f?auto=format&fit=crop&w=900&q=80"
-          ],
-          steps: ["Prepara i piani di divisione.", "Stendi il distaccante.", "Cola il gesso."],
-          comments: []
-        },
-        {
-          id: "t-2",
-          title: "Patina su Bronzo",
-          author: "Matteo Riva",
-          category: "Patine",
-          level: "Avanzato",
-          featured: true,
-          likes: 19,
-          saved: false,
-          images: [
-            "https://images.unsplash.com/photo-1544967082-d9d25d867d66?auto=format&fit=crop&w=900&q=80"
-          ],
-          steps: ["Pulisci la superficie.", "Applica la patina a caldo.", "Fissa con cera."],
-          comments: []
-        }
-      ]
-    };
-
-    function load() {
-      try {
-        const s = JSON.parse(localStorage.getItem(KEY));
-        if (!s) {
-          const d = JSON.parse(JSON.stringify(INIT));
-          d.draft = JSON.parse(JSON.stringify(d.published));
-          return d;
-        }
-        if (!s.draft) s.draft = JSON.parse(JSON.stringify(s.published));
-        return s;
-      } catch {
-        const d = JSON.parse(JSON.stringify(INIT));
-        d.draft = JSON.parse(JSON.stringify(d.published));
-        return d;
-      }
-    }
-
-    let app = load();
-    let openTutId = null;
-    let stepMode = "bulk";
-    let stepList = [];
-    let lbImgs = [];
-    let lbIdx = 0;
-    let scale = 1, tx = 0, ty = 0;
-    let dragging = false, sx = 0, sy = 0;
-    let pinchDist = 0, pinchScale = 1;
-    let dragLayerIdx = null;
-
-    function save() {
-      try { localStorage.setItem(KEY, JSON.stringify(app)); } catch {}
-    }
-
-    function esc(v) {
-      return String(v || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-    }
-
-    function toast(msg) {
-      const el = document.getElementById("toast");
-      el.textContent = msg;
-      el.classList.add("show");
-      clearTimeout(toast._t);
-      toast._t = setTimeout(() => el.classList.remove("show"), 1800);
-    }
-
-    function applyTheme() {
-      const p = app.published;
-      document.documentElement.setAttribute("data-theme", p.theme === "dark" ? "dark" : "");
-      document.documentElement.setAttribute("data-font", p.font || "grotesk");
-      document.documentElement.style.setProperty("--accent-red", p.accent || "#E5392B");
-
-      document.getElementById("navHome").textContent = p.menu.home;
-      document.getElementById("navFeatured").textContent = p.menu.featured;
-      document.getElementById("navCreate").textContent = p.menu.create;
-      document.getElementById("navEditor").textContent = p.menu.editor;
-      document.getElementById("heroTitle").textContent = p.heroTitle;
-
-      const dirty = JSON.stringify(app.draft) !== JSON.stringify(app.published);
-      document.getElementById("draftStatus").textContent = dirty
-        ? (app.lang === "it" ? "Bozza non pubblicata" : "Unpublished draft")
-        : (app.lang === "it" ? "Pubblicato" : "Published");
-    }
-
-    function goNav(key) {
-      app.nav = key;
-      document.querySelectorAll("[data-nav]").forEach((b) => b.classList.toggle("active", b.dataset.nav === key));
-      document.getElementById("view-catalog").classList.toggle("active", key === "home" || key === "featured");
-      document.getElementById("view-create").classList.toggle("active", key === "create");
-      document.getElementById("view-editor").classList.toggle("active", key === "editor");
-
-      if (key === "home" || key === "featured") renderCards();
-      if (key === "create") renderStepEditor();
-      if (key === "editor") {
-        fillEditorInputs();
-        renderSubtab();
-      }
-      save();
-    }
-
-    function renderChips() {
-      const cats = ["ALL", "Terracotta", "Metalli", "Stampi", "Patine"];
-      const el = document.getElementById("categoryChips");
-      el.innerHTML = "";
-      cats.forEach((c) => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "chip" + (app.category === c ? " active" : "");
-        b.textContent = c === "ALL" ? (app.lang === "it" ? "Tutti" : "All") : c;
-        b.onclick = () => {
-          app.category = c;
-          renderChips();
-          renderCards();
-          save();
-        };
-        el.appendChild(b);
-      });
-    }
-
-    function renderCards() {
-      const grid = document.getElementById("cardsGrid");
-      const q = (app.search || "").trim().toLowerCase();
-      let list = app.tutorials.slice();
-      if (app.nav === "featured") list = list.filter((t) => t.featured);
-      if (app.category !== "ALL") list = list.filter((t) => t.category === app.category);
-      if (q) list = list.filter((t) => t.title.toLowerCase().includes(q) || t.author.toLowerCase().includes(q));
-
-      grid.innerHTML = "";
-      list.forEach((t) => {
-        const card = document.createElement("article");
-        card.className = "card";
-        card.innerHTML = `
-          <div class="card-img-box">
-            <img src="${esc((t.images && t.images[0]) || "")}" alt="${esc(t.title)}" loading="lazy" />
-            <span class="card-tag-top">${esc(t.category)} · ${esc(t.level)}</span>
+      <div class="flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
+        <!-- Contrast Mode -->
+        <div>
+          <label
+            id="lbl-contrast-mode"
+            class="mb-2 block font-mono-lab text-xs font-bold uppercase"
+            >Contrasto Chiaro / Scuro</label
+          >
+          <div class="grid grid-cols-2 gap-2.5">
+            <button
+              id="theme-light-btn"
+              type="button"
+              class="bauhaus-btn bg-[#fffdf7] px-3 py-2 text-xs text-[#111111]"
+            >
+              ☀ <span id="lbl-light-mode">Chiaro</span>
+            </button>
+            <button
+              id="theme-dark-btn"
+              type="button"
+              class="bauhaus-btn bg-[#1e1f24] px-3 py-2 text-xs text-[#f7f4eb]"
+            >
+              ☾ <span id="lbl-dark-mode">Scuro</span>
+            </button>
           </div>
-          <div class="card-content">
-            <h2 class="card-title">${esc(t.title)}</h2>
-            <div class="card-foot">
-              <span>${esc(t.author)}</span>
-              <span>${t.featured ? "★" : ""}</span>
-            </div>
-          </div>
-        `;
-        card.onclick = () => openDrawer(t.id);
-        grid.appendChild(card);
-      });
-    }
-
-    // Drawer
-    function openDrawer(id) {
-      const t = app.tutorials.find((x) => x.id === id);
-      if (!t) return;
-      openTutId = id;
-      document.getElementById("dCat").textContent = `${t.category} · ${t.level}`;
-      document.getElementById("dTitle").textContent = t.title;
-      document.getElementById("dAuthor").textContent = t.author;
-      document.getElementById("dLikes").textContent = String(t.likes || 0);
-      document.getElementById("dSaved").textContent = t.saved ? (app.lang === "it" ? "Salvato" : "Saved") : (app.lang === "it" ? "Salva" : "Save");
-
-      const g = document.getElementById("dGallery");
-      g.innerHTML = "";
-      (t.images || []).forEach((src, i) => {
-        const img = document.createElement("img");
-        img.src = src;
-        img.alt = t.title;
-        img.onclick = () => openLb(t.images, i);
-        g.appendChild(img);
-      });
-
-      const sEl = document.getElementById("dSteps");
-      sEl.innerHTML = "";
-      (t.steps || []).forEach((st, idx) => {
-        const d = document.createElement("div");
-        d.className = "read-step";
-        d.innerHTML = `<strong>${idx + 1}.</strong> ${esc(st)}`;
-        sEl.appendChild(d);
-      });
-
-      renderComments(t);
-      document.getElementById("drawerBg").classList.add("open");
-    }
-
-    function renderComments(t) {
-      const cEl = document.getElementById("dComments");
-      cEl.innerHTML = "";
-      (t.comments || []).forEach((c) => {
-        const d = document.createElement("div");
-        d.className = "step-item";
-        d.style.fontSize = "0.82rem";
-        d.innerHTML = `<strong>${esc(c.author)}:</strong> ${esc(c.text)}`;
-        cEl.appendChild(d);
-      });
-    }
-
-    function closeDrawer() {
-      openTutId = null;
-      document.getElementById("drawerBg").classList.remove("open");
-    }
-
-    // Dual-mode steps
-    function renderStepEditor() {
-      document.getElementById("bulkModeBox").style.display = stepMode === "bulk" ? "block" : "none";
-      document.getElementById("cardsModeBox").style.display = stepMode === "cards" ? "block" : "none";
-      if (stepMode === "cards") drawStepCards();
-    }
-
-    function splitSteps() {
-      const lines = (document.getElementById("stepsBulk").value || "")
-        .split(/\r?\n/)
-        .map((l) => l.replace(/^\s*\d+[\.\)]\s*/, "").trim())
-        .filter(Boolean);
-      stepList = lines.length ? lines : [""];
-      stepMode = "cards";
-      renderStepEditor();
-    }
-
-    function toBulkSteps() {
-      document.getElementById("stepsBulk").value = stepList.map((s, i) => `${i + 1}. ${s}`).join("\n");
-      stepMode = "bulk";
-      renderStepEditor();
-    }
-
-    function drawStepCards() {
-      const list = document.getElementById("stepsCardsList");
-      list.innerHTML = "";
-      stepList.forEach((val, idx) => {
-        const box = document.createElement("div");
-        box.className = "step-item";
-        box.innerHTML = `
-          <div class="box-head" style="margin-bottom:6px;">
-            <strong style="font-size:0.78rem;">#${idx + 1}</strong>
-            <div style="display:flex;gap:4px;">
-              <button type="button" class="btn sm" data-sa="up" data-i="${idx}">↑</button>
-              <button type="button" class="btn sm" data-sa="down" data-i="${idx}">↓</button>
-              <button type="button" class="btn sm" data-sa="ins" data-i="${idx}">+</button>
-              <button type="button" class="btn sm red" data-sa="del" data-i="${idx}">✕</button>
-            </div>
-          </div>
-          <input class="input s-inp" data-i="${idx}" value="${esc(val)}" />
-        `;
-        list.appendChild(box);
-      });
-
-      list.querySelectorAll(".s-inp").forEach((inp) => {
-        inp.oninput = (e) => { stepList[Number(e.target.dataset.i)] = e.target.value; };
-      });
-
-      list.querySelectorAll("[data-sa]").forEach((b) => {
-        b.onclick = () => {
-          const a = b.dataset.sa, i = Number(b.dataset.i);
-          if (a === "up" && i > 0) [stepList[i - 1], stepList[i]] = [stepList[i], stepList[i - 1]];
-          if (a === "down" && i < stepList.length - 1) [stepList[i + 1], stepList[i]] = [stepList[i], stepList[i + 1]];
-          if (a === "ins") stepList.splice(i + 1, 0, "");
-          if (a === "del") {
-            stepList.splice(i, 1);
-            if (!stepList.length) stepList = [""];
-          }
-          drawStepCards();
-        };
-      });
-    }
-
-    function startEditTutorial(id) {
-      const t = app.tutorials.find((x) => x.id === id);
-      if (!t) return;
-      app.editingTutId = id;
-      document.getElementById("createHeading").textContent = app.lang === "it" ? "Modifica Tutorial" : "Edit Tutorial";
-      document.getElementById("tutTitle").value = t.title;
-      document.getElementById("tutAuthor").value = t.author;
-      document.getElementById("tutCategory").value = t.category;
-      document.getElementById("tutLevel").value = t.level;
-      document.getElementById("tutImg1").value = (t.images && t.images[0]) || "";
-      document.getElementById("tutImg2").value = (t.images && t.images[1]) || "";
-      document.getElementById("stepsBulk").value = (t.steps || []).map((s, i) => `${i + 1}. ${s}`).join("\n");
-      stepList = (t.steps || []).slice();
-      document.getElementById("btnCancelEditTut").style.display = "inline-block";
-      goNav("create");
-    }
-
-    function resetCreatorForm() {
-      app.editingTutId = null;
-      document.getElementById("createHeading").textContent = app.lang === "it" ? "Nuovo Tutorial" : "New Tutorial";
-      document.getElementById("tutTitle").value = "";
-      document.getElementById("tutAuthor").value = "";
-      document.getElementById("stepsBulk").value = "";
-      stepList = [];
-      stepMode = "bulk";
-      document.getElementById("btnCancelEditTut").style.display = "none";
-      renderStepEditor();
-    }
-
-    function saveTutorial() {
-      const title = document.getElementById("tutTitle").value.trim();
-      if (!title) return;
-      const author = document.getElementById("tutAuthor").value.trim() || "Studio";
-      const category = document.getElementById("tutCategory").value;
-      const level = document.getElementById("tutLevel").value;
-      const imgs = [document.getElementById("tutImg1").value.trim(), document.getElementById("tutImg2").value.trim()].filter(Boolean);
-      const steps = stepMode === "cards"
-        ? stepList.map((s) => s.trim()).filter(Boolean)
-        : (document.getElementById("stepsBulk").value || "").split(/\r?\n/).map((l) => l.replace(/^\s*\d+[\.\)]\s*/, "").trim()).filter(Boolean);
-
-      if (app.editingTutId) {
-        const t = app.tutorials.find((x) => x.id === app.editingTutId);
-        if (t) {
-          t.title = title;
-          t.author = author;
-          t.category = category;
-          t.level = level;
-          if (imgs.length) t.images = imgs;
-          t.steps = steps.length ? steps : t.steps;
-        }
-        toast(app.lang === "it" ? "Aggiornato" : "Updated");
-      } else {
-        app.tutorials.unshift({
-          id: "t-" + Date.now(),
-          title,
-          author,
-          category,
-          level,
-          featured: false,
-          likes: 0,
-          saved: false,
-          images: imgs.length ? imgs : ["https://images.unsplash.com/photo-1579783902614-a3fb3927b6a5?auto=format&fit=crop&w=900&q=80"],
-          steps: steps.length ? steps : ["Passaggio 1"],
-          comments: []
-        });
-        toast(app.lang === "it" ? "Pubblicato" : "Published");
-      }
-
-      resetCreatorForm();
-      save();
-      goNav("home");
-    }
-
-    // Editor
-    function fillEditorInputs() {
-      const d = app.draft;
-      document.getElementById("cfgTheme").value = d.theme;
-      document.getElementById("cfgFont").value = d.font;
-      document.getElementById("cfgAccent").value = d.accent;
-      document.getElementById("cfgHeroTitle").value = d.heroTitle;
-      document.getElementById("cfgNavHome").value = d.menu.home;
-      document.getElementById("cfgNavFeatured").value = d.menu.featured;
-      document.getElementById("cfgNavCreate").value = d.menu.create;
-      document.getElementById("cfgNavEditor").value = d.menu.editor;
-    }
-
-    function setSubtab(tab) {
-      app.subtab = tab;
-      document.querySelectorAll("[data-subtab]").forEach((b) => b.classList.toggle("active", b.dataset.subtab === tab));
-      document.getElementById("sub-style").style.display = tab === "style" ? "block" : "none";
-      document.getElementById("sub-canvas").style.display = tab === "canvas" ? "block" : "none";
-      document.getElementById("sub-content").style.display = tab === "content" ? "block" : "none";
-      renderSubtab();
-      save();
-    }
-
-    function renderSubtab() {
-      if (app.subtab === "canvas") renderCanvas();
-      if (app.subtab === "content") renderAdminContent();
-    }
-
-    function readStyleForm() {
-      const d = app.draft;
-      d.theme = document.getElementById("cfgTheme").value;
-      d.font = document.getElementById("cfgFont").value;
-      d.accent = document.getElementById("cfgAccent").value;
-      d.heroTitle = document.getElementById("cfgHeroTitle").value;
-      d.menu.home = document.getElementById("cfgNavHome").value;
-      d.menu.featured = document.getElementById("cfgNavFeatured").value;
-      d.menu.create = document.getElementById("cfgNavCreate").value;
-      d.menu.editor = document.getElementById("cfgNavEditor").value;
-      applyTheme();
-      save();
-    }
-
-    function renderCanvas() {
-      const d = app.draft;
-      const stage = document.getElementById("canvasStage");
-      stage.classList.toggle("mobile", app.viewport === "mobile");
-      document.getElementById("btnViewDesktop").classList.toggle("active", app.viewport === "desktop");
-      document.getElementById("btnViewMobile").classList.toggle("active", app.viewport === "mobile");
-
-      const cEl = document.getElementById("canvasBlocks");
-      cEl.innerHTML = "";
-      (d.blocks || []).forEach((b) => {
-        if (!b.visible) return;
-        const div = document.createElement("div");
-        div.className = "c-block" + (b.id === app.selectedBlock ? " selected" : "");
-        div.innerHTML = `<strong>${esc(b.title)}</strong><div style="font-size:0.84rem;color:var(--ink-muted);">${esc(b.text)}</div>`;
-        div.onclick = () => {
-          app.selectedBlock = b.id;
-          renderCanvas();
-        };
-        cEl.appendChild(div);
-      });
-
-      renderInspector();
-      renderLayers();
-    }
-
-    function renderInspector() {
-      const box = document.getElementById("blockInspector");
-      const b = (app.draft.blocks || []).find((x) => x.id === app.selectedBlock);
-      if (!b) { box.innerHTML = ""; return; }
-      if (b.locked) {
-        box.innerHTML = `<div class="inspector">${esc(b.name)} · Locked</div>`;
-        return;
-      }
-      box.innerHTML = `
-        <div class="inspector">
-          <div class="label">${esc(b.name)}</div>
-          <input class="input" id="bTitleInp" value="${esc(b.title)}" style="margin-bottom:6px;" />
-          <textarea class="textarea" id="bTextInp" style="min-height:64px;">${esc(b.text)}</textarea>
         </div>
-      `;
-      document.getElementById("bTitleInp").oninput = (e) => { b.title = e.target.value; renderCanvas(); save(); };
-      document.getElementById("bTextInp").oninput = (e) => { b.text = e.target.value; save(); };
-    }
 
-    function renderLayers() {
-      const listEl = document.getElementById("layersList");
-      const blocks = app.draft.blocks || [];
-      document.getElementById("layerTotal").textContent = String(blocks.length);
-      listEl.innerHTML = "";
+        <!-- Font Pairing -->
+        <div>
+          <label
+            id="lbl-font-pairing"
+            for="font-pairing-select"
+            class="mb-1.5 block font-mono-lab text-xs font-bold uppercase"
+            >Combinazione Tipografica</label
+          >
+          <select
+            id="font-pairing-select"
+            class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] px-3 py-2 font-mono-lab text-xs font-bold text-[var(--text-ink)]"
+          >
+            <option value="bauhaus-mono">Syne Display + JetBrains Mono (Bauhaus Lab)</option>
+            <option value="grotesk-clean">Space Grotesk + Inter (Geometric Studio)</option>
+            <option value="avant-experimental">Syne Avant + Space Grotesk (Experimental)</option>
+          </select>
+        </div>
 
-      blocks.forEach((b, idx) => {
-        const row = document.createElement("div");
-        row.className = "layer-row" + (b.id === app.selectedBlock ? " active" : "");
-        row.draggable = true;
-        row.innerHTML = `
-          <div class="layer-left">
-            <span style="font-size:0.75rem;cursor:grab;">☰</span>
-            <button type="button" class="layer-title-btn">${esc(b.name)}</button>
+        <!-- Primary Accent Color -->
+        <div>
+          <label
+            id="lbl-primary-accent"
+            class="mb-2 block font-mono-lab text-xs font-bold uppercase"
+            >Colore Principale di Accento</label
+          >
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              data-accent="#e62e2d"
+              class="accent-swatch h-9 w-9 border-2 border-[var(--border-ink)] bg-[#e62e2d]"
+              title="Bauhaus Red"
+            ></button>
+            <button
+              type="button"
+              data-accent="#1d4ed8"
+              class="accent-swatch h-9 w-9 border-2 border-[var(--border-ink)] bg-[#1d4ed8]"
+              title="Cobalt Blue"
+            ></button>
+            <button
+              type="button"
+              data-accent="#d97706"
+              class="accent-swatch h-9 w-9 border-2 border-[var(--border-ink)] bg-[#d97706]"
+              title="Ochre Gold"
+            ></button>
+            <button
+              type="button"
+              data-accent="#0f766e"
+              class="accent-swatch h-9 w-9 border-2 border-[var(--border-ink)] bg-[#0f766e]"
+              title="Verdi Viridian"
+            ></button>
+            <input
+              id="custom-accent-picker"
+              type="color"
+              class="h-9 w-12 cursor-pointer border-2 border-[var(--border-ink)] bg-transparent"
+            />
           </div>
-          <div class="layer-btns">
-            <button type="button" class="btn sm" data-la="ren" data-i="${idx}">✎</button>
-            <button type="button" class="btn sm" data-la="dup" data-i="${idx}">⧉</button>
-            <button type="button" class="btn sm" data-la="up" data-i="${idx}">↑</button>
-            <button type="button" class="btn sm" data-la="dn" data-i="${idx}">↓</button>
-            <button type="button" class="btn sm" data-la="vis" data-i="${idx}">${b.visible ? "👁" : "—"}</button>
-            <button type="button" class="btn sm" data-la="loc" data-i="${idx}">${b.locked ? "🔒" : "🔓"}</button>
-            <button type="button" class="btn sm red" data-la="del" data-i="${idx}">✕</button>
-          </div>
-        `;
+        </div>
 
-        row.onclick = (e) => {
-          if (e.target.closest("button")) return;
-          app.selectedBlock = b.id;
-          renderCanvas();
+        <!-- Page Blocks Order & Show/Hide -->
+        <div>
+          <label
+            id="lbl-page-blocks"
+            class="mb-2 block font-mono-lab text-xs font-bold uppercase"
+            >Blocchi Pagina (Su / Giù &amp; Mostra / Nascondi)</label
+          >
+          <div id="style-blocks-list" class="space-y-2"></div>
+        </div>
+
+        <!-- Export JSON & Reset -->
+        <div
+          class="flex flex-wrap items-center justify-between gap-2 border-t-2 border-[var(--border-ink)] pt-4"
+        >
+          <button
+            id="export-json-btn"
+            type="button"
+            class="bauhaus-btn bg-[var(--accent-secondary)] px-3 py-2 text-xs text-[#111111]"
+          >
+            ⬇ <span id="lbl-export-json">Esporta Backup JSON</span>
+          </button>
+          <button
+            id="reset-defaults-btn"
+            type="button"
+            class="bauhaus-btn bg-[var(--accent-primary)] px-3 py-2 text-xs text-white"
+          >
+            ↺ <span id="lbl-reset-all">Ripristina Predefiniti</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       6. LIGHTWEIGHT ELEMENT EDITOR MODAL (Universal Controls)
+       ===================================================================== -->
+  <div id="element-editor-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-panel max-w-md">
+      <div
+        class="flex items-center justify-between border-b-[3px] border-[var(--border-ink)] bg-[var(--accent-secondary)] px-4 py-3 text-[#111111]"
+      >
+        <h2 id="element-editor-title" class="font-display-exp text-base font-extrabold">
+          Modifica Elemento
+        </h2>
+        <button
+          id="element-editor-close-btn"
+          type="button"
+          class="bauhaus-btn bg-[#fffdf7] px-2.5 py-1 text-xs text-[#111111]"
+        >
+          ✕
+        </button>
+      </div>
+
+      <div class="space-y-4 p-4 sm:p-5">
+        <div>
+          <label
+            id="lbl-el-text"
+            for="el-edit-text"
+            class="mb-1 block font-mono-lab text-xs font-bold uppercase"
+            >Contenuto Testo</label
+          >
+          <textarea
+            id="el-edit-text"
+            rows="2"
+            class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-ink)]"
+          ></textarea>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label
+              id="lbl-el-color"
+              for="el-edit-color"
+              class="mb-1 block font-mono-lab text-xs font-bold uppercase"
+              >Colore Testo</label
+            >
+            <input
+              id="el-edit-color"
+              type="color"
+              class="h-10 w-full cursor-pointer border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)]"
+            />
+          </div>
+          <div>
+            <label
+              id="lbl-el-bg"
+              for="el-edit-bg"
+              class="mb-1 block font-mono-lab text-xs font-bold uppercase"
+              >Colore Sfondo</label
+            >
+            <input
+              id="el-edit-bg"
+              type="color"
+              class="h-10 w-full cursor-pointer border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)]"
+            />
+          </div>
+        </div>
+
+        <div>
+          <div class="mb-1 flex justify-between font-mono-lab text-xs font-bold uppercase">
+            <span id="lbl-el-scale">Scala Font / Spaziatura</span>
+            <span id="el-edit-scale-val">1.00x</span>
+          </div>
+          <input
+            id="el-edit-scale"
+            type="range"
+            min="0.75"
+            max="1.5"
+            step="0.05"
+            value="1"
+            class="w-full accent-[var(--accent-primary)]"
+          />
+        </div>
+
+        <div class="flex items-center justify-between gap-2 pt-2">
+          <button
+            id="el-edit-reset-btn"
+            type="button"
+            class="bauhaus-btn bg-[var(--bg-alt)] px-3 py-2 text-xs text-[var(--text-ink)]"
+          >
+            <span id="lbl-el-reset">Ripristina Elemento</span>
+          </button>
+          <button
+            id="el-edit-save-btn"
+            type="button"
+            class="bauhaus-btn bg-[var(--accent-primary)] px-4 py-2 text-xs text-white"
+          >
+            <span id="lbl-el-apply">Applica</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       7. UNSAVED CHANGES CONFIRMATION MODAL (No browser confirm())
+       ===================================================================== -->
+  <div id="confirm-discard-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-panel max-w-md">
+      <div
+        class="border-b-[3px] border-[var(--border-ink)] bg-[var(--accent-primary)] px-4 py-3 text-white"
+      >
+        <h3 id="discard-title" class="font-display-exp text-base font-extrabold">
+          Modifiche non salvate
+        </h3>
+      </div>
+      <div class="space-y-4 p-5">
+        <p id="discard-message" class="text-sm">
+          Hai apportato modifiche non salvate. Vuoi scartarle o continuare a modificare?
+        </p>
+        <div class="flex justify-end gap-2.5">
+          <button
+            id="discard-keep-btn"
+            type="button"
+            class="bauhaus-btn bg-[var(--bg-alt)] px-3.5 py-2 text-xs text-[var(--text-ink)]"
+          >
+            <span id="lbl-keep-editing">Continua</span>
+          </button>
+          <button
+            id="discard-confirm-btn"
+            type="button"
+            class="bauhaus-btn bg-[var(--accent-secondary)] px-3.5 py-2 text-xs text-[#111111]"
+          >
+            <span id="lbl-discard-changes">Scarta modifiche</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       8. ENHANCED LIGHTBOX VIEWER (1x / 2x / 4x + Wheel + Drag + Pinch)
+       ===================================================================== -->
+  <div id="lightbox-overlay" class="lightbox-overlay" role="dialog" aria-modal="true">
+    <!-- Top Zoom Controls -->
+    <div
+      class="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#333] bg-[#16161a] px-4 py-2.5 text-white"
+    >
+      <span id="lightbox-caption" class="font-mono-lab text-xs font-bold text-[#ffd400]"></span>
+      <div class="flex items-center gap-1.5">
+        <button
+          type="button"
+          data-zoom="1"
+          class="lightbox-zoom-btn bauhaus-btn bg-[#ffd400] px-2.5 py-1 text-xs text-[#111111]"
+        >
+          1x
+        </button>
+        <button
+          type="button"
+          data-zoom="2"
+          class="lightbox-zoom-btn bauhaus-btn bg-[#2c2e36] px-2.5 py-1 text-xs text-white"
+        >
+          2x
+        </button>
+        <button
+          type="button"
+          data-zoom="4"
+          class="lightbox-zoom-btn bauhaus-btn bg-[#2c2e36] px-2.5 py-1 text-xs text-white"
+        >
+          4x
+        </button>
+        <button
+          id="lightbox-close-btn"
+          type="button"
+          class="bauhaus-btn ml-2 bg-[#e62e2d] px-3 py-1 text-xs text-white"
+        >
+          ✕
+        </button>
+      </div>
+    </div>
+
+    <!-- Pan & Zoom Canvas Viewport -->
+    <div id="lightbox-viewport" class="lightbox-viewport">
+      <img id="lightbox-img" src="" alt="" class="lightbox-img" />
+    </div>
+  </div>
+
+  <!-- Toast Feedback -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- =====================================================================
+       APPLICATION JAVASCRIPT
+       ===================================================================== -->
+  <script>
+    (function () {
+      "use strict";
+
+      const STORAGE_KEY = "sculpture_lab_v1_state";
+
+      /* -------------------------------------------------------------------
+         HELPER: GENERATE INLINE SVG DATA URLS (Zero external image network risk)
+         ------------------------------------------------------------------- */
+      function makeArtDataUrl(palette, shapeType, label) {
+        const [c1, c2, c3, ink] = palette;
+        let shapes = "";
+        if (shapeType === "circle-tri") {
+          shapes = `
+            <rect x="0" y="0" width="800" height="500" fill="${c1}" />
+            <circle cx="560" cy="240" r="155" fill="${c2}" stroke="${ink}" stroke-width="10" />
+            <polygon points="120,420 310,95 495,420" fill="${c3}" stroke="${ink}" stroke-width="10" />
+            <rect x="60" y="70" width="180" height="28" fill="${ink}" />
+          `;
+        } else if (shapeType === "arch-grid") {
+          shapes = `
+            <rect x="0" y="0" width="800" height="500" fill="${c2}" />
+            <path d="M 140 450 L 140 210 A 140 140 0 0 1 420 210 L 420 450 Z" fill="${c1}" stroke="${ink}" stroke-width="10" />
+            <rect x="460" y="110" width="230" height="230" fill="${c3}" stroke="${ink}" stroke-width="10" />
+            <circle cx="575" cy="225" r="55" fill="#fffdf7" stroke="${ink}" stroke-width="8" />
+          `;
+        } else if (shapeType === "wire-lines") {
+          shapes = `
+            <rect x="0" y="0" width="800" height="500" fill="${c3}" />
+            <line x1="80" y1="80" x2="720" y2="420" stroke="${c2}" stroke-width="14" />
+            <line x1="720" y1="90" x2="120" y2="410" stroke="${c1}" stroke-width="12" />
+            <rect x="260" y="120" width="280" height="260" fill="none" stroke="${ink}" stroke-width="10" />
+            <circle cx="400" cy="250" r="70" fill="${c2}" stroke="${ink}" stroke-width="8" />
+          `;
+        } else {
+          shapes = `
+            <rect x="0" y="0" width="800" height="500" fill="${c1}" />
+            <rect x="100" y="100" width="260" height="300" fill="${c2}" stroke="${ink}" stroke-width="10" />
+            <circle cx="540" cy="250" r="130" fill="${c3}" stroke="${ink}" stroke-width="10" />
+            <line x1="0" y1="250" x2="800" y2="250" stroke="${ink}" stroke-width="8" />
+          `;
+        }
+
+        const svg = `
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500">
+            ${shapes}
+            <rect x="28" y="426" width="744" height="46" fill="#111111" />
+            <text x="44" y="456" fill="#ffd400" font-family="monospace" font-size="22" font-weight="bold">${escapeXml(label)}</text>
+          </svg>
+        `.trim();
+
+        return "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg);
+      }
+
+      function escapeXml(str) {
+        return String(str || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      /* -------------------------------------------------------------------
+         DEFAULT SAMPLE SCULPTURE TUTORIALS (IT + EN)
+         ------------------------------------------------------------------- */
+      function getDefaultTutorials() {
+        const imgPlaster1 = makeArtDataUrl(["#f5f0e1", "#ffd400", "#e62e2d", "#111111"], "circle-tri", "GESSO // MATRICE & FORMA");
+        const imgPlaster2 = makeArtDataUrl(["#ebe3cc", "#1d4ed8", "#ffd400", "#111111"], "arch-grid", "GESSO // COLATA CONTROLLATA");
+        const imgWire1 = makeArtDataUrl(["#1d4ed8", "#ffd400", "#f5f0e1", "#111111"], "wire-lines", "FILO // TENSIONE SPAZIALE");
+        const imgTerracotta1 = makeArtDataUrl(["#e62e2d", "#ffd400", "#ebe3cc", "#111111"], "arch-grid", "TERRACOTTA // RILIEVO ARCHITETTONICO");
+        const imgAssemblage1 = makeArtDataUrl(["#ffd400", "#e62e2d", "#1d4ed8", "#111111"], "blocks", "ASSEMBLAGGIO // INCASTRO & PESO");
+
+        return [
+          {
+            id: "tut-plaster-cast",
+            featured: true,
+            category: "gesso",
+            it: {
+              title: "Calco Geometrico a Perdita in Gesso",
+              summary: "Costruzione di un modulo scultoreo ad angoli netti mediante cassaforma modulare, colata in gesso alabastrino e sgusciatura controllata.",
+              steps: [
+                {
+                  text: "Prepara la base piana e assembla le pareti della cassaforma sigillando gli spigoli con argilla plastica.",
+                  image: imgPlaster1
+                },
+                {
+                  text: "Miscela acqua e gesso alabastrino senza inglobare aria, quindi versa con flusso costante da un solo lato.",
+                  image: imgPlaster2
+                },
+                {
+                  text: "A presa avvenuta, rimuovi con cautela le pareti laterali e rifinisci i piani con carta abrasiva fine.",
+                  image: imgPlaster1
+                }
+              ]
+            },
+            en: {
+              title: "Geometric Waste-Mold Plaster Casting",
+              summary: "Building a sharp-angled sculptural module using a modular formwork, alabaster plaster pour, and controlled demolding.",
+              steps: [
+                {
+                  text: "Prepare a flat board and assemble the formwork walls, sealing corners cleanly with modeling clay.",
+                  image: imgPlaster1
+                },
+                {
+                  text: "Mix water and alabaster plaster while minimizing air bubbles, pouring in a steady stream from one corner.",
+                  image: imgPlaster2
+                },
+                {
+                  text: "Once set, carefully release the outer walls and refine the planar faces with fine abrasive paper.",
+                  image: imgPlaster1
+                }
+              ]
+            }
+          },
+          {
+            id: "tut-wire-armature",
+            featured: true,
+            category: "filo",
+            it: {
+              title: "Armatura Lineare in Filo di Ferro & Tensione",
+              summary: "Disegno tridimensionale nello spazio con filo ricotto e acciaio armonico: equilibrio tra vuoto, ombra e baricentro.",
+              steps: [
+                {
+                  text: "Fissa il perno centrale su una zattera pesante e traccia i tre assi principali nello spazio.",
+                  image: imgWire1
+                },
+                {
+                  text: "Piega il filo con pinze a becchi tondi evitando strozzature e legando le intersezioni con filo sottile.",
+                  image: imgPlaster2
+                }
+              ]
+            },
+            en: {
+              title: "Linear Wire Armature & Spatial Tension",
+              summary: "Three-dimensional drawing in space with annealed and spring wire: balancing void, cast shadow, and center of gravity.",
+              steps: [
+                {
+                  text: "Anchor the central post onto a weighted base and map out the three primary spatial axes.",
+                  image: imgWire1
+                },
+                {
+                  text: "Bend the wire with round-nose pliers without kinking, tying intersections with fine binding wire.",
+                  image: imgPlaster2
+                }
+              ]
+            }
+          },
+          {
+            id: "tut-terracotta-relief",
+            featured: false,
+            category: "terracotta",
+            it: {
+              title: "Rilievo Bauhaus in Terracotta Scavata",
+              summary: "Lastra di argilla refrattaria incisa e scavata per creare contrasti netti di luce radente e volumi sospesi.",
+              steps: [
+                {
+                  text: "Spiana una lastra uniforme da 20 mm su tela grezza e incidi le geometrie con stecca metallica.",
+                  image: imgTerracotta1
+                },
+                {
+                  text: "Scava le campiture ribassate mantenendo spessori costanti per prevenire crepe in fase di essiccazione.",
+                  image: imgPlaster1
+                }
+              ]
+            },
+            en: {
+              title: "Excavated Terracotta Bauhaus Relief",
+              summary: "Carved refractory clay slab designed to generate crisp raking-light contrasts and suspended planes.",
+              steps: [
+                {
+                  text: "Roll an even 20 mm slab on canvas and score the geometric layout with a metal rib.",
+                  image: imgTerracotta1
+                },
+                {
+                  text: "Excavate recessed planes while keeping wall thickness consistent to avoid drying cracks.",
+                  image: imgPlaster1
+                }
+              ]
+            }
+          },
+          {
+            id: "tut-assemblage",
+            featured: false,
+            category: "assemblaggio",
+            it: {
+              title: "Assemblaggio a Secco: Legno, Ottone & Pietra",
+              summary: "Composizione costruttiva basata su incastri a pressione, contrappesi e ritmi cromatici primari senza collanti visibili.",
+              steps: [
+                {
+                  text: "Seleziona blocchi di legno massello, ritagli metallici e frammenti litici verificando il baricentro.",
+                  image: imgAssemblage1
+                },
+                {
+                  text: "Realizza gli incastri di battuta e regola i spessori finché la struttura resta stabile a secco.",
+                  image: imgWire1
+                }
+              ]
+            },
+            en: {
+              title: "Dry Assemblage: Timber, Brass & Stone",
+              summary: "Constructive composition relying on friction joints, counterweights, and primary rhythm without visible adhesives.",
+              steps: [
+                {
+                  text: "Select solid timber blocks, metal offcuts, and stone fragments while checking balance.",
+                  image: imgAssemblage1
+                },
+                {
+                  text: "Cut seating joints and tune shims until the sculpture stands locked and stable under tension.",
+                  image: imgWire1
+                }
+              ]
+            }
+          }
+        ];
+      }
+
+      /* -------------------------------------------------------------------
+         DEFAULT PAGE BLOCKS & UI COPY (IT / EN)
+         ------------------------------------------------------------------- */
+      function getDefaultBlocks() {
+        return [
+          { id: "hero", visible: true },
+          { id: "featured", visible: true },
+          { id: "grid", visible: true },
+          { id: "notes", visible: true }
+        ];
+      }
+
+      const I18N = {
+        it: {
+          searchPlaceholder: "Cerca scultura, tecnica...",
+          allCategories: "Tutte le categorie",
+          catGesso: "Gesso",
+          catFilo: "Filo & Armatura",
+          catTerracotta: "Terracotta",
+          catAssemblaggio: "Assemblaggio",
+          newTutorial: "+ Nuovo Tutorial",
+          styleBlocks: "Stile / Blocchi",
+          elementEdit: "Modifica Elementi",
+          heroTitle: "FORMA, MATERIA & STRUTTURA",
+          heroSub: "Archivio operativo di tecniche scultoree, calchi, armature e composizioni modulari.",
+          heroTag: "EDIZIONE LABORATORIO // MODULARE",
+          featuredHeading: "IN EVIDENZA",
+          gridHeading: "TUTTI I TUTORIAL",
+          notesHeading: "NOTE DI LABORATORIO",
+          notesBody: "Lavora su superfici ventilate, controlla i tempi di presa dei gessi e conserva sempre i campioni di prova.",
+          featuredBadge: "In Evidenza",
+          drawerEdit: "Modifica",
+          close: "Chiudi",
+          drawerCover: "Copertina / Tavola Principale",
+          tapZoom: "Clicca per ingrandire",
+          stepsHeading: "Passaggi di Lavorazione",
+          stepLabel: "Passaggio",
+          modalNewTitle: "Nuovo Tutorial",
+          modalEditTitle: "Modifica Tutorial",
+          fieldTitle: "Titolo Scultura / Tutorial",
+          fieldCategory: "Categoria",
+          fieldSummary: "Sintesi Tecnica / Note",
+          fieldCover: "Immagine di Copertina (File Locale)",
+          uploadCover: "Carica Foto",
+          clickReplace: "Clicca per sostituire",
+          multilineLabel: "Testo Multi-Riga per Divisione Rapida",
+          multilineHint: "Scrivi una fase per riga: cliccando \"Dividi in passaggi\" verranno creati blocchi separati pre-compilati con la foto di copertina o esistente.",
+          splitSteps: "Dividi in passaggi",
+          stepsEditorHeading: "Blocchi Passaggio (Testo + Foto Locale + Elimina)",
+          addStep: "Aggiungi Passaggio",
+          save: "Salva",
+          featureBtn: "In Evidenza",
+          deleteBtn: "Elimina",
+          styleModalTitle: "Stile & Blocchi Pagina",
+          contrastMode: "Contrasto Chiaro / Scuro",
+          lightMode: "Chiaro",
+          darkMode: "Scuro",
+          fontPairing: "Combinazione Tipografica",
+          primaryAccent: "Colore Principale di Accento",
+          pageBlocks: "Blocchi Pagina (Su / Giù & Mostra / Nascondi)",
+          exportJson: "Esporta Backup JSON",
+          resetAll: "Ripristina Predefiniti",
+          elModalTitle: "Modifica Elemento",
+          elText: "Contenuto Testo",
+          elColor: "Colore Testo",
+          elBg: "Colore Sfondo",
+          elScale: "Scala Font / Spaziatura",
+          elReset: "Ripristina Elemento",
+          elApply: "Applica",
+          discardTitle: "Modifiche non salvate",
+          discardMsg: "Hai apportato modifiche non salvate. Vuoi scartarle o continuare a modificare?",
+          keepEditing: "Continua",
+          discardChanges: "Scarta modifiche",
+          emptyResults: "Nessun tutorial corrisponde ai filtri selezionati.",
+          toastSaved: "Tutorial salvato in locale.",
+          toastDeleted: "Tutorial eliminato.",
+          toastSplit: "Passaggi suddivisi con foto pre-compilate.",
+          toastExported: "Backup JSON esportato.",
+          toastReset: "Dati ripristinati ai valori predefiniti.",
+          toastQuota: "Spazio localStorage pieno: alcune immagini grandi potrebbero non persistere.",
+          blockNames: {
+            hero: "Banner Introduttivo",
+            featured: "Sezione In Evidenza",
+            grid: "Griglia Tutorial",
+            notes: "Note di Laboratorio"
+          }
+        },
+        en: {
+          searchPlaceholder: "Search sculpture, technique...",
+          allCategories: "All categories",
+          catGesso: "Plaster",
+          catFilo: "Wire & Armature",
+          catTerracotta: "Terracotta",
+          catAssemblaggio: "Assemblage",
+          newTutorial: "+ New Tutorial",
+          styleBlocks: "Style / Blocks",
+          elementEdit: "Element Icons",
+          heroTitle: "FORM, MATTER & STRUCTURE",
+          heroSub: "Working archive of sculptural techniques, plaster casting, armatures, and modular assemblies.",
+          heroTag: "STUDIO EDITION // MODULAR",
+          featuredHeading: "FEATURED",
+          gridHeading: "ALL TUTORIALS",
+          notesHeading: "STUDIO NOTES",
+          notesBody: "Work in ventilated areas, track plaster setting windows carefully, and keep test tiles labeled.",
+          featuredBadge: "Featured",
+          drawerEdit: "Edit",
+          close: "Close",
+          drawerCover: "Cover / Primary Plate",
+          tapZoom: "Click to zoom",
+          stepsHeading: "Process Steps",
+          stepLabel: "Step",
+          modalNewTitle: "New Tutorial",
+          modalEditTitle: "Edit Tutorial",
+          fieldTitle: "Sculpture / Tutorial Title",
+          fieldCategory: "Category",
+          fieldSummary: "Technical Summary / Notes",
+          fieldCover: "Cover Image (Local File)",
+          uploadCover: "Upload Photo",
+          clickReplace: "Click to replace",
+          multilineLabel: "Multi-Line Text for One-Click Split",
+          multilineHint: "Write one step per line: clicking \"Split into steps\" creates separate step blocks pre-filled with the cover or existing photo.",
+          splitSteps: "Split into steps",
+          stepsEditorHeading: "Step Blocks (Text + Local Photo + Delete)",
+          addStep: "Add Step",
+          save: "Save",
+          featureBtn: "Featured",
+          deleteBtn: "Delete",
+          styleModalTitle: "Style & Page Blocks",
+          contrastMode: "Light / Dark Contrast",
+          lightMode: "Light",
+          darkMode: "Dark",
+          fontPairing: "Typography Pairing",
+          primaryAccent: "Primary Accent Color",
+          pageBlocks: "Page Blocks (Up / Down & Show / Hide)",
+          exportJson: "Export JSON Backup",
+          resetAll: "Reset to Defaults",
+          elModalTitle: "Edit Element",
+          elText: "Text Content",
+          elColor: "Text Color",
+          elBg: "Background Color",
+          elScale: "Font / Spacing Scale",
+          elReset: "Reset Element",
+          elApply: "Apply",
+          discardTitle: "Unsaved changes",
+          discardMsg: "You have unsaved changes. Discard them or keep editing?",
+          keepEditing: "Keep editing",
+          discardChanges: "Discard changes",
+          emptyResults: "No tutorials match the current filters.",
+          toastSaved: "Tutorial saved locally.",
+          toastDeleted: "Tutorial deleted.",
+          toastSplit: "Split into step blocks with pre-filled photos.",
+          toastExported: "JSON backup exported.",
+          toastReset: "Reset to studio defaults.",
+          toastQuota: "localStorage quota reached: large images may not persist across reloads.",
+          blockNames: {
+            hero: "Intro Banner",
+            featured: "Featured Section",
+            grid: "Tutorials Grid",
+            notes: "Studio Notes"
+          }
+        }
+      };
+
+      /* -------------------------------------------------------------------
+         APPLICATION STATE
+         ------------------------------------------------------------------- */
+      let state = loadState();
+
+      function getInitialState() {
+        return {
+          lang: "it",
+          search: "",
+          category: "all",
+          theme: "light",
+          fontPair: "bauhaus-mono",
+          accent: "#e62e2d",
+          elementEditMode: false,
+          blocks: getDefaultBlocks(),
+          tutorials: getDefaultTutorials(),
+          elementOverrides: {} // key -> { textIt, textEn, color, bg, scale }
+        };
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return getInitialState();
+          const parsed = JSON.parse(raw);
+          const fallback = getInitialState();
+          return {
+            ...fallback,
+            ...parsed,
+            blocks: Array.isArray(parsed.blocks) && parsed.blocks.length ? parsed.blocks : fallback.blocks,
+            tutorials: Array.isArray(parsed.tutorials) && parsed.tutorials.length ? parsed.tutorials : fallback.tutorials,
+            elementOverrides: parsed.elementOverrides && typeof parsed.elementOverrides === "object" ? parsed.elementOverrides : {}
+          };
+        } catch (err) {
+          console.error("Failed to load state:", err);
+          return getInitialState();
+        }
+      }
+
+      function saveState(showQuotaToast = true) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (err) {
+          console.warn("localStorage save warning:", err);
+          if (showQuotaToast) {
+            showToast(I18N[state.lang].toastQuota);
+          }
+        }
+      }
+
+      function showToast(message) {
+        const container = document.getElementById("toast-container");
+        const el = document.createElement("div");
+        el.className = "toast-item";
+        el.textContent = message;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.remove();
+        }, 3200);
+      }
+
+      /* -------------------------------------------------------------------
+         DRAWER & SCROLL POSITION PRESERVATION
+         ------------------------------------------------------------------- */
+      let activeDrawerTutorialId = null;
+      let savedGridScrollY = 0;
+      let savedDrawerScrollTop = 0;
+
+      function openDrawer(tutorialId) {
+        const tut = state.tutorials.find((t) => t.id === tutorialId);
+        if (!tut) return;
+
+        // Capture current window scroll before opening drawer
+        savedGridScrollY = window.scrollY || window.pageYOffset || 0;
+        activeDrawerTutorialId = tutorialId;
+
+        renderDrawerContent(tut);
+
+        document.getElementById("drawer-backdrop").classList.add("open");
+        document.getElementById("detail-drawer").classList.add("open");
+        document.getElementById("drawer-scroll-body").scrollTop = 0;
+      }
+
+      function closeDrawer(restoreScroll = true) {
+        document.getElementById("drawer-backdrop").classList.remove("open");
+        document.getElementById("detail-drawer").classList.remove("open");
+        activeDrawerTutorialId = null;
+        if (restoreScroll) {
+          requestAnimationFrame(() => {
+            window.scrollTo({ top: savedGridScrollY, behavior: "instant" });
+          });
+        }
+      }
+
+      function renderDrawerContent(tut) {
+        const lang = state.lang;
+        const t = I18N[lang];
+        const content = tut[lang] || tut.it || tut.en;
+        const coverSrc = content.image || (tut.it && tut.it.steps && tut.it.steps[0] && tut.it.steps[0].image) || (content.steps && content.steps[0] && content.steps[0].image) || "";
+
+        document.getElementById("drawer-category-badge").textContent = getCategoryLabel(tut.category);
+        const featBadge = document.getElementById("drawer-featured-badge");
+        if (tut.featured) {
+          featBadge.textContent = "★ " + t.featuredBadge;
+          featBadge.classList.remove("hidden");
+        } else {
+          featBadge.classList.add("hidden");
+        }
+
+        document.getElementById("drawer-title").textContent = content.title;
+        document.getElementById("drawer-summary").textContent = content.summary;
+
+        const coverImg = document.getElementById("drawer-cover-img");
+        coverImg.src = coverSrc;
+        coverImg.alt = content.title;
+        coverImg.onclick = () => {
+          openLightbox(coverSrc, content.title);
         };
 
-        row.querySelector(".layer-title-btn").ondblclick = () => {
-          const next = prompt(app.lang === "it" ? "Nome livello:" : "Layer name:", b.name);
-          if (next && next.trim()) { b.name = next.trim(); renderCanvas(); save(); }
-        };
+        const stepsContainer = document.getElementById("drawer-steps-list");
+        stepsContainer.innerHTML = "";
 
-        row.ondragstart = () => { dragLayerIdx = idx; };
-        row.ondragover = (e) => { e.preventDefault(); row.classList.add("drag-over"); };
-        row.ondragleave = () => row.classList.remove("drag-over");
-        row.ondrop = (e) => {
-          e.preventDefault();
-          row.classList.remove("drag-over");
-          if (dragLayerIdx !== null && dragLayerIdx !== idx) {
-            const [m] = blocks.splice(dragLayerIdx, 1);
-            blocks.splice(idx, 0, m);
-            dragLayerIdx = null;
-            renderCanvas();
-            save();
+        (content.steps || []).forEach((step, idx) => {
+          const stepSrc = step.image || coverSrc;
+          const card = document.createElement("div");
+          card.className = "bauhaus-box-sm bg-[var(--bg-alt)] p-3.5 space-y-3";
+
+          const header = document.createElement("div");
+          header.className = "flex items-center justify-between";
+          header.innerHTML = `<span class="border-2 border-[var(--border-ink)] bg-[var(--accent-tertiary)] px-2 py-0.5 font-mono-lab text-xs font-bold text-white">${escapeXml(t.stepLabel)} 0${idx + 1}</span>`;
+
+          const textEl = document.createElement("p");
+          textEl.className = "text-sm leading-relaxed text-[var(--text-ink)]";
+          textEl.textContent = step.text || "";
+
+          const imgBox = document.createElement("div");
+          imgBox.className = "overflow-hidden border-2 border-[var(--border-ink)] bg-[var(--bg-surface)]";
+          const imgEl = document.createElement("img");
+          imgEl.src = stepSrc;
+          imgEl.alt = `${content.title} - ${t.stepLabel} ${idx + 1}`;
+          imgEl.className = "max-h-60 w-full cursor-zoom-in object-cover transition-transform hover:scale-[1.01]";
+          imgEl.onclick = () => {
+            openLightbox(stepSrc, `${content.title} — ${t.stepLabel} ${idx + 1}`);
+          };
+          imgBox.appendChild(imgEl);
+
+          card.appendChild(header);
+          card.appendChild(textEl);
+          card.appendChild(imgBox);
+          stepsContainer.appendChild(card);
+        });
+      }
+
+      /* -------------------------------------------------------------------
+         TUTORIAL MODAL (NEW & EDIT) + STEP SPLITTER + UNSAVED GUARD
+         ------------------------------------------------------------------- */
+      let editingTutorialId = null;
+      let draftTutorial = null;
+      let initialDraftSnapshot = "";
+      let pendingDiscardCallback = null;
+
+      function createEmptyDraft(baseTutorial = null) {
+        const defaultImg = makeArtDataUrl(["#f5f0e1", "#ffd400", "#e62e2d", "#111111"], "circle-tri", "NUOVA SCULTURA // LOCALE");
+        if (baseTutorial) {
+          const itData = baseTutorial.it || {};
+          const enData = baseTutorial.en || {};
+          const activeData = state.lang === "en" ? enData : itData;
+          const fallbackSteps = (activeData.steps && activeData.steps.length ? activeData.steps : itData.steps) || [
+            { text: "", image: defaultImg }
+          ];
+          const firstImg = fallbackSteps[0]?.image || defaultImg;
+          return {
+            id: baseTutorial.id,
+            featured: Boolean(baseTutorial.featured),
+            category: baseTutorial.category || "gesso",
+            title: activeData.title || itData.title || "",
+            summary: activeData.summary || itData.summary || "",
+            coverImage: firstImg,
+            steps: fallbackSteps.map((s) => ({
+              text: s.text || "",
+              image: s.image || firstImg
+            }))
+          };
+        }
+
+        return {
+          id: "tut-" + Date.now(),
+          featured: false,
+          category: "gesso",
+          title: "",
+          summary: "",
+          coverImage: defaultImg,
+          steps: [{ text: "", image: defaultImg }]
+        };
+      }
+
+      function serializeDraft(d) {
+        return JSON.stringify({
+          featured: d.featured,
+          category: d.category,
+          title: d.title,
+          summary: d.summary,
+          coverImage: d.coverImage,
+          steps: d.steps
+        });
+      }
+
+      function hasUnsavedTutorialChanges() {
+        if (!draftTutorial) return false;
+        syncInputsIntoDraft();
+        return serializeDraft(draftTutorial) !== initialDraftSnapshot;
+      }
+
+      function openTutorialModal(tutorialId = null) {
+        const existing = tutorialId ? state.tutorials.find((t) => t.id === tutorialId) : null;
+        editingTutorialId = existing ? existing.id : null;
+        draftTutorial = createEmptyDraft(existing);
+        initialDraftSnapshot = serializeDraft(draftTutorial);
+
+        const t = I18N[state.lang];
+        document.getElementById("tutorial-modal-title").textContent = existing ? t.modalEditTitle : t.modalNewTitle;
+        document.getElementById("input-tut-title").value = draftTutorial.title;
+        document.getElementById("input-tut-category").value = draftTutorial.category;
+        document.getElementById("input-tut-summary").value = draftTutorial.summary;
+        document.getElementById("multiline-steps-input").value = "";
+        document.getElementById("cover-preview-img").src = draftTutorial.coverImage;
+
+        updateFeatureButtonAppearance();
+        const delBtn = document.getElementById("tut-delete-btn");
+        if (existing) {
+          delBtn.classList.remove("hidden");
+        } else {
+          delBtn.classList.add("hidden");
+        }
+
+        renderStepBlocksEditor();
+        document.getElementById("tutorial-modal").classList.add("open");
+      }
+
+      function requestCloseTutorialModal() {
+        if (hasUnsavedTutorialChanges()) {
+          pendingDiscardCallback = () => {
+            forceCloseTutorialModal();
+          };
+          openDiscardModal();
+        } else {
+          forceCloseTutorialModal();
+        }
+      }
+
+      function forceCloseTutorialModal() {
+        document.getElementById("tutorial-modal").classList.remove("open");
+        draftTutorial = null;
+        editingTutorialId = null;
+        initialDraftSnapshot = "";
+      }
+
+      function syncInputsIntoDraft() {
+        if (!draftTutorial) return;
+        draftTutorial.title = document.getElementById("input-tut-title").value.trim();
+        draftTutorial.category = document.getElementById("input-tut-category").value;
+        draftTutorial.summary = document.getElementById("input-tut-summary").value.trim();
+      }
+
+      function updateFeatureButtonAppearance() {
+        const btn = document.getElementById("tut-feature-btn");
+        if (draftTutorial && draftTutorial.featured) {
+          btn.style.outline = "3px solid var(--accent-tertiary)";
+          btn.style.outlineOffset = "2px";
+        } else {
+          btn.style.outline = "none";
+          btn.style.outlineOffset = "0px";
+        }
+      }
+
+      function readFileAsDataUrl(file, callback) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          if (typeof e.target.result === "string") {
+            callback(e.target.result);
           }
         };
+        reader.readAsDataURL(file);
+      }
 
-        row.querySelectorAll("[data-la]").forEach((btn) => {
+      function renderStepBlocksEditor() {
+        const list = document.getElementById("step-blocks-editor-list");
+        list.innerHTML = "";
+        const t = I18N[state.lang];
+
+        draftTutorial.steps.forEach((step, index) => {
+          const block = document.createElement("div");
+          block.className = "bauhaus-box-sm bg-[var(--bg-surface)] p-3 space-y-2.5";
+
+          const topBar = document.createElement("div");
+          topBar.className = "flex items-center justify-between gap-2";
+
+          const badge = document.createElement("span");
+          badge.className = "border-2 border-[var(--border-ink)] bg-[var(--bg-alt)] px-2 py-0.5 font-mono-lab text-xs font-bold";
+          badge.textContent = `${t.stepLabel} ${index + 1}`;
+
+          const delStepBtn = document.createElement("button");
+          delStepBtn.type = "button";
+          delStepBtn.className = "bauhaus-btn bg-[var(--accent-primary)] px-2 py-0.5 text-[11px] text-white";
+          delStepBtn.textContent = "✕ " + t.deleteBtn;
+          delStepBtn.onclick = () => {
+            syncInputsIntoDraft();
+            draftTutorial.steps.splice(index, 1);
+            if (draftTutorial.steps.length === 0) {
+              draftTutorial.steps.push({ text: "", image: draftTutorial.coverImage });
+            }
+            renderStepBlocksEditor();
+          };
+
+          topBar.appendChild(badge);
+          topBar.appendChild(delStepBtn);
+
+          // Step Textarea
+          const stepTextarea = document.createElement("textarea");
+          stepTextarea.rows = 2;
+          stepTextarea.className = "w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs text-[var(--text-ink)] focus:outline-none";
+          stepTextarea.value = step.text || "";
+          stepTextarea.placeholder = `${t.stepLabel} ${index + 1}...`;
+          stepTextarea.oninput = (e) => {
+            draftTutorial.steps[index].text = e.target.value;
+          };
+
+          // Step Local Photo Preview (Click to replace directly)
+          const photoRow = document.createElement("div");
+          photoRow.className = "flex items-center gap-3";
+
+          const fileInput = document.createElement("input");
+          fileInput.type = "file";
+          fileInput.accept = "image/*";
+          fileInput.className = "hidden";
+          fileInput.onchange = (e) => {
+            const file = e.target.files && e.target.files[0];
+            readFileAsDataUrl(file, (dataUrl) => {
+              draftTutorial.steps[index].image = dataUrl;
+              renderStepBlocksEditor();
+            });
+          };
+
+          const previewWrapper = document.createElement("div");
+          previewWrapper.className = "group relative h-20 w-28 shrink-0 cursor-pointer overflow-hidden border-2 border-[var(--border-ink)] bg-[var(--bg-alt)]";
+          previewWrapper.title = t.clickReplace;
+          previewWrapper.onclick = () => fileInput.click();
+
+          const thumb = document.createElement("img");
+          thumb.src = step.image || draftTutorial.coverImage;
+          thumb.alt = `${t.stepLabel} ${index + 1}`;
+          thumb.className = "h-full w-full object-cover";
+
+          const overlay = document.createElement("div");
+          overlay.className = "pointer-events-none absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition-opacity group-hover:opacity-100";
+          overlay.innerHTML = `<span class="font-mono-lab text-[10px] font-bold text-white">✎</span>`;
+
+          previewWrapper.appendChild(thumb);
+          previewWrapper.appendChild(overlay);
+
+          const uploadHintBtn = document.createElement("button");
+          uploadHintBtn.type = "button";
+          uploadHintBtn.className = "bauhaus-btn bg-[var(--bg-alt)] px-2.5 py-1 text-[11px] text-[var(--text-ink)]";
+          uploadHintBtn.textContent = "📷 " + t.clickReplace;
+          uploadHintBtn.onclick = () => fileInput.click();
+
+          photoRow.appendChild(previewWrapper);
+          photoRow.appendChild(uploadHintBtn);
+          photoRow.appendChild(fileInput);
+
+          block.appendChild(topBar);
+          block.appendChild(stepTextarea);
+          block.appendChild(photoRow);
+          list.appendChild(block);
+        });
+      }
+
+      function handleSplitMultilineSteps() {
+        syncInputsIntoDraft();
+        const rawText = document.getElementById("multiline-steps-input").value || "";
+        const lines = rawText
+          .split(/\r?\n/)
+          .map((l) => l.replace(/^\s*\d+[\.\)]\s*/, "").trim())
+          .filter(Boolean);
+
+        if (!lines.length) return;
+
+        // Pre-fill each split step with cover image or existing step image so user can replace later
+        const fallbackPhoto =
+          draftTutorial.coverImage ||
+          (draftTutorial.steps[0] && draftTutorial.steps[0].image) ||
+          makeArtDataUrl(["#f5f0e1", "#ffd400", "#e62e2d", "#111111"], "circle-tri", "PASSAGGIO");
+
+        const existingPhotos = draftTutorial.steps.map((s) => s.image).filter(Boolean);
+
+        draftTutorial.steps = lines.map((line, idx) => ({
+          text: line,
+          image: existingPhotos[idx] || fallbackPhoto
+        }));
+
+        renderStepBlocksEditor();
+        showToast(I18N[state.lang].toastSplit);
+      }
+
+      function saveDraftTutorial() {
+        syncInputsIntoDraft();
+        const t = I18N[state.lang];
+        const title = draftTutorial.title || (state.lang === "it" ? "Scultura Senza Titolo" : "Untitled Sculpture");
+        const summary = draftTutorial.summary || (state.lang === "it" ? "Appunti di lavorazione in laboratorio." : "Studio process notes.");
+        const cleanSteps =
+          draftTutorial.steps.length > 0
+            ? draftTutorial.steps.map((s) => ({
+                text: (s.text || "").trim() || (state.lang === "it" ? "Fase di lavorazione" : "Working step"),
+                image: s.image || draftTutorial.coverImage
+              }))
+            : [{ text: summary, image: draftTutorial.coverImage }];
+
+        const existingIndex = state.tutorials.findIndex((item) => item.id === draftTutorial.id);
+        if (existingIndex >= 0) {
+          const prev = state.tutorials[existingIndex];
+          const updated = {
+            ...prev,
+            featured: draftTutorial.featured,
+            category: draftTutorial.category,
+            [state.lang]: {
+              title,
+              summary,
+              steps: cleanSteps
+            }
+          };
+          // Ensure other language has fallback if brand new
+          const otherLang = state.lang === "it" ? "en" : "it";
+          if (!updated[otherLang]) {
+            updated[otherLang] = { title, summary, steps: cleanSteps };
+          }
+          state.tutorials[existingIndex] = updated;
+        } else {
+          const newItem = {
+            id: draftTutorial.id,
+            featured: draftTutorial.featured,
+            category: draftTutorial.category,
+            it: { title, summary, steps: cleanSteps },
+            en: { title, summary, steps: cleanSteps }
+          };
+          state.tutorials.unshift(newItem);
+        }
+
+        saveState();
+        forceCloseTutorialModal();
+        renderAll();
+        showToast(t.toastSaved);
+
+        if (activeDrawerTutorialId) {
+          const refreshed = state.tutorials.find((item) => item.id === activeDrawerTutorialId);
+          if (refreshed) {
+            renderDrawerContent(refreshed);
+          }
+        }
+      }
+
+      function deleteCurrentDraftTutorial() {
+        if (!editingTutorialId) return;
+        state.tutorials = state.tutorials.filter((t) => t.id !== editingTutorialId);
+        saveState();
+        forceCloseTutorialModal();
+        if (activeDrawerTutorialId === editingTutorialId) {
+          closeDrawer(true);
+        }
+        renderAll();
+        showToast(I18N[state.lang].toastDeleted);
+      }
+
+      /* -------------------------------------------------------------------
+         DISCARD CONFIRMATION MODAL
+         ------------------------------------------------------------------- */
+      function openDiscardModal() {
+        document.getElementById("confirm-discard-modal").classList.add("open");
+      }
+
+      function closeDiscardModal() {
+        document.getElementById("confirm-discard-modal").classList.remove("open");
+      }
+
+      /* -------------------------------------------------------------------
+         STYLE & BLOCKS MODAL
+         ------------------------------------------------------------------- */
+      function openStyleModal() {
+        renderStyleModalControls();
+        document.getElementById("style-modal").classList.add("open");
+      }
+
+      function closeStyleModal() {
+        document.getElementById("style-modal").classList.remove("open");
+      }
+
+      function renderStyleModalControls() {
+        document.getElementById("font-pairing-select").value = state.fontPair;
+        document.getElementById("custom-accent-picker").value = state.accent;
+
+        const list = document.getElementById("style-blocks-list");
+        list.innerHTML = "";
+        const t = I18N[state.lang];
+
+        state.blocks.forEach((blk, idx) => {
+          const row = document.createElement("div");
+          row.className = "flex items-center justify-between gap-2 border-2 border-[var(--border-ink)] bg-[var(--bg-alt)] px-3 py-2";
+
+          const label = document.createElement("span");
+          label.className = "font-mono-lab text-xs font-bold";
+          label.textContent = `${idx + 1}. ${t.blockNames[blk.id] || blk.id}`;
+
+          const btns = document.createElement("div");
+          btns.className = "flex items-center gap-1.5";
+
+          const upBtn = document.createElement("button");
+          upBtn.type = "button";
+          upBtn.className = "bauhaus-btn bg-[var(--bg-surface)] px-2 py-1 text-xs text-[var(--text-ink)]";
+          upBtn.textContent = "↑";
+          upBtn.disabled = idx === 0;
+          upBtn.onclick = () => {
+            if (idx === 0) return;
+            const tmp = state.blocks[idx - 1];
+            state.blocks[idx - 1] = state.blocks[idx];
+            state.blocks[idx] = tmp;
+            saveState();
+            renderStyleModalControls();
+            renderAll();
+          };
+
+          const downBtn = document.createElement("button");
+          downBtn.type = "button";
+          downBtn.className = "bauhaus-btn bg-[var(--bg-surface)] px-2 py-1 text-xs text-[var(--text-ink)]";
+          downBtn.textContent = "↓";
+          downBtn.disabled = idx === state.blocks.length - 1;
+          downBtn.onclick = () => {
+            if (idx === state.blocks.length - 1) return;
+            const tmp = state.blocks[idx + 1];
+            state.blocks[idx + 1] = state.blocks[idx];
+            state.blocks[idx] = tmp;
+            saveState();
+            renderStyleModalControls();
+            renderAll();
+          };
+
+          const visBtn = document.createElement("button");
+          visBtn.type = "button";
+          visBtn.className = `bauhaus-btn px-2.5 py-1 text-xs ${blk.visible ? "bg-[var(--accent-secondary)] text-[#111111]" : "bg-[#555] text-white"}`;
+          visBtn.textContent = blk.visible ? "👁" : "✕";
+          visBtn.onclick = () => {
+            blk.visible = !blk.visible;
+            saveState();
+            renderStyleModalControls();
+            renderAll();
+          };
+
+          btns.appendChild(upBtn);
+          btns.appendChild(downBtn);
+          btns.appendChild(visBtn);
+
+          row.appendChild(label);
+          row.appendChild(btns);
+          list.appendChild(row);
+        });
+      }
+
+      /* -------------------------------------------------------------------
+         ELEMENT EDIT ICONS & UNIVERSAL ELEMENT EDITOR MODAL
+         ------------------------------------------------------------------- */
+      let currentEditingElementKey = null;
+
+      function getDefaultElementText(key, lang) {
+        const t = I18N[lang] || I18N.it;
+        const map = {
+          brandName: "SCULPTURE LAB",
+          heroTitle: t.heroTitle,
+          heroSub: t.heroSub,
+          heroTag: t.heroTag,
+          featuredHeading: t.featuredHeading,
+          gridHeading: t.gridHeading,
+          notesHeading: t.notesHeading,
+          notesBody: t.notesBody
+        };
+        return map[key] || "";
+      }
+
+      function applyElementOverridesToDOM() {
+        const targets = document.querySelectorAll("[data-edit-key]");
+        targets.forEach((el) => {
+          const key = el.getAttribute("data-edit-key");
+          const ov = state.elementOverrides[key];
+
+          // Reset inline style adjustments first
+          el.style.color = "";
+          el.style.backgroundColor = "";
+          el.style.fontSize = "";
+          el.style.padding = "";
+
+          // Set localized default text
+          const baseText = getDefaultElementText(key, state.lang);
+          if (baseText) {
+            el.textContent = baseText;
+          }
+
+          if (ov) {
+            const customText = state.lang === "en" ? (ov.textEn || ov.textIt) : (ov.textIt || ov.textEn);
+            if (typeof customText === "string" && customText.length > 0) {
+              el.textContent = customText;
+            }
+            if (ov.color) el.style.color = ov.color;
+            if (ov.bg) el.style.backgroundColor = ov.bg;
+            if (ov.scale && Number(ov.scale) !== 1) {
+              const s = Number(ov.scale);
+              el.style.fontSize = `${s}em`;
+            }
+          }
+        });
+      }
+
+      function openElementEditor(key) {
+        currentEditingElementKey = key;
+        const ov = state.elementOverrides[key] || {};
+        const currentDomEl = document.querySelector(`[data-edit-key="${key}"]`);
+        const currentText = currentDomEl ? currentDomEl.textContent : getDefaultElementText(key, state.lang);
+
+        document.getElementById("el-edit-text").value = currentText;
+        document.getElementById("el-edit-color").value = ov.color || (state.theme === "dark" ? "#f7f4eb" : "#111111");
+        document.getElementById("el-edit-bg").value = ov.bg || (state.theme === "dark" ? "#1e1f24" : "#fffdf7");
+
+        const scaleVal = ov.scale ? Number(ov.scale) : 1;
+        document.getElementById("el-edit-scale").value = String(scaleVal);
+        document.getElementById("el-edit-scale-val").textContent = `${scaleVal.toFixed(2)}x`;
+
+        document.getElementById("element-editor-modal").classList.add("open");
+      }
+
+      function closeElementEditor() {
+        document.getElementById("element-editor-modal").classList.remove("open");
+        currentEditingElementKey = null;
+      }
+
+      function saveElementEditor() {
+        if (!currentEditingElementKey) return;
+        const key = currentEditingElementKey;
+        const textVal = document.getElementById("el-edit-text").value;
+        const colorVal = document.getElementById("el-edit-color").value;
+        const bgVal = document.getElementById("el-edit-bg").value;
+        const scaleVal = parseFloat(document.getElementById("el-edit-scale").value) || 1;
+
+        const prev = state.elementOverrides[key] || {};
+        state.elementOverrides[key] = {
+          ...prev,
+          textIt: state.lang === "it" ? textVal : (prev.textIt || textVal),
+          textEn: state.lang === "en" ? textVal : (prev.textEn || textVal),
+          color: colorVal,
+          bg: bgVal,
+          scale: scaleVal
+        };
+
+        saveState();
+        closeElementEditor();
+        applyElementOverridesToDOM();
+      }
+
+      function resetSingleElementOverride() {
+        if (!currentEditingElementKey) return;
+        delete state.elementOverrides[currentEditingElementKey];
+        saveState();
+        closeElementEditor();
+        applyElementOverridesToDOM();
+      }
+
+      /* -------------------------------------------------------------------
+         MAIN PAGE BLOCKS & TUTORIAL CARDS RENDERING
+         ------------------------------------------------------------------- */
+      function getCategoryLabel(cat) {
+        const t = I18N[state.lang];
+        const map = {
+          gesso: t.catGesso,
+          filo: t.catFilo,
+          terracotta: t.catTerracotta,
+          assemblaggio: t.catAssemblaggio
+        };
+        return map[cat] || cat;
+      }
+
+      function getFilteredTutorials() {
+        const q = (state.search || "").trim().toLowerCase();
+        const cat = state.category || "all";
+
+        return state.tutorials.filter((tut) => {
+          if (cat !== "all" && tut.category !== cat) return false;
+          if (!q) return true;
+          const it = tut.it || {};
+          const en = tut.en || {};
+          const haystack = [
+            it.title,
+            it.summary,
+            en.title,
+            en.summary,
+            tut.category,
+            ...(it.steps || []).map((s) => s.text),
+            ...(en.steps || []).map((s) => s.text)
+          ]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase();
+          return haystack.includes(q);
+        });
+      }
+
+      function createTutorialCard(tut) {
+        const lang = state.lang;
+        const t = I18N[lang];
+        const content = tut[lang] || tut.it || tut.en;
+        const coverSrc =
+          content.image ||
+          (content.steps && content.steps[0] && content.steps[0].image) ||
+          (tut.it && tut.it.steps && tut.it.steps[0] && tut.it.steps[0].image) ||
+          "";
+
+        const card = document.createElement("article");
+        card.className = "tutorial-card";
+        card.onclick = () => openDrawer(tut.id);
+
+        // Cover Image ONLY + Title + Category + Featured badge on card
+        const imgWrap = document.createElement("div");
+        imgWrap.className = "relative aspect-[16/10] w-full overflow-hidden border-b-[3px] border-[var(--border-ink)] bg-[var(--bg-alt)]";
+
+        const img = document.createElement("img");
+        img.src = coverSrc;
+        img.alt = content.title;
+        img.className = "h-full w-full object-cover";
+        imgWrap.appendChild(img);
+
+        if (tut.featured) {
+          const badge = document.createElement("span");
+          badge.className = "absolute top-2.5 right-2.5 border-2 border-[var(--border-ink)] bg-[var(--accent-secondary)] px-2 py-0.5 font-mono-lab text-[11px] font-bold uppercase text-[#111111]";
+          badge.textContent = "★ " + t.featuredBadge;
+          imgWrap.appendChild(badge);
+        }
+
+        const body = document.createElement("div");
+        body.className = "flex flex-1 flex-col justify-between gap-2 p-3.5";
+
+        const catTag = document.createElement("span");
+        catTag.className = "inline-block w-fit border border-[var(--border-ink)] bg-[var(--bg-alt)] px-2 py-0.5 font-mono-lab text-[11px] font-bold uppercase";
+        catTag.textContent = getCategoryLabel(tut.category);
+
+        const titleEl = document.createElement("h3");
+        titleEl.className = "font-display-exp text-lg font-extrabold leading-snug";
+        titleEl.textContent = content.title;
+
+        body.appendChild(catTag);
+        body.appendChild(titleEl);
+
+        card.appendChild(imgWrap);
+        card.appendChild(body);
+        return card;
+      }
+
+      function renderPageBlocks() {
+        const container = document.getElementById("page-blocks-container");
+        container.innerHTML = "";
+        const t = I18N[state.lang];
+        const filtered = getFilteredTutorials();
+        const featuredList = filtered.filter((item) => item.featured);
+
+        state.blocks.forEach((blk) => {
+          if (!blk.visible) return;
+
+          if (blk.id === "hero") {
+            const hero = document.createElement("section");
+            hero.className = "bauhaus-box memphis-dots relative overflow-hidden p-5 sm:p-8";
+            hero.innerHTML = `
+              <div class="relative z-10 flex flex-col justify-between gap-4 md:flex-row md:items-end">
+                <div class="max-w-3xl space-y-2.5 bg-[var(--bg-surface)]/95 p-4 border-2 border-[var(--border-ink)]">
+                  <div class="inline-block border-2 border-[var(--border-ink)] bg-[var(--accent-primary)] px-2.5 py-0.5 font-mono-lab text-[11px] font-bold uppercase text-white">
+                    <span data-edit-key="heroTag">${escapeXml(t.heroTag)}</span>
+                    <button type="button" class="elem-edit-trigger" data-edit-target="heroTag" aria-label="Edit">✎</button>
+                  </div>
+                  <h1 class="font-display-exp text-3xl font-extrabold leading-none sm:text-5xl">
+                    <span data-edit-key="heroTitle">${escapeXml(t.heroTitle)}</span>
+                    <button type="button" class="elem-edit-trigger" data-edit-target="heroTitle" aria-label="Edit">✎</button>
+                  </h1>
+                  <p class="text-sm text-[var(--text-muted)] sm:text-base">
+                    <span data-edit-key="heroSub">${escapeXml(t.heroSub)}</span>
+                    <button type="button" class="elem-edit-trigger" data-edit-target="heroSub" aria-label="Edit">✎</button>
+                  </p>
+                </div>
+                <div class="flex shrink-0 items-center gap-2">
+                  <span class="h-10 w-10 border-2 border-[var(--border-ink)] bg-[var(--accent-secondary)]"></span>
+                  <span class="h-10 w-10 rounded-full border-2 border-[var(--border-ink)] bg-[var(--accent-tertiary)]"></span>
+                </div>
+              </div>
+            `;
+            container.appendChild(hero);
+          } else if (blk.id === "featured") {
+            if (featuredList.length === 0) return;
+            const sec = document.createElement("section");
+            sec.className = "space-y-4";
+
+            const headingRow = document.createElement("div");
+            headingRow.className = "flex items-center gap-2 border-b-[3px] border-[var(--border-ink)] pb-2";
+            headingRow.innerHTML = `
+              <span class="h-4 w-4 border-2 border-[var(--border-ink)] bg-[var(--accent-secondary)]"></span>
+              <h2 class="font-display-exp text-xl font-extrabold uppercase sm:text-2xl">
+                <span data-edit-key="featuredHeading">${escapeXml(t.featuredHeading)}</span>
+                <button type="button" class="elem-edit-trigger" data-edit-target="featuredHeading" aria-label="Edit">✎</button>
+              </h2>
+            `;
+
+            const grid = document.createElement("div");
+            grid.className = "grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3";
+            featuredList.forEach((tut) => grid.appendChild(createTutorialCard(tut)));
+
+            sec.appendChild(headingRow);
+            sec.appendChild(grid);
+            container.appendChild(sec);
+          } else if (blk.id === "grid") {
+            const sec = document.createElement("section");
+            sec.className = "space-y-4";
+
+            const headingRow = document.createElement("div");
+            headingRow.className = "flex items-center justify-between border-b-[3px] border-[var(--border-ink)] pb-2";
+            headingRow.innerHTML = `
+              <div class="flex items-center gap-2">
+                <span class="h-4 w-4 border-2 border-[var(--border-ink)] bg-[var(--accent-primary)]"></span>
+                <h2 class="font-display-exp text-xl font-extrabold uppercase sm:text-2xl">
+                  <span data-edit-key="gridHeading">${escapeXml(t.gridHeading)}</span>
+                  <button type="button" class="elem-edit-trigger" data-edit-target="gridHeading" aria-label="Edit">✎</button>
+                </h2>
+              </div>
+              <span class="font-mono-lab text-xs font-bold">${filtered.length}</span>
+            `;
+
+            if (filtered.length === 0) {
+              const empty = document.createElement("div");
+              empty.className = "bauhaus-box-sm p-6 text-center font-mono-lab text-sm";
+              empty.textContent = t.emptyResults;
+              sec.appendChild(headingRow);
+              sec.appendChild(empty);
+            } else {
+              const grid = document.createElement("div");
+              grid.className = "grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4";
+              filtered.forEach((tut) => grid.appendChild(createTutorialCard(tut)));
+              sec.appendChild(headingRow);
+              sec.appendChild(grid);
+            }
+
+            container.appendChild(sec);
+          } else if (blk.id === "notes") {
+            const sec = document.createElement("section");
+            sec.className = "bauhaus-box-sm memphis-stripes p-4 sm:p-6";
+            sec.innerHTML = `
+              <div class="bg-[var(--bg-surface)] border-2 border-[var(--border-ink)] p-4 space-y-1.5">
+                <h3 class="font-mono-lab text-xs font-bold uppercase tracking-wider text-[var(--accent-primary)]">
+                  <span data-edit-key="notesHeading">${escapeXml(t.notesHeading)}</span>
+                  <button type="button" class="elem-edit-trigger" data-edit-target="notesHeading" aria-label="Edit">✎</button>
+                </h3>
+                <p class="text-sm">
+                  <span data-edit-key="notesBody">${escapeXml(t.notesBody)}</span>
+                  <button type="button" class="elem-edit-trigger" data-edit-target="notesBody" aria-label="Edit">✎</button>
+                </p>
+              </div>
+            `;
+            container.appendChild(sec);
+          }
+        });
+
+        // Bind element edit icon triggers after rendering blocks
+        container.querySelectorAll(".elem-edit-trigger").forEach((btn) => {
           btn.onclick = (e) => {
             e.stopPropagation();
-            const a = btn.dataset.la, i = Number(btn.dataset.i);
-            if (a === "ren") {
-              const next = prompt(app.lang === "it" ? "Nome livello:" : "Layer name:", blocks[i].name);
-              if (next && next.trim()) blocks[i].name = next.trim();
-            }
-            if (a === "dup") {
-              const copy = { ...JSON.parse(JSON.stringify(blocks[i])), id: "b-" + Date.now(), name: blocks[i].name + " (Copia)", locked: false };
-              blocks.splice(i + 1, 0, copy);
-              app.selectedBlock = copy.id;
-            }
-            if (a === "up" && i > 0) [blocks[i - 1], blocks[i]] = [blocks[i], blocks[i - 1]];
-            if (a === "dn" && i < blocks.length - 1) [blocks[i + 1], blocks[i]] = [blocks[i], blocks[i + 1]];
-            if (a === "vis") blocks[i].visible = !blocks[i].visible;
-            if (a === "loc") blocks[i].locked = !blocks[i].locked;
-            if (a === "del") {
-              blocks.splice(i, 1);
-              app.selectedBlock = blocks[0] ? blocks[0].id : null;
-            }
-            renderCanvas();
-            save();
+            const targetKey = btn.getAttribute("data-edit-target");
+            openElementEditor(targetKey);
+          };
+        });
+      }
+
+      /* -------------------------------------------------------------------
+         STATIC UI LABELS SYNC (IT / EN + THEME + FONT + ACCENT)
+         ------------------------------------------------------------------- */
+      function applyVisualTokens() {
+        document.body.setAttribute("data-theme", state.theme);
+        document.body.setAttribute("data-font-pair", state.fontPair);
+        document.documentElement.style.setProperty("--accent-primary", state.accent);
+
+        if (state.elementEditMode) {
+          document.body.classList.add("element-edit-active");
+        } else {
+          document.body.classList.remove("element-edit-active");
+        }
+      }
+
+      function syncStaticLabels() {
+        const t = I18N[state.lang];
+        document.documentElement.lang = state.lang;
+
+        document.getElementById("search-input").placeholder = t.searchPlaceholder;
+        const catSelect = document.getElementById("category-select");
+        catSelect.options[0].textContent = t.allCategories;
+        catSelect.options[1].textContent = t.catGesso;
+        catSelect.options[2].textContent = t.catFilo;
+        catSelect.options[3].textContent = t.catTerracotta;
+        catSelect.options[4].textContent = t.catAssemblaggio;
+
+        document.getElementById("lbl-new-tutorial").textContent = t.newTutorial;
+        document.getElementById("lbl-style-blocks").textContent = t.styleBlocks;
+        document.getElementById("lbl-element-edit").textContent = t.elementEdit;
+
+        document.getElementById("lbl-drawer-edit").textContent = t.drawerEdit;
+        document.getElementById("lbl-close").textContent = t.close;
+        document.getElementById("lbl-drawer-cover").textContent = t.drawerCover;
+        document.getElementById("lbl-tap-zoom").textContent = t.tapZoom;
+        document.getElementById("lbl-drawer-steps-heading").textContent = t.stepsHeading;
+
+        document.getElementById("lbl-field-title").textContent = t.fieldTitle;
+        document.getElementById("lbl-field-category").textContent = t.fieldCategory;
+        document.getElementById("lbl-field-summary").textContent = t.fieldSummary;
+        document.getElementById("lbl-field-cover").textContent = t.fieldCover;
+        document.getElementById("lbl-upload-cover").textContent = t.uploadCover;
+        document.getElementById("lbl-click-replace-cover").textContent = t.clickReplace;
+        document.getElementById("lbl-multiline-steps").textContent = t.multilineLabel;
+        document.getElementById("lbl-multiline-hint").textContent = t.multilineHint;
+        document.getElementById("lbl-split-steps").textContent = t.splitSteps;
+        document.getElementById("lbl-steps-editor-heading").textContent = t.stepsEditorHeading;
+        document.getElementById("lbl-add-step").textContent = t.addStep;
+        document.getElementById("lbl-save-tut").textContent = t.save;
+        document.getElementById("lbl-feature-tut").textContent = t.featureBtn;
+        document.getElementById("lbl-delete-tut").textContent = t.deleteBtn;
+
+        document.getElementById("style-modal-title").textContent = t.styleModalTitle;
+        document.getElementById("lbl-contrast-mode").textContent = t.contrastMode;
+        document.getElementById("lbl-light-mode").textContent = t.lightMode;
+        document.getElementById("lbl-dark-mode").textContent = t.darkMode;
+        document.getElementById("lbl-font-pairing").textContent = t.fontPairing;
+        document.getElementById("lbl-primary-accent").textContent = t.primaryAccent;
+        document.getElementById("lbl-page-blocks").textContent = t.pageBlocks;
+        document.getElementById("lbl-export-json").textContent = t.exportJson;
+        document.getElementById("lbl-reset-all").textContent = t.resetAll;
+
+        document.getElementById("element-editor-title").textContent = t.elModalTitle;
+        document.getElementById("lbl-el-text").textContent = t.elText;
+        document.getElementById("lbl-el-color").textContent = t.elColor;
+        document.getElementById("lbl-el-bg").textContent = t.elBg;
+        document.getElementById("lbl-el-scale").textContent = t.elScale;
+        document.getElementById("lbl-el-reset").textContent = t.elReset;
+        document.getElementById("lbl-el-apply").textContent = t.elApply;
+
+        document.getElementById("discard-title").textContent = t.discardTitle;
+        document.getElementById("discard-message").textContent = t.discardMsg;
+        document.getElementById("lbl-keep-editing").textContent = t.keepEditing;
+        document.getElementById("lbl-discard-changes").textContent = t.discardChanges;
+      }
+
+      function renderAll() {
+        applyVisualTokens();
+        syncStaticLabels();
+        renderPageBlocks();
+        applyElementOverridesToDOM();
+
+        if (activeDrawerTutorialId) {
+          const cur = state.tutorials.find((item) => item.id === activeDrawerTutorialId);
+          if (cur) {
+            const scrollBody = document.getElementById("drawer-scroll-body");
+            savedDrawerScrollTop = scrollBody.scrollTop;
+            renderDrawerContent(cur);
+            scrollBody.scrollTop = savedDrawerScrollTop;
+          }
+        }
+      }
+
+      /* -------------------------------------------------------------------
+         ENHANCED LIGHTBOX VIEWER (1x / 2x / 4x + Wheel + Drag + Pinch)
+         ------------------------------------------------------------------- */
+      let lbScale = 1;
+      let lbTranslateX = 0;
+      let lbTranslateY = 0;
+      let isDragging = false;
+      let dragStartX = 0;
+      let dragStartY = 0;
+      let pinchStartDist = 0;
+      let pinchStartScale = 1;
+
+      function updateLightboxTransform() {
+        const img = document.getElementById("lightbox-img");
+        img.style.transform = `translate(${lbTranslateX}px, ${lbTranslateY}px) scale(${lbScale})`;
+
+        document.querySelectorAll(".lightbox-zoom-btn").forEach((btn) => {
+          const z = Number(btn.getAttribute("data-zoom"));
+          const active = Math.abs(lbScale - z) < 0.25;
+          btn.style.backgroundColor = active ? "#ffd400" : "#2c2e36";
+          btn.style.color = active ? "#111111" : "#ffffff";
+        });
+      }
+
+      function setLightboxZoom(newScale) {
+        lbScale = Math.min(5, Math.max(1, Number(newScale)));
+        if (lbScale === 1) {
+          lbTranslateX = 0;
+          lbTranslateY = 0;
+        }
+        updateLightboxTransform();
+      }
+
+      function openLightbox(src, caption) {
+        if (!src) return;
+        const overlay = document.getElementById("lightbox-overlay");
+        const img = document.getElementById("lightbox-img");
+        document.getElementById("lightbox-caption").textContent = caption || "";
+        img.src = src;
+        img.alt = caption || "";
+        lbScale = 1;
+        lbTranslateX = 0;
+        lbTranslateY = 0;
+        updateLightboxTransform();
+        overlay.classList.add("open");
+      }
+
+      function closeLightbox() {
+        document.getElementById("lightbox-overlay").classList.remove("open");
+        isDragging = false;
+        // Drawer remains open with its scroll intact
+      }
+
+      function initLightboxEvents() {
+        const viewport = document.getElementById("lightbox-viewport");
+
+        document.querySelectorAll(".lightbox-zoom-btn").forEach((btn) => {
+          btn.onclick = () => {
+            setLightboxZoom(Number(btn.getAttribute("data-zoom")));
           };
         });
 
-        listEl.appendChild(row);
-      });
-    }
+        document.getElementById("lightbox-close-btn").onclick = closeLightbox;
 
-    function renderAdminContent() {
-      const pList = document.getElementById("adminPublishedList");
-      pList.innerHTML = "";
-      app.tutorials.forEach((t) => {
-        const row = document.createElement("div");
-        row.className = "admin-item";
-        row.innerHTML = `
-          <div>
-            <strong>${esc(t.title)}</strong> · <span style="font-size:0.78rem;color:var(--ink-muted);">${esc(t.category)} · ${esc(t.author)}</span>
-          </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button type="button" class="btn sm ${t.featured ? "yellow" : ""}" data-act="feat">${t.featured ? "★ In Evidenza" : "In Evidenza"}</button>
-            <button type="button" class="btn sm blue" data-act="edit">${app.lang === "it" ? "Modifica" : "Edit"}</button>
-            <button type="button" class="btn sm red" data-act="del">${app.lang === "it" ? "Elimina" : "Delete"}</button>
-          </div>
-        `;
-        row.querySelector('[data-act="feat"]').onclick = () => {
-          t.featured = !t.featured;
-          renderAdminContent();
-          renderCards();
-          save();
-        };
-        row.querySelector('[data-act="edit"]').onclick = () => startEditTutorial(t.id);
-        row.querySelector('[data-act="del"]').onclick = () => {
-          app.tutorials = app.tutorials.filter((x) => x.id !== t.id);
-          renderAdminContent();
-          renderCards();
-          save();
-          toast(app.lang === "it" ? "Eliminato" : "Deleted");
-        };
-        pList.appendChild(row);
-      });
+        // Mouse Wheel Zoom
+        viewport.addEventListener(
+          "wheel",
+          (e) => {
+            e.preventDefault();
+            const delta = e.deltaY < 0 ? 0.3 : -0.3;
+            setLightboxZoom(lbScale + delta);
+          },
+          { passive: false }
+        );
 
-      const vList = document.getElementById("adminVersionsList");
-      vList.innerHTML = "";
-      app.versions.slice().reverse().forEach((v) => {
-        const row = document.createElement("div");
-        row.className = "admin-item";
-        row.innerHTML = `
-          <span><strong>${esc(v.id)}</strong> · ${esc(v.date)} · ${esc(v.note)}</span>
-          <button type="button" class="btn sm">${app.lang === "it" ? "Ripristina" : "Restore"}</button>
-        `;
-        row.querySelector("button").onclick = () => {
-          if (v.snap) {
-            app.published = JSON.parse(JSON.stringify(v.snap));
-            app.draft = JSON.parse(JSON.stringify(v.snap));
-            fillEditorInputs();
-            applyTheme();
-            renderSubtab();
-            save();
-            toast(v.id);
+        // Mouse Drag Pan
+        viewport.addEventListener("mousedown", (e) => {
+          if (lbScale <= 1) return;
+          isDragging = true;
+          dragStartX = e.clientX - lbTranslateX;
+          dragStartY = e.clientY - lbTranslateY;
+          viewport.classList.add("dragging");
+        });
+
+        window.addEventListener("mousemove", (e) => {
+          if (!isDragging) return;
+          lbTranslateX = e.clientX - dragStartX;
+          lbTranslateY = e.clientY - dragStartY;
+          updateLightboxTransform();
+        });
+
+        window.addEventListener("mouseup", () => {
+          if (!isDragging) return;
+          isDragging = false;
+          viewport.classList.remove("dragging");
+        });
+
+        // Touch Pinch-to-Zoom & Drag Pan
+        viewport.addEventListener(
+          "touchstart",
+          (e) => {
+            if (e.touches.length === 2) {
+              const dx = e.touches[0].clientX - e.touches[1].clientX;
+              const dy = e.touches[0].clientY - e.touches[1].clientY;
+              pinchStartDist = Math.hypot(dx, dy);
+              pinchStartScale = lbScale;
+              isDragging = false;
+            } else if (e.touches.length === 1 && lbScale > 1) {
+              isDragging = true;
+              dragStartX = e.touches[0].clientX - lbTranslateX;
+              dragStartY = e.touches[0].clientY - lbTranslateY;
+            }
+          },
+          { passive: false }
+        );
+
+        viewport.addEventListener(
+          "touchmove",
+          (e) => {
+            if (e.touches.length === 2 && pinchStartDist > 0) {
+              e.preventDefault();
+              const dx = e.touches[0].clientX - e.touches[1].clientX;
+              const dy = e.touches[0].clientY - e.touches[1].clientY;
+              const dist = Math.hypot(dx, dy);
+              const nextScale = pinchStartScale * (dist / pinchStartDist);
+              setLightboxZoom(nextScale);
+            } else if (e.touches.length === 1 && isDragging) {
+              e.preventDefault();
+              lbTranslateX = e.touches[0].clientX - dragStartX;
+              lbTranslateY = e.touches[0].clientY - dragStartY;
+              updateLightboxTransform();
+            }
+          },
+          { passive: false }
+        );
+
+        viewport.addEventListener("touchend", () => {
+          if (viewport.querySelectorAll && true) {
+            isDragging = false;
+            pinchStartDist = 0;
           }
-        };
-        vList.appendChild(row);
-      });
-    }
-
-    function publish() {
-      app.published = JSON.parse(JSON.stringify(app.draft));
-      const d = new Date();
-      app.versions.push({
-        id: "v-" + (app.versions.length + 1),
-        date: d.toISOString().slice(0, 10),
-        note: app.published.heroTitle,
-        snap: JSON.parse(JSON.stringify(app.published))
-      });
-      save();
-      applyTheme();
-      toast(app.lang === "it" ? "Pubblicato" : "Published");
-    }
-
-    // Lightbox
-    function openLb(imgs, i) {
-      if (!imgs || !imgs.length) return;
-      lbImgs = imgs;
-      lbIdx = i || 0;
-      resetLb();
-      drawLb();
-      document.getElementById("lbBg").classList.add("open");
-    }
-
-    function resetLb() {
-      scale = 1; tx = 0; ty = 0;
-      document.getElementById("lbImg").style.transform = "translate(0px,0px) scale(1)";
-    }
-
-    function setLbTransform() {
-      document.getElementById("lbImg").style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
-    }
-
-    function drawLb() {
-      document.getElementById("lbImg").src = lbImgs[lbIdx];
-      document.getElementById("lbCount").textContent = `${lbIdx + 1} / ${lbImgs.length}`;
-      const th = document.getElementById("lbThumbs");
-      th.innerHTML = "";
-      lbImgs.forEach((src, i) => {
-        const im = document.createElement("img");
-        im.src = src;
-        im.className = "lb-thumb" + (i === lbIdx ? " active" : "");
-        im.onclick = () => { lbIdx = i; resetLb(); drawLb(); };
-        th.appendChild(im);
-      });
-    }
-
-    // Bind
-    document.querySelectorAll("[data-nav]").forEach((b) => { b.onclick = () => goNav(b.dataset.nav); });
-    document.getElementById("btnQuickNew").onclick = () => goNav("create");
-    document.getElementById("btnQuickEditor").onclick = () => goNav("editor");
-    document.getElementById("btnLang").onclick = () => {
-      app.lang = app.lang === "it" ? "en" : "it";
-      renderChips();
-      renderCards();
-      applyTheme();
-      save();
-    };
-    document.getElementById("searchInput").oninput = (e) => { app.search = e.target.value; renderCards(); save(); };
-
-    document.getElementById("btnCloseDrawer").onclick = closeDrawer;
-    document.getElementById("drawerBg").onclick = (e) => { if (e.target.id === "drawerBg") closeDrawer(); };
-    document.getElementById("btnLike").onclick = () => {
-      const t = app.tutorials.find((x) => x.id === openTutId);
-      if (!t) return;
-      t.likes = (t.likes || 0) + 1;
-      document.getElementById("dLikes").textContent = String(t.likes);
-      save();
-    };
-    document.getElementById("btnSave").onclick = () => {
-      const t = app.tutorials.find((x) => x.id === openTutId);
-      if (!t) return;
-      t.saved = !t.saved;
-      document.getElementById("dSaved").textContent = t.saved ? (app.lang === "it" ? "Salvato" : "Saved") : (app.lang === "it" ? "Salva" : "Save");
-      save();
-    };
-    document.getElementById("btnSendComment").onclick = () => {
-      const t = app.tutorials.find((x) => x.id === openTutId);
-      const inp = document.getElementById("commentInput");
-      if (!t || !inp.value.trim()) return;
-      t.comments.push({ author: "Studio", text: inp.value.trim() });
-      inp.value = "";
-      renderComments(t);
-      save();
-    };
-
-    document.getElementById("btnSplitSteps").onclick = splitSteps;
-    document.getElementById("btnToBulk").onclick = toBulkSteps;
-    document.getElementById("btnAddStep").onclick = () => { stepList.push(""); drawStepCards(); };
-    document.getElementById("btnSaveTutorial").onclick = saveTutorial;
-    document.getElementById("btnCancelEditTut").onclick = resetCreatorForm;
-
-    document.querySelectorAll("[data-subtab]").forEach((b) => { b.onclick = () => setSubtab(b.dataset.subtab); });
-    ["cfgTheme", "cfgFont", "cfgAccent", "cfgHeroTitle", "cfgNavHome", "cfgNavFeatured", "cfgNavCreate", "cfgNavEditor"]
-      .forEach((id) => {
-        document.getElementById(id).oninput = readStyleForm;
-        document.getElementById(id).onchange = readStyleForm;
-      });
-
-    document.getElementById("btnDiscardDraft").onclick = () => {
-      app.draft = JSON.parse(JSON.stringify(app.published));
-      fillEditorInputs();
-      applyTheme();
-      renderSubtab();
-      save();
-    };
-    document.getElementById("btnPublish").onclick = publish;
-
-    document.getElementById("btnViewDesktop").onclick = () => { app.viewport = "desktop"; renderCanvas(); };
-    document.getElementById("btnViewMobile").onclick = () => { app.viewport = "mobile"; renderCanvas(); };
-    document.getElementById("btnAddBlock").onclick = () => {
-      const id = "b-" + Date.now();
-      app.draft.blocks.push({ id, name: "Nuovo Blocco", title: "Titolo", text: "Testo", visible: true, locked: false });
-      app.selectedBlock = id;
-      renderCanvas();
-      save();
-    };
-
-    document.querySelectorAll("[data-scale]").forEach((b) => {
-      b.onclick = () => {
-        scale = Number(b.dataset.scale) || 1;
-        if (scale === 1) { tx = 0; ty = 0; }
-        setLbTransform();
-      };
-    });
-    document.getElementById("btnLbReset").onclick = resetLb;
-    document.getElementById("btnLbClose").onclick = () => document.getElementById("lbBg").classList.remove("open");
-    document.getElementById("lbPrev").onclick = (e) => { e.stopPropagation(); lbIdx = (lbIdx - 1 + lbImgs.length) % lbImgs.length; resetLb(); drawLb(); };
-    document.getElementById("lbNext").onclick = (e) => { e.stopPropagation(); lbIdx = (lbIdx + 1) % lbImgs.length; resetLb(); drawLb(); };
-
-    const stage = document.getElementById("lbStage");
-    stage.onwheel = (e) => {
-      e.preventDefault();
-      scale = Math.min(5, Math.max(1, Number((scale + (e.deltaY < 0 ? 0.25 : -0.25)).toFixed(2))));
-      if (scale === 1) { tx = 0; ty = 0; }
-      setLbTransform();
-    };
-    stage.onpointerdown = (e) => {
-      if (e.target.closest("button")) return;
-      dragging = true; sx = e.clientX - tx; sy = e.clientY - ty;
-    };
-    window.onpointermove = (e) => {
-      if (!dragging) return;
-      tx = e.clientX - sx; ty = e.clientY - sy;
-      setLbTransform();
-    };
-    window.onpointerup = () => { dragging = false; };
-    stage.ontouchstart = (e) => {
-      if (e.touches.length === 2) {
-        pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-        pinchScale = scale;
+        });
       }
-    };
-    stage.ontouchmove = (e) => {
-      if (e.touches.length === 2 && pinchDist > 0) {
-        const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-        scale = Math.min(5, Math.max(1, Number((pinchScale * (d / pinchDist)).toFixed(2))));
-        setLbTransform();
-      }
-    };
 
-    document.onkeydown = (e) => {
-      if (e.key === "Escape") {
-        const lb = document.getElementById("lbBg");
-        if (lb.classList.contains("open")) lb.classList.remove("open");
-        else closeDrawer();
-      }
-    };
+      /* -------------------------------------------------------------------
+         BIND ALL EVENT LISTENERS
+         ------------------------------------------------------------------- */
+      function initEvents() {
+        // Search & Category
+        document.getElementById("search-input").addEventListener("input", (e) => {
+          state.search = e.target.value;
+          renderPageBlocks();
+          applyElementOverridesToDOM();
+        });
 
-    applyTheme();
-    renderChips();
-    renderCards();
+        document.getElementById("category-select").addEventListener("change", (e) => {
+          state.category = e.target.value;
+          renderPageBlocks();
+          applyElementOverridesToDOM();
+        });
+
+        // Language Toggle (IT / EN)
+        document.getElementById("lang-toggle-btn").addEventListener("click", () => {
+          state.lang = state.lang === "it" ? "en" : "it";
+          saveState();
+          renderAll();
+        });
+
+        // New Tutorial Modal
+        document.getElementById("new-tutorial-btn").addEventListener("click", () => {
+          openTutorialModal(null);
+        });
+
+        // Edit button inside Drawer -> opens Edit Tutorial Modal
+        document.getElementById("drawer-edit-btn").addEventListener("click", () => {
+          if (activeDrawerTutorialId) {
+            openTutorialModal(activeDrawerTutorialId);
+          }
+        });
+
+        // Drawer Close
+        document.getElementById("drawer-close-btn").addEventListener("click", () => closeDrawer(true));
+        document.getElementById("drawer-backdrop").addEventListener("click", () => closeDrawer(true));
+
+        // Tutorial Modal Close / Backdrop Guard
+        document.getElementById("tutorial-modal-close-btn").addEventListener("click", requestCloseTutorialModal);
+        document.getElementById("tutorial-modal").addEventListener("click", (e) => {
+          if (e.target === e.currentTarget) {
+            requestCloseTutorialModal();
+          }
+        });
+
+        // Cover Local File Upload & Click-to-Replace Preview
+        const coverFileInput = document.getElementById("input-cover-file");
+        const coverPreviewBox = document.getElementById("cover-preview-box");
+        coverPreviewBox.addEventListener("click", () => coverFileInput.click());
+        coverFileInput.addEventListener("change", (e) => {
+          const file = e.target.files && e.target.files[0];
+          readFileAsDataUrl(file, (dataUrl) => {
+            if (!draftTutorial) return;
+            draftTutorial.coverImage = dataUrl;
+            document.getElementById("cover-preview-img").src = dataUrl;
+          });
+        });
+
+        // Multi-line Split & Single Step Add
+        document.getElementById("split-steps-btn").addEventListener("click", handleSplitMultilineSteps);
+        document.getElementById("add-single-step-btn").addEventListener("click", () => {
+          if (!draftTutorial) return;
+          syncInputsIntoDraft();
+          draftTutorial.steps.push({
+            text: "",
+            image: draftTutorial.coverImage
+          });
+          renderStepBlocksEditor();
+        });
+
+        // Feature Toggle, Save & Delete inside Tutorial Modal
+        document.getElementById("tut-feature-btn").addEventListener("click", () => {
+          if (!draftTutorial) return;
+          draftTutorial.featured = !draftTutorial.featured;
+          updateFeatureButtonAppearance();
+        });
+
+        document.getElementById("tut-save-btn").addEventListener("click", saveDraftTutorial);
+        document.getElementById("tut-delete-btn").addEventListener("click", deleteCurrentDraftTutorial);
+
+        // Discard Confirmation Buttons
+        document.getElementById("discard-keep-btn").addEventListener("click", () => {
+          pendingDiscardCallback = null;
+          closeDiscardModal();
+        });
+
+        document.getElementById("discard-confirm-btn").addEventListener("click", () => {
+          const cb = pendingDiscardCallback;
+          pendingDiscardCallback = null;
+          closeDiscardModal();
+          if (typeof cb === "function") cb();
+        });
+
+        // Style / Blocks Modal
+        document.getElementById("style-blocks-btn").addEventListener("click", openStyleModal);
+        document.getElementById("style-modal-close-btn").addEventListener("click", closeStyleModal);
+        document.getElementById("style-modal").addEventListener("click", (e) => {
+          if (e.target === e.currentTarget) closeStyleModal();
+        });
+
+        document.getElementById("theme-light-btn").addEventListener("click", () => {
+          state.theme = "light";
+          saveState();
+          renderAll();
+        });
+
+        document.getElementById("theme-dark-btn").addEventListener("click", () => {
+          state.theme = "dark";
+          saveState();
+          renderAll();
+        });
+
+        document.getElementById("font-pairing-select").addEventListener("change", (e) => {
+          state.fontPair = e.target.value;
+          saveState();
+          renderAll();
+        });
+
+        document.querySelectorAll(".accent-swatch").forEach((swatch) => {
+          swatch.addEventListener("click", () => {
+            state.accent = swatch.getAttribute("data-accent");
+            document.getElementById("custom-accent-picker").value = state.accent;
+            saveState();
+            renderAll();
+          });
+        });
+
+        document.getElementById("custom-accent-picker").addEventListener("input", (e) => {
+          state.accent = e.target.value;
+          saveState();
+          renderAll();
+        });
+
+        // Export JSON Backup & Reset Defaults
+        document.getElementById("export-json-btn").addEventListener("click", () => {
+          try {
+            const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `sculpture-lab-backup-${new Date().toISOString().slice(0, 10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast(I18N[state.lang].toastExported);
+          } catch (err) {
+            console.error("Export failed:", err);
+          }
+        });
+
+        document.getElementById("reset-defaults-btn").addEventListener("click", () => {
+          const fresh = getInitialState();
+          fresh.lang = state.lang;
+          state = fresh;
+          saveState();
+          renderStyleModalControls();
+          renderAll();
+          showToast(I18N[state.lang].toastReset);
+        });
+
+        // Element Edit Mode Toggle + Top Brand Trigger
+        document.getElementById("element-edit-toggle-btn").addEventListener("click", () => {
+          state.elementEditMode = !state.elementEditMode;
+          const btn = document.getElementById("element-edit-toggle-btn");
+          btn.style.backgroundColor = state.elementEditMode ? "var(--accent-secondary)" : "var(--bg-alt)";
+          btn.style.color = state.elementEditMode ? "#111111" : "var(--text-ink)";
+          saveState();
+          applyVisualTokens();
+        });
+
+        document.querySelectorAll('#top-toolbar .elem-edit-trigger').forEach((btn) => {
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            openElementEditor(btn.getAttribute("data-edit-target"));
+          });
+        });
+
+        // Element Editor Modal Controls
+        document.getElementById("element-editor-close-btn").addEventListener("click", closeElementEditor);
+        document.getElementById("element-editor-modal").addEventListener("click", (e) => {
+          if (e.target === e.currentTarget) closeElementEditor();
+        });
+        document.getElementById("el-edit-scale").addEventListener("input", (e) => {
+          document.getElementById("el-edit-scale-val").textContent = `${parseFloat(e.target.value).toFixed(2)}x`;
+        });
+        document.getElementById("el-edit-apply-btn")?.addEventListener("click", saveElementEditor);
+        document.getElementById("el-edit-save-btn").addEventListener("click", saveElementEditor);
+        document.getElementById("el-edit-reset-btn").addEventListener("click", resetSingleElementOverride);
+
+        // Escape key handler
+        window.addEventListener("keydown", (e) => {
+          if (e.key === "Escape") {
+            if (document.getElementById("lightbox-overlay").classList.contains("open")) {
+              closeLightbox();
+            } else if (document.getElementById("confirm-discard-modal").classList.contains("open")) {
+              closeDiscardModal();
+            } else if (document.getElementById("element-editor-modal").classList.contains("open")) {
+              closeElementEditor();
+            } else if (document.getElementById("style-modal").classList.contains("open")) {
+              closeStyleModal();
+            } else if (document.getElementById("tutorial-modal").classList.contains("open")) {
+              requestCloseTutorialModal();
+            } else if (document.getElementById("detail-drawer").classList.contains("open")) {
+              closeDrawer(true);
+            }
+          }
+        });
+      }
+
+      /* -------------------------------------------------------------------
+         BOOT
+         ------------------------------------------------------------------- */
+      window.addEventListener("DOMContentLoaded", () => {
+        const editToggleBtn = document.getElementById("element-edit-toggle-btn");
+        if (state.elementEditMode) {
+          editToggleBtn.style.backgroundColor = "var(--accent-secondary)";
+          editToggleBtn.style.color = "#111111";
+        }
+        initLightboxEvents();
+        initEvents();
+        renderAll();
+      });
+    })();
   </script>
 </body>
 </html>
