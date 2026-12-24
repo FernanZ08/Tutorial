@@ -92,6 +92,7 @@ const ICON_PATHS = {
   link: '<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5"/>',
   settings: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/>',
   upload: '<path d="M12 16V4M6 10l6-6 6 6"/><path d="M4 20h16"/>',
+  refresh: '<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3v4h-4"/>',
   none: '<circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/>'
 };
 const BLOCK_ICONS = {
@@ -881,6 +882,9 @@ function renderChromeButtons() {
   }
   document.querySelectorAll("[data-bottom-tab]").forEach((b) =>
     b.classList.toggle("active", b.dataset.bottomTab === state.bottomTab));
+  /* Barra inferiore: da ospite l'ingresso si chiama Accedi (login/registrazione) */
+  const profiloLabel = document.querySelector('[data-bottom-tab="profilo"] .ic-label');
+  if (profiloLabel) profiloLabel.textContent = state.user ? "Profilo" : "Accedi";
   const bnBadge = $("bottom-notifications-count");
   if (bnBadge) {
     bnBadge.textContent = unread;
@@ -955,7 +959,7 @@ function renderEditBanner() {
     mk("eye", "Anteprima", "btn-alt",
       () => { state.previewDraft = true; state.editing = false; renderAll(); });
     mk("send", "Pubblica", "btn-primary", publishSite);
-    mk("logout", "Esci", "btn-alt", exitSiteEditing);
+    mk("check", "Fine modifica", "btn-alt", exitSiteEditing);
   } else {
     mk("pencil", "Modifica", "btn-yellow",
       () => { state.previewDraft = false; state.editing = true; renderAll(); });
@@ -1261,15 +1265,20 @@ function renderHeroCarousel() {
   root.tabIndex = 0;
   const track = document.createElement("div");
   track.className = "hero-track";
-  slides.forEach((sl, i) => {
+  /* Scorrimento SOLO orizzontale: clone di ultima/prima slide ai due capi,
+     così anche il passaggio ultima→prima entra da destra (e prima→ultima
+     da sinistra) senza mai tornare indietro né muoversi in verticale. */
+  const makeSlide = (sl, i, clone) => {
     const slide = document.createElement("article");
-    slide.className = "hero-slide" + (i === 0 ? " active" : "") +
+    slide.className = "hero-slide" + (i === 0 && !clone ? " active" : "") +
       (sl.kind === "placeholder" ? " hero-placeholder " + sl.grad : "");
+    slide.dataset.index = i;
+    if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
       ? `<img class="hero-placeholder-logo" src="logo-casorati.svg" alt="" aria-hidden="true" />`
       : sl.tipo === "video"
-        ? `<video src="${escapeHtml(safeUrl(sl.src))}" muted loop playsinline preload="metadata"></video>`
-        : `<img src="${escapeHtml(safeUrl(sl.src))}" alt="${escapeHtml(sl.titolo || "")}" ${i ? 'loading="lazy"' : ""} />`;
+        ? `<video class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" muted loop playsinline preload="metadata"></video>`
+        : `<img class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" alt="${escapeHtml(sl.titolo || "")}" ${i ? 'loading="lazy"' : ""} />`;
     slide.innerHTML = `
       ${media}
       <div class="hero-shade"></div>
@@ -1277,33 +1286,65 @@ function renderHeroCarousel() {
         <span class="tag tag-yellow">${escapeHtml(sl.tag || "In evidenza")}</span>
         <h2>${escapeHtml(sl.titolo || "Senza titolo")}</h2>
         ${sl.testo ? `<p>${escapeHtml(sl.testo)}</p>` : ""}
-        ${sl.tutorialId ? `<button type="button" class="btn btn-yellow" data-open>Apri opera →</button>` : ""}
+        ${sl.tutorialId ? `<button type="button" class="btn btn-yellow" data-open ${clone ? 'tabindex="-1"' : ""}>Apri opera →</button>` : ""}
       </div>`;
     const open = slide.querySelector("[data-open]");
-    if (open) open.onclick = () => openDrawer(sl.tutorialId);
-    track.appendChild(slide);
-  });
+    if (open && !clone) open.onclick = () => openDrawer(sl.tutorialId);
+    return slide;
+  };
+  const multi = slides.length > 1;
+  if (multi) track.appendChild(makeSlide(slides[slides.length - 1], slides.length - 1, true));
+  slides.forEach((sl, i) => track.appendChild(makeSlide(sl, i, false)));
+  if (multi) track.appendChild(makeSlide(slides[0], 0, true));
   root.appendChild(track);
-  let index = 0, paused = false;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let index = 0, pos = multi ? 1 : 0, paused = false, settleTimer = null;
   const dots = document.createElement("div");
   dots.className = "hero-dots";
-  const go = (next) => {
-    index = (next + slides.length) % slides.length;
-    track.style.transform = `translateX(-${index * 100}%)`;
-    track.querySelectorAll(".hero-slide").forEach((s, i) => {
-      s.classList.toggle("active", i === index);
+  const paint = (animate) => {
+    track.style.transition = animate && !reduced ? "" : "none";
+    track.style.transform = `translate3d(${-pos * 100}%, 0, 0)`;
+    track.querySelectorAll(".hero-slide").forEach((s) => {
+      const isActive = !s.dataset.clone && Number(s.dataset.index) === index;
+      s.classList.toggle("active", isActive);
       const v = s.querySelector("video");
-      if (v) { if (i === index) v.play().catch(() => {}); else v.pause(); }
+      if (v) { if (isActive) v.play().catch(() => {}); else v.pause(); }
     });
     dots.querySelectorAll("button").forEach((d, i) =>
       d.classList.toggle("active", i === index));
+  };
+  /* Se siamo su un clone (fine transizione), salta senza animazione alla
+     slide vera equivalente: stessa immagine, nessun movimento visibile. */
+  const settle = () => {
+    clearTimeout(settleTimer); settleTimer = null;
+    if (!multi) return;
+    if (pos === 0) { pos = slides.length; paint(false); }
+    else if (pos === slides.length + 1) { pos = 1; paint(false); }
+  };
+  track.addEventListener("transitionend", (e) => {
+    if (e.propertyName === "transform") settle();
+  });
+  /* dir=+1: nuova foto entra da destra, vecchia esce a sinistra.
+     dir=-1: speculare. Vale per autoplay, frecce, punti, tastiera e swipe. */
+  const go = (next, dir = 1) => {
+    if (!multi) return;
+    settle(); /* chiude un eventuale giro precedente prima di ripartire */
+    void track.offsetWidth; /* applica il salto istantaneo prima di animare */
+    const target = ((next % slides.length) + slides.length) % slides.length;
+    if (dir > 0 && index === slides.length - 1 && target === 0) pos = slides.length + 1;
+    else if (dir < 0 && index === 0 && target === slides.length - 1) pos = 0;
+    else pos = target + 1;
+    index = target;
+    paint(true);
+    if (reduced) settle();
+    else { clearTimeout(settleTimer); settleTimer = setTimeout(settle, 800); }
   };
   slides.forEach((sl, i) => {
     const d = document.createElement("button");
     d.type = "button";
     d.className = i === 0 ? "active" : "";
     d.setAttribute("aria-label", "Vai alla foto " + (i + 1) + ": " + (sl.titolo || ""));
-    d.onclick = () => { go(i); restart(); };
+    d.onclick = () => { if (i !== index) go(i, i > index ? 1 : -1); restart(); };
     dots.appendChild(d);
   });
   if (slides.length > 1) {
@@ -1313,16 +1354,15 @@ function renderHeroCarousel() {
       b.type = "button"; b.className = "hero-arrow " + cls;
       b.innerHTML = `<span class="hero-arrow-glyph" aria-hidden="true">${dir < 0 ? "‹" : "›"}</span><span class="ic-label">${short}</span>`;
       b.setAttribute("aria-label", label); b.title = label;
-      b.onclick = () => { go(index + dir); restart(); };
+      b.onclick = () => { go(index + dir, dir); restart(); };
       root.appendChild(b);
     }
     root.appendChild(dots);
   }
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const restart = () => {
     clearInterval(heroTimer); heroTimer = null;
     if (slides.length > 1 && !reduced && !state.editing) {
-      heroTimer = setInterval(() => { if (!paused && !document.hidden) go(index + 1); }, 5200);
+      heroTimer = setInterval(() => { if (!paused && !document.hidden) go(index + 1, 1); }, 5200);
     }
   };
   root.addEventListener("pointerenter", () => { paused = true; });
@@ -1330,19 +1370,41 @@ function renderHeroCarousel() {
   root.addEventListener("focusin", () => { paused = true; });
   root.addEventListener("focusout", () => { paused = false; });
   root.addEventListener("keydown", (e) => {
-    if (e.key === "ArrowLeft") { go(index - 1); restart(); }
-    if (e.key === "ArrowRight") { go(index + 1); restart(); }
+    if (e.key === "ArrowLeft") { go(index - 1, -1); restart(); }
+    if (e.key === "ArrowRight") { go(index + 1, 1); restart(); }
   });
-  let touchX = null;
-  root.addEventListener("pointerdown", (e) => { touchX = e.clientX; paused = true; });
-  root.addEventListener("pointerup", (e) => {
-    if (touchX !== null && Math.abs(e.clientX - touchX) > 48) {
-      go(index + (e.clientX < touchX ? 1 : -1)); restart();
+  /* Swipe/drag: la pista segue il dito SOLO in orizzontale (y sempre 0);
+     trascina a sinistra = foto successiva, a destra = precedente. */
+  let drag = null;
+  root.addEventListener("pointerdown", (e) => {
+    if (!multi || e.target.closest("button")) return;
+    settle();
+    drag = { x: e.clientX, y: e.clientY, dx: 0, horizontal: false };
+    paused = true;
+  });
+  root.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.horizontal && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+      drag.horizontal = true;
+      try { root.setPointerCapture(e.pointerId); } catch (_) {}
     }
-    touchX = null; paused = false;
+    if (!drag.horizontal) return;
+    drag.dx = dx;
+    track.style.transition = "none";
+    track.style.transform = `translate3d(calc(${-pos * 100}% + ${dx}px), 0, 0)`;
   });
-  root.addEventListener("pointercancel", () => { touchX = null; paused = false; });
-  go(0); restart();
+  const endDrag = () => {
+    if (!drag) return;
+    const { dx, horizontal } = drag;
+    drag = null; paused = false;
+    if (horizontal && Math.abs(dx) > 48) {
+      go(index + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1); restart();
+    } else paint(true); /* torna alla foto corrente, sempre in orizzontale */
+  };
+  root.addEventListener("pointerup", endDrag);
+  root.addEventListener("pointercancel", endDrag);
+  paint(false); restart();
   return root;
 }
 function skeletonCards(n) {
@@ -2285,7 +2347,8 @@ function openAuth() {
         localStorage.setItem("sculpture_pending_profile",
           JSON.stringify({ email, nome, identita, classe }));
         const { data, error } = await state.sb.auth.signUp({
-          email, password, options: { data: { nome } }
+          email, password,
+          options: { data: { nome }, emailRedirectTo: location.href.split("#")[0] }
         });
         if (error) throw error;
         if (data.session) {
@@ -2312,6 +2375,48 @@ function openAuth() {
     if (error) toast("Google: " + error.message + " (provider da abilitare in Supabase).");
   };
 }
+/* Uscita affidabile: mai bloccata da rete lenta/errori.
+   Timeout su signOut, pulizia locale forzata, verifica sessione, reload di riserva. */
+let loggingOut = false;
+function withTimeout(promise, ms) {
+  return Promise.race([Promise.resolve(promise),
+    new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
+}
+function clearAuthStorage() {
+  for (const store of [localStorage, sessionStorage]) {
+    try {
+      Object.keys(store).forEach((k) => {
+        if (/^sb-.*-auth-token/.test(k) || k === "sculpture_pending_profile") store.removeItem(k);
+      });
+    } catch (_) { /* storage non disponibile */ }
+  }
+}
+async function performLogout(btn) {
+  if (loggingOut) return;
+  loggingOut = true;
+  if (btn) { btn.disabled = true; btn.innerHTML = iconBtn("logout", "Uscita…"); }
+  try { await withTimeout(releaseEditLock(), 1500); } catch (_) { /* ignora */ }
+  try {
+    const { error } = await withTimeout(state.sb.auth.signOut(), 4000);
+    if (error) console.warn("signOut:", error.message);
+  } catch (e) { console.warn("signOut non completato:", e); }
+  clearAuthStorage();
+  state.user = null; state.profile = null; state.accessToken = null;
+  state.myLikes = new Set(); state.myBookmarks = new Set(); state.notifications = [];
+  state.editing = false; state.previewDraft = false; state.selectedBlockId = null;
+  state.dragMode = false; state.layersOpen = false; state.onlyBookmarks = false;
+  closeModal(); closeDrawer(); renderAll(); toast("Disconnesso.");
+  /* Se in memoria resta una sessione (signOut andato in timeout), ricarica pulita. */
+  let stillIn = false;
+  try {
+    const { data } = await withTimeout(state.sb.auth.getSession(), 2000);
+    stillIn = Boolean(data?.session?.user);
+  } catch (_) { /* ignora */ }
+  loggingOut = false;
+  if (stillIn) { clearAuthStorage(); location.reload(); return; }
+  try { await loadAll(); } catch (_) { /* loadAll gestisce già gli errori */ }
+  renderAll();
+}
 function openAccount() {
   const p = state.profile || {};
   const { body } = openModal("Il mio account", "blue", true);
@@ -2328,7 +2433,7 @@ function openAccount() {
       <label class="field"><span>Classe</span><input type="text" data-classe value="${escapeHtml(p.classe || "")}" /></label>
     </div>
     <div class="row between">
-      <button type="button" class="btn btn-primary" data-logout>Esci</button>
+      <button type="button" class="btn btn-primary logout-btn" data-logout aria-label="Esci dall'account">${iconBtn("logout", "Esci")}</button>
       <button type="button" class="btn btn-yellow" data-save>Salva profilo</button>
     </div>`;
   body.querySelector("[data-save]").onclick = async () => {
@@ -2342,12 +2447,7 @@ function openAccount() {
     if (error) return toast("Errore: " + error.message);
     state.profile = data; renderAll(); toast("Profilo salvato.");
   };
-  body.querySelector("[data-logout]").onclick = async () => {
-    await state.sb.auth.signOut();
-    state.user = null; state.profile = null;
-    exitSiteEditing(true);
-    await loadAll(); closeModal(); renderAll(); toast("Disconnesso.");
-  };
+  body.querySelector("[data-logout]").onclick = (e) => performLogout(e.currentTarget);
 }
 async function openNotifications() {
   await loadPersonal(); renderChromeButtons();
@@ -2484,71 +2584,429 @@ function openReviewQueue() {
 }
 
 /* ================= Upload con progresso reale ================= */
-function compressImage(file) {
+/* Compressione aggressiva prima dell'upload (gratis, nel browser):
+   - PNG fotografici (anche <900 KB) NON partono più originali: diventano
+     WebP (trasparenza conservata) o JPEG se WebP non è codificabile.
+   - Lato massimo 1280 px, qualità 0.8: una foto da 4 MB scende in genere
+     a 150-350 KB, quindi l'upload è ~10x più veloce e consuma meno quota.
+   - JPEG/WebP già piccoli (<=250 KB e <=1280 px) non vengono ricodificati.
+   - GIF animate e PNG minuscoli (icone, <=60 KB) restano originali. */
+const IMG_MAX_EDGE = 1280;
+const IMG_QUALITY = 0.8;
+async function decodeImage(file) {
+  if (window.createImageBitmap) {
+    try { return await createImageBitmap(file, { imageOrientation: "from-image" }); }
+    catch (_) { try { return await createImageBitmap(file); } catch (_) {} }
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    return await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = url;
+    });
+  } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+}
+function canvasToBlob(canvas, type, quality) {
   return new Promise((resolve) => {
-    if (!file.type.startsWith("image/") || file.type === "image/gif") return resolve(file);
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      const max = 1440;
-      let { width, height } = img;
-      if (width <= max && height <= max && file.size < 900 * 1024) return resolve(file);
-      if (width > max || height > max) {
-        const ratio = Math.min(max / width, max / height);
-        width = Math.round(width * ratio); height = Math.round(height * ratio);
-      }
-      const canvas = document.createElement("canvas");
-      canvas.width = width; canvas.height = height;
-      canvas.getContext("2d").drawImage(img, 0, 0, width, height);
-      canvas.toBlob((blob) => {
-        if (blob && blob.size < file.size) {
-          resolve(new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg",
-            { type: "image/jpeg" }));
-        } else resolve(file);
-      }, "image/jpeg", 0.82);
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
-    img.src = url;
+    try { canvas.toBlob((b) => resolve(b && b.type === type ? b : null), type, quality); }
+    catch (_) { resolve(null); }
   });
 }
-async function uploadMedia(file, onProgress) {
+const prepareCache = new WeakMap();
+async function prepareImage(file) {
+  if (prepareCache.has(file)) return prepareCache.get(file);
+  const info = await prepareImageInner(file);
+  prepareCache.set(file, info);
+  return info;
+}
+async function prepareImageInner(file) {
+  const info = { file, originalSize: file.size, processedSize: file.size, note: "" };
+  if (!file.type.startsWith("image/") || file.type === "image/gif" ||
+      file.type === "image/svg+xml") return info;
+  const isPng = file.type === "image/png";
+  if (isPng && file.size <= 60 * 1024) return info; /* icona/logo: già leggero */
+  let bmp;
+  try { bmp = await decodeImage(file); } catch (_) { return info; }
+  const srcW = bmp.width, srcH = bmp.height;
+  const scale = Math.min(1, IMG_MAX_EDGE / Math.max(srcW, srcH));
+  const width = Math.max(1, Math.round(srcW * scale));
+  const height = Math.max(1, Math.round(srcH * scale));
+  /* Già ottimizzata: niente ricodifica (evita lavoro e perdita di qualità). */
+  if (!isPng && scale === 1 && file.size <= 250 * 1024) { bmp.close?.(); return info; }
+  const canvas = document.createElement("canvas");
+  canvas.width = width; canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(bmp, 0, 0, width, height);
+  bmp.close?.();
+  /* Trasparenza presente? Campiona l'alfa (serve per il fallback JPEG). */
+  let hasAlpha = false;
+  if (isPng) {
+    try {
+      const data = ctx.getImageData(0, 0, width, height).data;
+      for (let i = 3; i < data.length; i += 64) {
+        if (data[i] < 250) { hasAlpha = true; break; }
+      }
+    } catch (_) { hasAlpha = true; }
+  }
+  const base = file.name.replace(/\.[^.]+$/, "") || "foto";
+  let blob = await canvasToBlob(canvas, "image/webp", IMG_QUALITY);
+  let type = "image/webp", ext = ".webp";
+  if (!blob && !hasAlpha) {
+    /* Safari vecchi non codificano WebP: JPEG su fondo bianco. */
+    const flat = document.createElement("canvas");
+    flat.width = width; flat.height = height;
+    const fctx = flat.getContext("2d");
+    fctx.fillStyle = "#ffffff"; fctx.fillRect(0, 0, width, height);
+    fctx.drawImage(canvas, 0, 0);
+    blob = await canvasToBlob(flat, "image/jpeg", IMG_QUALITY);
+    type = "image/jpeg"; ext = ".jpg";
+  }
+  if (!blob && hasAlpha) { /* trasparenza da salvare: PNG ridimensionato */
+    blob = await canvasToBlob(canvas, "image/png");
+    type = "image/png"; ext = ".png";
+  }
+  if (!blob || blob.size >= file.size) return info; /* mai più pesante dell'originale */
+  info.file = new File([blob], base + ext, { type });
+  info.processedSize = blob.size;
+  info.note = (isPng ? "PNG" : "Foto") + " " + formatFileSize(file.size) +
+    " → " + ext.slice(1).toUpperCase() + " " + formatFileSize(blob.size) +
+    " (−" + Math.round((1 - blob.size / file.size) * 100) + "%)";
+  return info;
+}
+async function compressImage(file) { return (await prepareImage(file)).file; }
+/* Anteprima immediata di ogni caricamento: appena scelto il file si vede
+   la miniatura locale (foto o primo fotogramma video riproducibile),
+   nome, dimensione e progresso. A fine caricamento resta visibile con
+   "Caricato ✓" e l'indirizzo online; se fallisce resta visibile con
+   l'errore e i pulsanti Riprova / Elimina. Non sparisce da sola. */
+function formatFileSize(bytes) {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return n + " B";
+  if (n < 1024 * 1024) return (n / 1024).toFixed(n < 10 * 1024 ? 1 : 0) + " KB";
+  return (n / (1024 * 1024)).toFixed(n < 10 * 1024 * 1024 ? 1 : 0) + " MB";
+}
+function uploadTray() {
+  const box = $("upload-progress");
+  if (!box) return null;
+  if (!box.querySelector("[data-up-list]")) {
+    box.innerHTML = `<div class="upload-tray-head"><strong>Caricamenti</strong>
+      <button type="button" class="btn btn-sm btn-alt hidden" data-up-clear>Chiudi completati</button></div>
+      <div class="upload-tray-list" data-up-list></div>`;
+  }
+  const clear = box.querySelector("[data-up-clear]");
+  if (clear && !clear.dataset.bound) {
+    clear.dataset.bound = "1";
+    clear.onclick = () => {
+      box.querySelectorAll('.upload-card[data-state="done"]')
+        .forEach((el) => el.querySelector("[data-up-close]")?.click());
+    };
+  }
+  return box;
+}
+function refreshUploadTray() {
+  const box = uploadTray(); if (!box) return;
+  const cards = box.querySelectorAll(".upload-card");
+  box.classList.toggle("hidden", !cards.length);
+  const done = box.querySelectorAll('.upload-card[data-state="done"]').length;
+  box.querySelector("[data-up-clear]")?.classList.toggle("hidden", !done);
+}
+function createUploadPreview(file) {
+  const box = uploadTray();
+  const isVideo = (file.type || "").startsWith("video/");
+  const isImage = (file.type || "").startsWith("image/");
+  const localUrl = (isVideo || isImage) ? URL.createObjectURL(file) : "";
+  const card = document.createElement("div");
+  card.className = "upload-card";
+  card.dataset.state = "uploading";
+  card.innerHTML = `
+    <span class="upload-thumb">${isVideo
+      ? `<video src="${localUrl}" controls preload="metadata" muted playsinline></video>`
+      : isImage
+        ? `<img src="${localUrl}" alt="" />`
+        : `<span class="upload-thumb-fallback">${icon("upload")}</span>`}</span>
+    <span class="upload-card-main">
+      <span class="upload-card-name" title="${escapeHtml(file.name || "file")}">${escapeHtml(file.name || "file")}</span>
+      <span class="upload-card-meta" data-up-meta>${formatFileSize(file.size)} · ${isVideo ? "Video" : isImage ? "Foto" : "File"}</span>
+      <span class="progress-track"><span class="progress-bar" data-up-bar style="width:0%"></span></span>
+      <span class="upload-card-status" data-up-status>Preparazione…</span>
+      <span class="upload-card-actions">
+        <button type="button" class="btn btn-sm btn-yellow hidden" data-up-retry>${icon("refresh")}<span>Riprova</span></button>
+        <button type="button" class="btn btn-sm btn-alt" data-up-cancel>${icon("x")}<span>Annulla</span></button>
+        <button type="button" class="btn btn-sm btn-alt hidden" data-up-close>${icon("check")}<span>Chiudi</span></button>
+      </span>
+    </span>`;
+  const video = card.querySelector("video");
+  if (video) {
+    /* Mostra il primo fotogramma anche senza premere play. */
+    video.addEventListener("loadedmetadata", () => {
+      try { if (video.duration > 0.2) video.currentTime = 0.1; } catch (_) {}
+    }, { once: true });
+  }
+  const bar = card.querySelector("[data-up-bar]");
+  const meta = card.querySelector("[data-up-meta]");
+  const status = card.querySelector("[data-up-status]");
+  const retryBtn = card.querySelector("[data-up-retry]");
+  const cancelBtn = card.querySelector("[data-up-cancel]");
+  const closeBtn = card.querySelector("[data-up-close]");
+  let choiceResolve = null;
+  const preview = {
+    card,
+    cancelled: false,
+    xhr: null,
+    setMeta(text) { if (meta && text) meta.textContent = text; },
+    setStatus(text) {
+      card.dataset.state = "uploading";
+      status.textContent = text;
+      retryBtn.classList.add("hidden");
+      closeBtn.classList.add("hidden");
+      cancelBtn.classList.remove("hidden");
+      refreshUploadTray();
+    },
+    setProgress(pct, label, extra) {
+      const p = Math.max(0, Math.min(100, Math.round(pct || 0)));
+      card.dataset.state = "uploading";
+      bar.style.width = p + "%";
+      status.textContent = (label ? label + " · " : "Caricamento… ") + p + "%" +
+        (extra ? " · " + extra : "");
+      retryBtn.classList.add("hidden");
+      closeBtn.classList.add("hidden");
+      cancelBtn.classList.remove("hidden");
+      refreshUploadTray();
+    },
+    setDone(media) {
+      card.dataset.state = "done";
+      bar.style.width = "100%";
+      status.innerHTML = `<strong class="upload-ok">Caricato ✓</strong>`;
+      retryBtn.classList.add("hidden");
+      cancelBtn.classList.add("hidden");
+      closeBtn.innerHTML = icon("check") + "<span>Chiudi</span>";
+      closeBtn.classList.remove("hidden");
+      /* Dalla anteprima locale all'indirizzo online definitivo. */
+      const thumb = card.querySelector(".upload-thumb video, .upload-thumb img");
+      if (thumb && media?.src) {
+        thumb.src = media.src;
+        if (thumb.tagName === "VIDEO") thumb.load();
+      }
+      if (localUrl) setTimeout(() => URL.revokeObjectURL(localUrl), 4000);
+      refreshUploadTray();
+    },
+    setError(err) {
+      card.dataset.state = "error";
+      status.innerHTML = `<strong class="upload-err">Non caricato:</strong> ${escapeHtml(err?.message || err || "errore sconosciuto")}`;
+      retryBtn.classList.remove("hidden");
+      cancelBtn.classList.add("hidden");
+      closeBtn.classList.remove("hidden");
+      closeBtn.innerHTML = icon("trash") + "<span>Elimina</span>";
+      refreshUploadTray();
+    },
+    waitChoice() {
+      return new Promise((resolve) => { choiceResolve = resolve; });
+    },
+    remove() {
+      if (localUrl) URL.revokeObjectURL(localUrl);
+      card.remove();
+      refreshUploadTray();
+    }
+  };
+  retryBtn.onclick = () => { choiceResolve?.("retry"); choiceResolve = null; };
+  closeBtn.onclick = () => {
+    if (choiceResolve) { choiceResolve("delete"); choiceResolve = null; }
+    else preview.remove();
+  };
+  cancelBtn.onclick = () => {
+    preview.cancelled = true;
+    status.textContent = "Annullamento…";
+    try { preview.xhr?.abort(); } catch (_) {}
+  };
+  box?.querySelector("[data-up-list]")?.appendChild(card);
+  card.scrollIntoView({ block: "nearest" });
+  refreshUploadTray();
+  return preview;
+}
+/* Token di sessione in cache: niente getSession() ripetuto per ogni file. */
+let cachedToken = { value: "", until: 0 };
+async function authToken() {
+  if (cachedToken.value && Date.now() < cachedToken.until) return cachedToken.value;
+  const { data } = await state.sb.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Sessione scaduta: accedi di nuovo.");
+  const exp = (data.session.expires_at || 0) * 1000;
+  cachedToken = { value: token, until: Math.min(exp - 60000, Date.now() + 5 * 60000) };
+  return token;
+}
+/* Velocità + tempo stimato dai byte reali inviati. */
+function speedTracker(onProgress, total) {
+  let start = 0, startBytes = 0;
+  return (loaded) => {
+    const now = Date.now();
+    if (!start) { start = now; startBytes = loaded; }
+    const secs = (now - start) / 1000;
+    let extra = "";
+    if (secs > 0.8 && loaded > startBytes) {
+      const bps = (loaded - startBytes) / secs;
+      const eta = Math.max(1, Math.round((total - loaded) / bps));
+      extra = formatFileSize(bps) + "/s · ~" + eta + " s";
+    }
+    onProgress?.(total ? Math.round(loaded / total * 100) : 0, "Caricamento", extra);
+  };
+}
+const STORAGE_CACHE = "public, max-age=31536000, immutable";
+function xhrSend(method, url, headers, body, preview, onBytes) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    if (preview) preview.xhr = xhr;
+    xhr.open(method, url);
+    for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
+    if (onBytes) xhr.upload.onprogress = (e) => { if (e.lengthComputable) onBytes(e.loaded); };
+    xhr.onload = () => resolve(xhr);
+    xhr.onerror = () => reject(new Error("errore di rete"));
+    xhr.onabort = () => reject(new Error("Caricamento annullato."));
+    xhr.send(body);
+  });
+}
+async function uploadRest(processed, path, token, preview, onProgress) {
+  const url = SUPABASE_URL + "/storage/v1/object/media/" +
+    path.split("/").map(encodeURIComponent).join("/");
+  const track = speedTracker(onProgress, processed.size);
+  const xhr = await xhrSend("POST", url, {
+    Authorization: "Bearer " + token,
+    apikey: SUPABASE_PUBLISHABLE_KEY,
+    "x-upsert": "true",
+    "Content-Type": processed.type || "application/octet-stream",
+    /* Nome file unico (timestamp+casuale): cache lunga = meno traffico/quota. */
+    "Cache-Control": STORAGE_CACHE
+  }, processed, preview, track);
+  if (xhr.status < 200 || xhr.status >= 300) {
+    throw new Error("Upload fallito (" + xhr.status + "): " + xhr.responseText.slice(0, 160));
+  }
+}
+/* Upload resumable TUS per file grandi (>6 MB, quasi sempre video):
+   pezzi da 6 MB (misura obbligatoria Supabase), se la rete cade si
+   riprende dall'ultimo byte confermato invece di ricominciare. */
+const TUS_CHUNK = 6 * 1024 * 1024;
+function tusMetadata(obj) {
+  return Object.entries(obj).map(([k, v]) => {
+    const bytes = new TextEncoder().encode(String(v));
+    let bin = ""; bytes.forEach((b) => { bin += String.fromCharCode(b); });
+    return k + " " + btoa(bin);
+  }).join(",");
+}
+async function uploadTus(processed, path, token, preview, onProgress) {
+  const ref = new URL(SUPABASE_URL).hostname.split(".")[0];
+  const endpoint = "https://" + ref + ".storage.supabase.co/storage/v1/upload/resumable";
+  const headers = {
+    Authorization: "Bearer " + token,
+    apikey: SUPABASE_PUBLISHABLE_KEY,
+    "x-upsert": "true",
+    "Tus-Resumable": "1.0.0"
+  };
+  const create = await xhrSend("POST", endpoint, {
+    ...headers,
+    "Upload-Length": String(processed.size),
+    "Upload-Metadata": tusMetadata({
+      bucketName: "media", objectName: path,
+      contentType: processed.type || "application/octet-stream",
+      cacheControl: "31536000"
+    })
+  }, null, preview, null);
+  if (create.status < 200 || create.status >= 300) {
+    throw new Error("Upload fallito (" + create.status + "): " + create.responseText.slice(0, 160));
+  }
+  let location = create.getResponseHeader("Location");
+  if (!location) throw new Error("Upload fallito: risposta senza indirizzo di ripresa.");
+  if (location.startsWith("/")) location = new URL(endpoint).origin + location;
+  const track = speedTracker(onProgress, processed.size);
+  let offset = 0, failures = 0;
+  while (offset < processed.size) {
+    if (preview?.cancelled) {
+      xhrSend("DELETE", location, headers, null, null, null).catch(() => {});
+      throw new Error("Caricamento annullato.");
+    }
+    const chunk = processed.slice(offset, Math.min(offset + TUS_CHUNK, processed.size));
+    try {
+      const res = await xhrSend("PATCH", location, {
+        ...headers,
+        "Content-Type": "application/offset+octet-stream",
+        "Upload-Offset": String(offset)
+      }, chunk, preview, (loaded) => track(offset + loaded));
+      if (res.status === 409) throw new Error("offset");
+      if (res.status < 200 || res.status >= 300) {
+        throw new Error("Upload fallito (" + res.status + "): " + res.responseText.slice(0, 160));
+      }
+      const confirmed = parseInt(res.getResponseHeader("Upload-Offset"), 10);
+      offset = Number.isFinite(confirmed) ? confirmed : offset + chunk.size;
+      failures = 0;
+      track(offset);
+    } catch (e) {
+      if (preview?.cancelled || e.message === "Caricamento annullato.") throw e;
+      if (++failures > 5) throw e;
+      /* Chiedi al server quanti byte ha davvero e riprendi da lì. */
+      await new Promise((r) => setTimeout(r, failures * 1500));
+      try {
+        const head = await xhrSend("HEAD", location, headers, null, preview, null);
+        const confirmed = parseInt(head.getResponseHeader("Upload-Offset"), 10);
+        if (Number.isFinite(confirmed)) { offset = confirmed; track(offset); }
+      } catch (_) { /* riprova il pezzo */ }
+    }
+  }
+  track(processed.size);
+}
+async function uploadMediaOnce(file, onProgress, preview) {
   if (!file) throw new Error("Nessun file selezionato");
   if (file.size > MAX_UPLOAD_BYTES) throw new Error("File oltre il limite di 50 MB.");
   const isVideo = file.type.startsWith("video/");
   if (!isVideo && !file.type.startsWith("image/")) {
     throw new Error("Formato non supportato: usa immagini o video.");
   }
-  onProgress?.(5, "Preparazione " + file.name);
-  const processed = isVideo ? file : await compressImage(file);
+  let processed = file;
+  if (isVideo) {
+    preview?.setMeta(formatFileSize(file.size) + " · Video" +
+      (file.size > TUS_CHUNK ? " · ripresa automatica se cade la rete" : ""));
+  } else {
+    preview?.setStatus("Compressione foto…");
+    onProgress?.(2, "Compressione");
+    const prepared = await prepareImage(file);
+    processed = prepared.file;
+    preview?.setMeta(prepared.note ||
+      formatFileSize(processed.size) + " · Foto già leggera, nessuna compressione");
+  }
+  if (preview?.cancelled) throw new Error("Caricamento annullato.");
   if (processed.size > MAX_UPLOAD_BYTES) throw new Error("File oltre il limite di 50 MB.");
-  const { data } = await state.sb.auth.getSession();
-  const token = data.session?.access_token;
-  if (!token) throw new Error("Sessione scaduta: accedi di nuovo.");
-  const safeName = Date.now() + "-" + processed.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+  const token = await authToken();
+  if (preview?.cancelled) throw new Error("Caricamento annullato.");
+  const safeName = Date.now() + "-" + Math.random().toString(36).slice(2, 8) + "-" +
+    processed.name.replace(/[^a-zA-Z0-9._-]/g, "_");
   const path = state.user.id + "/" + safeName;
-  const url = SUPABASE_URL + "/storage/v1/object/media/" +
-    path.split("/").map(encodeURIComponent).join("/");
-  await new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", url);
-    xhr.setRequestHeader("Authorization", "Bearer " + token);
-    xhr.setRequestHeader("apikey", SUPABASE_PUBLISHABLE_KEY);
-    xhr.setRequestHeader("x-upsert", "true");
-    xhr.setRequestHeader("Content-Type", processed.type || "application/octet-stream");
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) onProgress?.(Math.round(e.loaded / e.total * 100), file.name);
-    };
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) resolve();
-      else reject(new Error("Upload fallito (" + xhr.status + "): " + xhr.responseText.slice(0, 160)));
-    };
-    xhr.onerror = () => reject(new Error("Upload fallito: errore di rete."));
-    xhr.send(processed);
-  });
-  onProgress?.(100, file.name);
+  if (processed.size > TUS_CHUNK) await uploadTus(processed, path, token, preview, onProgress);
+  else await uploadRest(processed, path, token, preview, onProgress);
   return { tipo: isVideo ? "video" : "image", nome: file.name,
            src: SUPABASE_URL + "/storage/v1/object/public/media/" + path };
+}
+async function uploadMedia(file, onProgress, existingPreview) {
+  const preview = existingPreview || createUploadPreview(file);
+  for (;;) {
+    preview.cancelled = false;
+    preview.setProgress(0, "Preparazione");
+    try {
+      const media = await uploadMediaOnce(file, (pct, label, extra) => {
+        preview.setProgress(pct, label, extra);
+        onProgress?.(pct, file.name);
+      }, preview);
+      preview.setDone(media);
+      onProgress?.(100, file.name);
+      return media;
+    } catch (e) {
+      if (preview.cancelled) { preview.remove(); throw e; }
+      /* L'anteprima resta: l'utente riprova o elimina, poi si prosegue. */
+      preview.setError(e);
+      const choice = await preview.waitChoice();
+      if (choice === "retry") continue;
+      preview.remove();
+      throw e;
+    }
+  }
 }
 const ACCEPT_MEDIA = {
   image: "image/jpeg,image/png,image/webp,image/gif",
@@ -2584,19 +3042,35 @@ function pickMultipleAndUpload(onProgress, kind) {
     input.click();
   });
 }
-/* Carica più file in sequenza (stessa compressione/progresso di uploadMedia). */
+/* Più file in parallelo (max 3 insieme: compressione + upload),
+   ordine dei risultati uguale a quello di scelta. Se uno fallisce e
+   l'utente lo elimina, gli altri riusciti vengono comunque restituiti. */
 async function uploadFiles(files, onProgress) {
-  const list = [...files].filter((f) =>
-    f.type.startsWith("image/") || f.type.startsWith("video/"));
+  const list = [...files];
   if (!list.length) throw new Error("Nessuna immagine o video nei file rilasciati.");
-  const out = [];
-  for (let i = 0; i < list.length; i++) {
-    const media = await uploadMedia(list[i], (pct, label) =>
-      onProgress?.(Math.round((i * 100 + pct) / list.length),
-        (list.length > 1 ? `(${i + 1}/${list.length}) ` : "") + label));
-    out.push(media);
+  /* Anteprime di TUTTI i file subito, prima che parta il primo upload. */
+  const previews = list.map((f) => createUploadPreview(f));
+  const pcts = list.map(() => 0);
+  const report = () => onProgress?.(
+    Math.round(pcts.reduce((a, b) => a + b, 0) / list.length),
+    list.length > 1 ? "Caricamento " + list.length + " file" : "Caricamento");
+  const out = new Array(list.length);
+  const errors = [];
+  let next = 0;
+  async function worker() {
+    while (next < list.length) {
+      const i = next++;
+      try {
+        out[i] = await uploadMedia(list[i], (pct) => { pcts[i] = pct; report(); }, previews[i]);
+        pcts[i] = 100;
+      } catch (e) { errors.push(e); pcts[i] = 100; }
+      report();
+    }
   }
-  return out;
+  await Promise.all(Array.from({ length: Math.min(3, list.length) }, worker));
+  const done = out.filter(Boolean);
+  if (!done.length && errors.length) throw errors[0];
+  return done;
 }
 function mediaFilesFrom(dataTransfer) {
   if (!dataTransfer) return [];
@@ -2608,17 +3082,8 @@ function mediaFilesFrom(dataTransfer) {
       (it.type.startsWith("image/") || it.type.startsWith("video/")))
     .map((it) => it.getAsFile()).filter(Boolean);
 }
-function showUploadProgress(pct, label) {
-  const box = $("upload-progress");
-  if (!box) return;
-  box.classList.remove("hidden");
-  box.querySelector("[data-up-bar]").style.width = Math.round(pct) + "%";
-  box.querySelector("[data-up-label]").textContent =
-    "Caricamento " + (label || "") + " · " + Math.round(pct) + "%";
-}
-function hideUploadProgress() {
-  setTimeout(() => $("upload-progress")?.classList.add("hidden"), 600);
-}
+function showUploadProgress() { refreshUploadTray(); }
+function hideUploadProgress() { refreshUploadTray(); }
 /* Zona di rilascio file su un elemento (copertina, fase tutorial…). */
 function makeDropZone(el, onFiles) {
   if (!el) return;
@@ -2756,7 +3221,8 @@ function openTutorialEditor(id, restoredContent) {
     body.querySelector("[data-progress-wrap]")?.classList.remove("hidden");
     body.querySelector("[data-upload-bar]").style.width = pct + "%";
     body.querySelector("[data-upload-pct]").textContent = Math.round(pct) + "%";
-    if (label) body.querySelector("[data-upload-label]").textContent = label;
+    if (label) body.querySelector("[data-upload-label]").textContent =
+      pct >= 100 ? "Caricato ✓ · " + label : label;
   };
   const syncInputs = () => {
     c.titolo = body.querySelector("[data-titolo]").value.trim();
@@ -2774,9 +3240,13 @@ function openTutorialEditor(id, restoredContent) {
   };
   const renderCover = () => {
     const box = body.querySelector("[data-cover-preview]");
-    box.innerHTML = c.copertina?.src ? mediaHtml(c.copertina, c.titolo)
+    box.innerHTML = c.copertina?.src
+      ? mediaHtml(c.copertina, c.titolo) +
+        `<span class="media-caption cover-caption">${icon("check")} Caricato ✓${c.copertina.nome ? " · " + escapeHtml(c.copertina.nome) : ""}</span>`
       : `<span class="upload-empty">${icon("image")}<strong>Foto o video</strong>
          <small>Tocca, trascina qui o incolla (Ctrl+V)</small></span>`;
+    const v = box.querySelector("video");
+    if (v) { v.muted = true; v.playsInline = true; }
   };
   const setCoverFiles = async (files) => {
     try {
@@ -2799,7 +3269,10 @@ function openTutorialEditor(id, restoredContent) {
   };
   body.querySelector("[data-cover-image]").onclick = () => uploadCover("image");
   body.querySelector("[data-cover-video]").onclick = () => uploadCover("video");
-  body.querySelector("[data-cover-preview]").onclick = () => uploadCover();
+  body.querySelector("[data-cover-preview]").onclick = (e) => {
+    if (e.target.closest("video")) return; /* controlli video: niente selettore file */
+    uploadCover();
+  };
   makeDropZone(body.querySelector("[data-cover-preview]"), setCoverFiles);
   const renderSteps = () => {
     const wrap = body.querySelector("[data-steps]");
@@ -2819,9 +3292,10 @@ function openTutorialEditor(id, restoredContent) {
         <textarea rows="2" data-step-text placeholder="Cosa fai in questa fase?">${escapeHtml(step.testo)}</textarea>
         <div class="step-media-row">
           ${step.media?.src
-            ? (step.media.tipo === "video"
-              ? `<span class="tag tag-blue">${icon("video")} Video</span>`
-              : `<img class="thumb" data-thumb src="${escapeHtml(safeUrl(step.media.src))}" alt="" title="Tocca per sostituire" />`)
+            ? `<span class="step-media-preview">${step.media.tipo === "video"
+              ? `<video class="thumb thumb-video" src="${escapeHtml(safeUrl(step.media.src))}" controls preload="metadata" muted playsinline title="Anteprima video"></video>`
+              : `<img class="thumb" data-thumb src="${escapeHtml(safeUrl(step.media.src))}" alt="" title="Tocca per sostituire" />`}
+              <small class="media-caption">${icon("check")} Caricato ✓${step.media.nome ? " · " + escapeHtml(step.media.nome) : ""}</small></span>`
             : `<span class="upload-empty upload-empty-sm">${icon("image")}<small>Trascina o incolla qui</small></span>`}
           <span class="row">
             <button type="button" class="btn btn-sm btn-yellow" data-step-image>${icon("image")}<span>Foto</span></button>
@@ -3891,6 +4365,14 @@ async function openStudio(tab) {
     b.onclick = () => openStudio(key);
     tabs.appendChild(b);
   }
+  if (state.user) {
+    const out = document.createElement("button");
+    out.type = "button"; out.className = "btn btn-sm btn-primary logout-btn";
+    out.innerHTML = iconBtn("logout", "Esci");
+    out.setAttribute("aria-label", "Esci dall'account");
+    out.onclick = () => performLogout(out);
+    tabs.appendChild(out);
+  }
   card.insertBefore(tabs, body);
   if (tab === "sito") renderStudioSite(body);
   else if (tab === "pagine") renderStudioPages(body);
@@ -3919,9 +4401,10 @@ function renderCarouselAdmin(body, cfg) {
       row.className = "carousel-admin-row";
       row.innerHTML = `
         ${item.tipo === "video"
-          ? `<video class="carousel-admin-thumb" src="${escapeHtml(safeUrl(item.src))}" muted preload="metadata"></video>`
+          ? `<video class="carousel-admin-thumb" src="${escapeHtml(safeUrl(item.src))}" controls muted preload="metadata" playsinline title="Anteprima video"></video>`
           : `<img class="carousel-admin-thumb" src="${escapeHtml(safeUrl(item.src))}" alt="" loading="lazy" />`}
         <span class="carousel-admin-fields">
+          <small class="media-caption">${icon("check")} Caricato ✓${item.nome ? " · " + escapeHtml(item.nome) : ""}</small>
           <input type="text" data-car-titolo value="${escapeHtml(item.titolo || "")}"
             placeholder="Titolo sulla foto" aria-label="Titolo foto ${i + 1}" />
           <input type="text" data-car-testo value="${escapeHtml(item.testo || "")}"
@@ -3968,7 +4451,7 @@ function renderCarouselAdmin(body, cfg) {
       if (!medias.length) return;
       mutateDraft(() => {
         for (const m of medias) {
-          cfg.carosello.push({ id: uid("car"), src: m.src, tipo: m.tipo,
+          cfg.carosello.push({ id: uid("car"), src: m.src, tipo: m.tipo, nome: m.nome || "",
             titolo: mediaCaption(m), testo: "" });
         }
       });

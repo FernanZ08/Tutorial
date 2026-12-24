@@ -59,7 +59,13 @@ Interfaccia in italiano.
    registrazione via email. Se attivi "Confirm email", i nuovi utenti
    devono confermare via email prima del primo accesso (nome/identità/classe
    inseriti in registrazione vengono completati al primo login).
-5. Registrati dal sito con `fernandozhiyu.zhu@gmail.com`: quell'account
+5. In **Authentication → URL Configuration** (obbligatorio, altrimenti il
+   link di conferma email e il login Google portano all'indirizzo predefinito
+   del progetto invece che al sito):
+   - **Site URL**: `https://fernanz08.github.io/Tutorial/`
+   - **Redirect URLs**: aggiungi `https://fernanz08.github.io/Tutorial/**`
+     (aggiungi anche `http://localhost:8000/**` se provi in locale)
+6. Registrati dal sito con `fernandozhiyu.zhu@gmail.com`: quell'account
    diventa automaticamente super amministratore approvato. Tutti gli altri
    account partono "in attesa" e vanno approvati da **Utenti** nel sito.
 
@@ -70,10 +76,9 @@ Interfaccia in italiano.
    - URI di reindirizzamento: `https://<progetto>.supabase.co/auth/v1/callback`
 2. In Supabase: **Authentication → Sign In / Providers → Google**, attiva il
    provider e incolla Client ID e Client Secret.
-3. In **Authentication → URL Configuration** imposta:
-   - Site URL: `https://fernanz08.github.io/Tutorial/`
-   - Redirect URLs: `https://fernanz08.github.io/Tutorial/`
-     (aggiungi anche `http://localhost:8000/` se provi in locale)
+3. Verifica **Authentication → URL Configuration** (punto 5 sopra):
+   Site URL `https://fernanz08.github.io/Tutorial/` e Redirect URLs
+   `https://fernanz08.github.io/Tutorial/**`.
 
 Senza questa configurazione il pulsante Google mostra un avviso e resta
 disponibile l'accesso con email e password.
@@ -198,3 +203,15 @@ come un'app. 安装后点主屏幕上的 Sculpture Lab 图标即可全屏打开�
   da annullare/ripetere. Fino a 50 passi, Ctrl+Z / Ctrl+Shift+Z
   (o Ctrl+Y), coprono spostamenti, ridimensionamenti, livelli, colori,
   testi, aggiunta/eliminazione blocchi e pagine.
+- **Anteprima caricamenti**: appena scegli/trascini/incolli foto o video
+  (copertina, fasi, blocchi, galleria, carosello) compare subito
+  l'anteprima locale con nome, dimensione e progresso; a fine
+  caricamento resta con "Caricato ✓" e l'indirizzo online, se fallisce
+  resta con l'errore e pulsanti Riprova / Elimina. Nelle fasi il video
+  caricato si vede e si riproduce direttamente nell'editor.
+- **Upload veloci**: le foto (PNG inclusi) vengono compresse nel browser
+  prima dell'invio (max 1280 px, WebP/JPEG qualità 0.8; la scheda mostra
+  es. "PNG 4.2 MB → WEBP 280 KB (−93%)"), più file partono in parallelo
+  (max 3), i video oltre 6 MB usano l'upload resumable TUS di Supabase
+  (pezzi da 6 MB, ripresa automatica) e ogni file ha cache lunga
+  (1 anno, nome unico) per ridurre traffico e consumo di quota.
