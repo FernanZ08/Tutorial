@@ -107,7 +107,11 @@ Client ID e Client Secret), con URL Configuration come al punto 5 sopra.
   esposizione.
 - **Super amministratore**: approva account, assegna ruoli e permessi,
   marca i laureati (account e opere restano), modifica tutto il sito.
-- **Modifica sito** (Studio): blocchi testo/immagine/galleria/video/
+- **Modifica sito**: due bottoni separati in barra (su telefono nel menu
+  **Altro**) — **Modifica** entra subito nell'editor sulla pagina con la
+  barra in basso, **Studio** apre solo il pannello di gestione
+  (impostazioni, pagine, eventi, dati, versioni, backup) senza attivare
+  l'editor. Blocchi testo/immagine/galleria/video/
   pulsante/opere/timeline/contatti/annunci/esposizione/calendario eventi,
   clic per modificare, maniglia ✥ per trascinare qualsiasi elemento
   (griglia 24px, anche da telefono), **livelli** sopra/sotto

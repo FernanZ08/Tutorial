@@ -417,7 +417,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261224ac";
+const APP_VERSION = "20261224af";
 async function checkForNewVersion() {
   if (!location.protocol.startsWith("http")) return;
   try {
@@ -719,7 +719,7 @@ function setIconBtn(id, name, label, badgeId) {
 }
 /* Menu "Altro": Revisione / Utenti / Avvisi fuori dalla barra a ogni
    larghezza. Su telefono (<=640px) la barra resta snella (logo+nome,
-   ricerca, Accedi/Profilo, Altro): Studio, Filtri, categoria e
+   ricerca, Accedi/Profilo, Altro): Modifica, Studio, Filtri, categoria e
    Installa app vengono spostati dentro il menu Altro; sopra i 640px
    tornano al loro posto (riga brand / riga strumenti). */
 let moreMenuOpen = false;
@@ -746,10 +746,10 @@ function layoutHeader() {
   const brand = document.querySelector(".brand");
   if (!menu || !tools || !brand) return;
   if (mobile) {
-    /* Ordine nel menu: Studio, Revisione, Utenti, Avvisi, Filtri,
+    /* Ordine nel menu: Modifica, Studio, Revisione, Utenti, Avvisi, Filtri,
        categoria, Installa app (appendChild sposta i nodi esistenti:
        listener e stato restano attaccati). */
-    for (const id of ["studio-btn", "review-btn", "users-btn",
+    for (const id of ["edit-btn", "studio-btn", "review-btn", "users-btn",
         "notifications-btn", "filter-toggle", "category-filter",
         "install-btn"]) {
       const el = $(id); if (el) menu.appendChild(el);
@@ -758,9 +758,10 @@ function layoutHeader() {
     /* Ripristina le posizioni desktop/tablet. */
     const undo = $("undo-btn"), more = $("more-btn");
     const category = $("category-filter"), filter = $("filter-toggle");
-    const studio = $("studio-btn"), install = $("install-btn");
+    const edit = $("edit-btn"), studio = $("studio-btn"), install = $("install-btn");
     if (category && undo) tools.insertBefore(category, undo);
     if (filter && undo) tools.insertBefore(filter, undo);
+    if (edit && more) tools.insertBefore(edit, more);
     if (studio && more) tools.insertBefore(studio, more);
     if (install) brand.appendChild(install);
   }
@@ -843,6 +844,7 @@ function bindChrome() {
   document.querySelectorAll(".panel-undo-row [data-redo-btn]").forEach((b) => { b.innerHTML = iconLabel("redo", "Ripeti"); });
   setIconBtn("review-btn", "clipboard", "Revisione", "review-count");
   setIconBtn("users-btn", "users", "Utenti");
+  setIconBtn("edit-btn", "pencil", "Modifica");
   setIconBtn("studio-btn", "palette", "Studio");
   setIconBtn("notifications-btn", "bell", "Avvisi", "notifications-count");
   setIconBtn("more-btn", "dots", "Altro", "more-count");
@@ -921,6 +923,12 @@ function bindChrome() {
   });
   $("review-btn").addEventListener("click", openReviewQueue);
   $("users-btn").addEventListener("click", openUsers);
+  /* Due ingressi separati: Modifica = editor sulla pagina (barra in
+     basso), Studio = pannello di gestione. Stessi permessi. */
+  $("edit-btn").addEventListener("click", () => {
+    if (state.editing) toast("Modalità modifica già attiva: usa la barra in basso.");
+    else enterSiteEditing();
+  });
   $("studio-btn").addEventListener("click", () => openStudio("sito"));
   $("notifications-btn").addEventListener("click", openNotifications);
   /* Menu Altro: apri/chiudi, chiudi fuori, con Esc e dopo ogni azione. */
@@ -1191,6 +1199,9 @@ function renderChromeButtons() {
   setText($("review-count"), waiting);
   $("review-count").classList.toggle("hidden", !waiting);
   $("users-btn").classList.toggle("hidden", !isSuper());
+  $("edit-btn").classList.toggle("hidden", !canEditSite());
+  $("edit-btn").classList.toggle("active", !!state.editing);
+  $("edit-btn").setAttribute("aria-pressed", String(!!state.editing));
   $("studio-btn").classList.toggle("hidden", !canEditSite());
   $("notifications-btn").classList.toggle("hidden", !isApproved());
   const unread = state.notifications.filter((n) => !n.letto).length;
@@ -1652,7 +1663,7 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261224ac" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261224af" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? `<video class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" muted loop playsinline preload="metadata"></video>`
         : `<img class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" alt="${escapeHtml(sl.titolo || "")}" decoding="async" ${i ? 'loading="lazy" fetchpriority="low"' : 'fetchpriority="high"'} />`;
@@ -3150,7 +3161,10 @@ async function compressImage(file) { return (await prepareImage(file)).file; }
      massimo 720p (lato lungo 1280, lato corto 720), circa 2,5 Mbps video
      + 128 kbps audio. WebM/VP9 dove supportato, MP4/H.264 su Safari.
    - L'audio passa da WebAudio (MediaStreamDestination) e resta nel file;
-     il video sorgente NON si sente durante la compressione.
+     il video sorgente NON si sente durante la compressione. Su iPad
+     Safari, se l'audio non è catturabile (AudioContext sospeso, play()
+     con audio negato), si comprime comunque senza audio e la scheda lo
+     segnala: meglio un file leggero muto che l'originale enorme.
    - Un video alla volta (coda globale): su iPad due ricodifiche insieme
      saturano CPU/memoria. Le foto degli altri file continuano in parallelo.
    - Se il browser non supporta la ricodifica, o fallisce, o il risultato
@@ -3169,7 +3183,7 @@ let videoCompressChain = Promise.resolve();
 let videoCompressActive = 0;
 function queueVideoCompression(task, preview) {
   if (videoCompressActive > 0) {
-    preview?.setStatus("In attesa: compressione di un altro video…");
+    preview?.setStatus("In attesa: un altro video è in compressione…");
   }
   videoCompressActive++;
   const run = videoCompressChain.then(task, task);
@@ -3185,19 +3199,60 @@ async function prepareVideo(file, preview, onProgress) {
   prepareVideoCache.set(file, info);
   return info;
 }
-function pickVideoMime() {
-  if (typeof MediaRecorder === "undefined") return "";
-  const candidates = [
-    "video/webm;codecs=vp9,opus",
-    "video/webm;codecs=vp8,opus",
-    "video/webm",
-    "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
-    "video/mp4"
-  ];
-  for (const mime of candidates) {
-    try { if (MediaRecorder.isTypeSupported(mime)) return mime; } catch (_) {}
-  }
-  return "";
+function isAppleWebKit() {
+  try {
+    return /iPad|iPhone|iPod/.test(navigator.userAgent || "") ||
+      (/Macintosh/.test(navigator.userAgent || "") &&
+        (navigator.maxTouchPoints || 0) > 1) ||
+      /Apple/.test(navigator.vendor || "");
+  } catch (_) { return false; }
+}
+/* Elenco mime da provare, in ordine. Su iPad/iPhone Safari MediaRecorder
+   registra MP4/H.264 (WebM, se dichiarato, spesso non si avvia o non si
+   riproduce): lì MP4 va per primo. isTypeSupported su Safari a volte dice
+   "no" anche per formati che poi funzionano con le impostazioni di
+   default, quindi "" (nessun mimeType) resta sempre come ultima prova. */
+function videoMimeCandidates(hasAudio) {
+  const mp4 = hasAudio
+    ? ["video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+       "video/mp4;codecs=avc1,mp4a.40.2",
+       "video/mp4;codecs=h264,aac", "video/mp4"]
+    : ["video/mp4;codecs=avc1.42E01E", "video/mp4;codecs=avc1",
+       "video/mp4", "video/x-m4v"];
+  const webm = hasAudio
+    ? ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus",
+       "video/webm"]
+    : ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+  const ordered = isAppleWebKit() ? mp4.concat(webm) : webm.concat(mp4);
+  const supported = ordered.filter((mime) => {
+    try {
+      return typeof MediaRecorder.isTypeSupported !== "function" ||
+        MediaRecorder.isTypeSupported(mime);
+    } catch (_) { return false; }
+  });
+  return supported.concat([""]);
+}
+function describeVideoError(e) {
+  const name = e?.name || "";
+  const message = String(e?.message || e || "errore sconosciuto");
+  const known = {
+    NotAllowedError: "riproduzione negata dal browser",
+    NotSupportedError: "formato o codec non supportato",
+    InvalidStateError: "registratore in stato non valido",
+    AbortError: "operazione interrotta",
+    SecurityError: "bloccato dalle regole di sicurezza del browser"
+  }[name];
+  const detail = (name ? name + ": " : "") + message;
+  const text = known ? known + " (" + detail + ")" : detail;
+  return text.length > 180 ? text.slice(0, 177) + "…" : text;
+}
+function promiseWithTimeout(promise, ms, label) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(
+      () => reject(new Error(label + " (timeout " +
+        Math.round(ms / 1000) + " s)")), ms))
+  ]);
 }
 function loadVideoForTranscode(file) {
   return new Promise((resolve, reject) => {
@@ -3206,8 +3261,15 @@ function loadVideoForTranscode(file) {
     video.preload = "auto";
     video.playsInline = true;
     video.muted = true; /* per i metadati; si riattiva prima di registrare */
+    video.setAttribute("aria-hidden", "true");
+    /* Su iPad Safari un <video> fuori dal DOM spesso non decodifica o non
+       avanza: va tenuto nel documento, invisibile ma presente. */
+    video.style.cssText = "position:fixed;left:0;bottom:0;width:2px;" +
+      "height:2px;opacity:0;pointer-events:none;z-index:-1";
+    document.body.appendChild(video);
     const timer = setTimeout(() => {
-      cleanup(); reject(new Error("metadati video non letti"));
+      cleanup(); video.remove(); URL.revokeObjectURL(url);
+      reject(new Error("metadati video non letti entro 20 s"));
     }, 20000);
     function cleanup() {
       clearTimeout(timer);
@@ -3216,8 +3278,11 @@ function loadVideoForTranscode(file) {
     }
     video.onloadedmetadata = () => { cleanup(); resolve({ video, url }); };
     video.onerror = () => {
-      cleanup(); URL.revokeObjectURL(url);
-      reject(new Error("video non leggibile dal browser"));
+      cleanup(); video.remove(); URL.revokeObjectURL(url);
+      const code = video.error?.code;
+      reject(new Error("video non leggibile dal browser" +
+        (code ? " (codice " + code + ")" : "") +
+        (video.error?.message ? ": " + video.error.message : "")));
     };
     video.src = url;
   });
@@ -3231,6 +3296,14 @@ async function prepareVideoInner(file, preview, onProgress) {
   if (preview?.cancelled) throw new Error("Caricamento annullato.");
   let video = null, objectUrl = "";
   try {
+    /* Fallback rapido: se la ricodifica è impossibile si scopre subito,
+       senza aspettare i metadati di un file grande. */
+    if (file.size > VIDEO_COMPRESS_MIN_BYTES &&
+        (typeof MediaRecorder === "undefined" ||
+         !document.createElement("canvas").captureStream)) {
+      throw new Error("MediaRecorder/captureStream non disponibili " +
+        "in questo browser");
+    }
     const loaded = await loadVideoForTranscode(file);
     video = loaded.video; objectUrl = loaded.url;
     if (preview?.cancelled) throw new Error("Caricamento annullato.");
@@ -3238,7 +3311,10 @@ async function prepareVideoInner(file, preview, onProgress) {
     const duration = Number.isFinite(video.duration) ? video.duration : 0;
     const needsCompress = file.size > VIDEO_COMPRESS_MIN_BYTES ||
       Math.max(srcW, srcH) > VIDEO_MAX_LONG_EDGE;
-    if (!needsCompress || !srcW || !srcH) return info;
+    if (!needsCompress) return info;
+    if (!srcW || !srcH) {
+      throw new Error("dimensioni video non lette (codec non supportato?)");
+    }
     /* Bitrate bersaglio: circa 2,5 Mbps, ma mai sopra il 75% di quello
        originale (un video già leggero non deve ingrassare). */
     let videoBitrate = VIDEO_BITRATE;
@@ -3256,10 +3332,10 @@ async function prepareVideoInner(file, preview, onProgress) {
         " · già leggero, nessuna compressione";
       return info;
     }
-    const mime = pickVideoMime();
-    const AudioCtor = window.AudioContext || window.webkitAudioContext;
-    if (!mime || !document.createElement("canvas").captureStream || !AudioCtor) {
-      throw new Error("compressione video non supportata da questo browser");
+    if (typeof MediaRecorder === "undefined" ||
+        !document.createElement("canvas").captureStream) {
+      throw new Error("MediaRecorder/captureStream non disponibili " +
+        "in questo browser");
     }
     const scale = Math.min(1, VIDEO_MAX_LONG_EDGE / Math.max(srcW, srcH),
       VIDEO_MAX_SHORT_EDGE / Math.min(srcW, srcH));
@@ -3274,16 +3350,22 @@ async function prepareVideoInner(file, preview, onProgress) {
     report(0, formatFileSize(file.size) +
       (estimated ? " → circa " + formatFileSize(estimated) : "") +
       " · non chiudere la pagina");
-    const blob = await transcodeVideo(video, {
-      width, height, mime, videoBitrate, duration, preview, report,
+    const result = await transcodeVideo(video, {
+      width, height, videoBitrate, duration, preview, report,
       originalSize: file.size, estimated
     });
+    const blob = result.blob;
+    const audioNote = result.silent
+      ? " · senza audio (audio non catturabile su questo browser)"
+      : result.audioUncertain
+        ? " · audio non garantito su questo browser" : "";
     if (!blob || !blob.size || blob.size >= file.size) {
       info.note = "Video " + formatFileSize(file.size) +
-        " · compressione senza vantaggio, carico l'originale";
+        " · compressione senza vantaggio, carico l'originale" + audioNote;
       return info;
     }
-    const isMp4 = mime.startsWith("video/mp4");
+    const actualMime = result.mime || blob.type || "video/mp4";
+    const isMp4 = /mp4|m4v|quicktime/.test(actualMime);
     const base = file.name.replace(/\.[^.]+$/, "") || "video";
     info.file = new File([blob], base + "-720p" + (isMp4 ? ".mp4" : ".webm"),
       { type: isMp4 ? "video/mp4" : "video/webm" });
@@ -3291,25 +3373,33 @@ async function prepareVideoInner(file, preview, onProgress) {
     info.note = "Video " + formatFileSize(file.size) + " → " +
       (isMp4 ? "MP4" : "WEBM") + " " + formatFileSize(blob.size) +
       " (−" + Math.round((1 - blob.size / file.size) * 100) + "%) · " +
-      width + "×" + height;
+      width + "×" + height + audioNote;
+    if (result.silent) {
+      toast("Video compresso senza audio: su questo browser l'audio " +
+        "non era catturabile.");
+    }
     return info;
   } catch (e) {
     if (preview?.cancelled || e?.message === "Caricamento annullato.") throw e;
-    /* Fallback trasparente: originale + avviso in scheda e toast. */
+    /* Fallback trasparente e rapido: originale + motivo concreto in
+       scheda (resta visibile) e toast. */
+    const reason = describeVideoError(e);
     info.note = "Video " + formatFileSize(file.size) +
-      " · compressione non riuscita, carico l'originale";
-    toast("Compressione video non riuscita (" +
-      (e?.message || "errore") + "): carico il video originale.");
+      " · compressione non riuscita (" + reason +
+      "), carico l'originale";
+    toast("Compressione video non riuscita (" + reason +
+      "): carico il video originale.");
     return info;
   } finally {
     if (video) {
       try { video.pause(); video.removeAttribute("src"); video.load(); } catch (_) {}
+      try { video.remove(); } catch (_) {}
     }
     if (objectUrl) URL.revokeObjectURL(objectUrl);
   }
 }
 function transcodeVideo(video, opts) {
-  const { width, height, mime, videoBitrate, duration, preview, report,
+  const { width, height, videoBitrate, duration, preview, report,
     originalSize, estimated } = opts;
   return new Promise((resolve, reject) => {
     const canvas = document.createElement("canvas");
@@ -3317,7 +3407,9 @@ function transcodeVideo(video, opts) {
     const ctx = canvas.getContext("2d");
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, width, height);
     let audioCtx = null, stream = null, recorder = null;
-    let rafId = 0, vfcId = 0, timer = 0, settled = false;
+    let rafId = 0, vfcId = 0, timer = 0, settled = false, finishing = false;
+    let actualMime = "", silent = false, audioUncertain = false;
+    let lastDraw = 0;
     const chunks = [];
     const cleanup = () => {
       if (rafId) cancelAnimationFrame(rafId);
@@ -3336,6 +3428,7 @@ function transcodeVideo(video, opts) {
       cleanup(); reject(err);
     };
     const draw = () => {
+      lastDraw = Date.now();
       try { ctx.drawImage(video, 0, 0, width, height); } catch (_) {}
     };
     const drawLoop = () => {
@@ -3348,54 +3441,166 @@ function transcodeVideo(video, opts) {
       }
     };
     (async () => {
-      stream = canvas.captureStream(30);
-      /* Audio: dal video a una destinazione stream (non agli altoparlanti).
-         Se il contesto resta sospeso l'audio sarebbe muto: meglio
-         rinunciare e caricare l'originale che perdere l'audio. */
+      try { stream = canvas.captureStream(30); }
+      catch (_) { stream = canvas.captureStream(); }
+      if (!stream || !stream.getVideoTracks().length) {
+        throw new Error("captureStream senza traccia video");
+      }
+      /* Audio, senza mai far fallire la compressione:
+         1) WebAudio (non si sente dagli altoparlanti) se il contesto
+            parte davvero — su iPad Safari, fuori dal gesto dell'utente,
+            resta "suspended"/"interrupted" e resume() può non
+            rispondere: timeout breve, poi si passa oltre.
+         2) captureStream() dell'elemento video, riproduzione muta:
+            l'audio catturato non è garantito, la scheda lo segnala.
+         3) Nessuna traccia: compressione senza audio, segnalata in
+            scheda e con toast, invece di caricare l'originale enorme. */
       const hasAudioTrack = (video.audioTracks && video.audioTracks.length > 0) ||
         video.mozHasAudio === true;
       const knownSilent = (video.audioTracks && video.audioTracks.length === 0) ||
         video.mozHasAudio === false;
+      let audioMode = knownSilent ? "none" : "";
       if (!knownSilent) {
         const AudioCtor = window.AudioContext || window.webkitAudioContext;
-        audioCtx = new AudioCtor();
-        try { await audioCtx.resume(); } catch (_) {}
-        if (audioCtx.state !== "running" && hasAudioTrack) {
-          throw new Error("audio non catturabile su questo browser");
+        if (AudioCtor) {
+          try {
+            audioCtx = new AudioCtor();
+            await promiseWithTimeout(
+              Promise.resolve(audioCtx.resume()).catch(() => {}),
+              1200, "AudioContext non avviato").catch(() => {});
+            if (audioCtx.state === "running") {
+              const source = audioCtx.createMediaElementSource(video);
+              const dest = audioCtx.createMediaStreamDestination();
+              source.connect(dest);
+              const tracks = dest.stream.getAudioTracks();
+              tracks.forEach((t) => stream.addTrack(t));
+              if (tracks.length) audioMode = "webaudio";
+            }
+          } catch (_) { /* si prova la via successiva */ }
+          if (audioMode !== "webaudio" && audioCtx) {
+            audioCtx.close().catch(() => {}); audioCtx = null;
+          }
         }
-        if (audioCtx.state === "running") {
-          const source = audioCtx.createMediaElementSource(video);
-          const dest = audioCtx.createMediaStreamDestination();
-          source.connect(dest);
-          dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
-        } else {
-          /* Stato audio ignoto e contesto sospeso: si prosegue senza
-             traccia audio solo se il browser dichiara che non c'è. */
-          throw new Error("audio non catturabile su questo browser");
+        if (!audioMode) {
+          const captureFn = video.captureStream || video.mozCaptureStream;
+          if (captureFn) {
+            try {
+              const mediaStream = captureFn.call(video);
+              const tracks = mediaStream?.getAudioTracks() || [];
+              tracks.forEach((t) => stream.addTrack(t));
+              if (tracks.length) {
+                audioMode = "capture"; audioUncertain = true;
+              }
+            } catch (_) { /* resta la compressione senza audio */ }
+          }
         }
+        if (!audioMode) { audioMode = "silent"; silent = true; }
       }
-      recorder = new MediaRecorder(stream, {
-        mimeType: mime,
-        videoBitsPerSecond: videoBitrate,
-        audioBitsPerSecond: VIDEO_AUDIO_BITRATE
-      });
+      const hasAudio = audioMode === "webaudio" || audioMode === "capture";
+      /* Costruzione del registratore con ripieghi progressivi: Safari
+         rifiuta spesso mime con codec espliciti o bitrate audio senza
+         traccia audio, anche se isTypeSupported aveva detto sì. */
+      let lastRecorderError = null;
+      for (const mime of videoMimeCandidates(hasAudio)) {
+        const variants = mime
+          ? [{ mimeType: mime, videoBitsPerSecond: videoBitrate,
+               ...(hasAudio ? { audioBitsPerSecond: VIDEO_AUDIO_BITRATE } : {}) },
+             { mimeType: mime, videoBitsPerSecond: videoBitrate },
+             { mimeType: mime }]
+          : [{}];
+        for (const options of variants) {
+          try {
+            recorder = new MediaRecorder(stream, options);
+            actualMime = recorder.mimeType || mime || "video/mp4";
+            break;
+          } catch (e) { lastRecorderError = e; recorder = null; }
+        }
+        if (recorder) break;
+      }
+      if (!recorder) {
+        throw new Error("MediaRecorder non avviabile (" +
+          describeVideoError(lastRecorderError) + ")");
+      }
       recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
-      recorder.onerror = () => fail(new Error("registrazione di compressione fallita"));
+      recorder.onerror = (e) => fail(new Error("MediaRecorder: " +
+        describeVideoError(e?.error || e)));
       const stopped = new Promise((res) => { recorder.onstop = res; });
-      let lastTime = -1, lastAdvance = Date.now(), lastReport = 0;
-      timer = setInterval(() => {
+      const finish = async () => {
+        if (settled || finishing) return; finishing = true;
+        draw();
+        /* Un attimo per far arrivare l'ultimo fotogramma/audio. */
+        await new Promise((r) => setTimeout(r, 200));
+        try { if (recorder.state !== "inactive") recorder.stop(); } catch (_) {}
+        await promiseWithTimeout(stopped, 5000,
+          "arresto registrazione").catch(() => {});
         if (settled) return;
+        const blob = new Blob(chunks,
+          { type: (actualMime || "video/mp4").split(";")[0] });
+        if (!blob.size) {
+          return fail(new Error("registrazione di compressione vuota"));
+        }
+        settled = true;
+        cleanup();
+        resolve({ blob, mime: actualMime, silent, audioUncertain });
+      };
+      video.onended = finish;
+      video.onerror = () => fail(new Error("lettura video interrotta" +
+        (video.error?.code ? " (codice " + video.error.code + ")" : "")));
+      /* Riproduzione: con WebAudio il video va smutato (l'audio va solo
+         nella registrazione), ma iPad Safari può negare play() con
+         audio fuori dal gesto dell'utente. In quel caso si riprova
+         muti e si comprime senza audio, invece di fallire del tutto. */
+      video.muted = audioMode !== "webaudio";
+      video.volume = 1;
+      try { video.currentTime = 0; } catch (_) {}
+      drawLoop();
+      try {
+        await promiseWithTimeout(video.play(), 10000, "avvio riproduzione");
+      } catch (playError) {
+        if (preview?.cancelled) throw new Error("Caricamento annullato.");
+        if (video.muted) throw playError;
+        video.muted = true;
+        if (hasAudioTrack || audioMode === "webaudio" ||
+            audioMode === "capture") {
+          silent = true; audioUncertain = false;
+        }
+        await promiseWithTimeout(video.play(), 10000, "avvio riproduzione");
+      }
+      if (preview?.cancelled) throw new Error("Caricamento annullato.");
+      try { recorder.start(1000); }
+      catch (_) { recorder.start(); }
+      let lastTime = -1, lastAdvance = Date.now(), lastReport = 0;
+      const startedAt = Date.now();
+      let advanced = false;
+      timer = setInterval(() => {
+        if (settled || finishing) return;
         if (preview?.cancelled) return fail(new Error("Caricamento annullato."));
         const now = Date.now();
+        /* Rete di sicurezza: se requestVideoFrameCallback non scatta
+           (video invisibile su Safari) si disegna comunque. */
+        if (now - lastDraw > 200) draw();
+        if (document.hidden) {
+          /* In background rAF/riproduzione si fermano: non è un blocco,
+             non far scattare il timeout di stallo. */
+          lastAdvance = now;
+          return;
+        }
         if (video.currentTime > lastTime + 0.05) {
-          lastTime = video.currentTime; lastAdvance = now;
-        } else if (!video.ended && now - lastAdvance > 20000) {
-          return fail(new Error("compressione video bloccata"));
+          lastTime = video.currentTime; lastAdvance = now; advanced = true;
+        } else if (!video.ended && !advanced && now - startedAt > 15000) {
+          return fail(new Error(
+            "riproduzione per compressione mai partita"));
+        } else if (!video.ended && advanced && now - lastAdvance > 30000) {
+          return fail(new Error("compressione video bloccata da 30 s"));
+        }
+        if (duration > 0 && video.currentTime >= duration - 0.05) {
+          return finish();
         }
         if (now - lastReport >= 250) {
           lastReport = now;
           const extra = formatFileSize(originalSize) +
             (estimated ? " → circa " + formatFileSize(estimated) : "") +
+            (silent ? " · senza audio" : "") +
             " · non chiudere la pagina";
           if (duration > 0) {
             report(Math.min(99, Math.round(video.currentTime / duration * 100)), extra);
@@ -3405,24 +3610,6 @@ function transcodeVideo(video, opts) {
           }
         }
       }, 250);
-      video.onended = async () => {
-        if (settled) return;
-        draw();
-        /* Un attimo per far arrivare l'ultimo fotogramma/audio. */
-        await new Promise((r) => setTimeout(r, 200));
-        try { if (recorder.state !== "inactive") recorder.stop(); } catch (_) {}
-        await stopped;
-        if (settled) return; settled = true;
-        cleanup();
-        resolve(new Blob(chunks, { type: mime.split(";")[0] }));
-      };
-      video.onerror = () => fail(new Error("lettura video interrotta"));
-      video.muted = false;
-      video.volume = 1;
-      try { video.currentTime = 0; } catch (_) {}
-      recorder.start(1000);
-      drawLoop();
-      await video.play();
     })().catch(fail);
   });
 }
@@ -3460,6 +3647,12 @@ function refreshUploadTray() {
   const cards = box.querySelectorAll(".upload-card");
   box.classList.toggle("hidden", !cards.length);
   const done = box.querySelectorAll('.upload-card[data-state="done"]').length;
+  const active = box.querySelectorAll('.upload-card[data-state="uploading"]').length;
+  const head = box.querySelector(".upload-tray-head strong");
+  if (head) head.textContent = active
+    ? "Caricamento in corso… (" + active + ")"
+    : done ? "Caricamenti completati ✓" : "Caricamenti";
+  box.classList.toggle("upload-active", active > 0);
   box.querySelector("[data-up-clear]")?.classList.toggle("hidden", !done);
 }
 function createUploadPreview(file) {
@@ -3501,6 +3694,13 @@ function createUploadPreview(file) {
   const cancelBtn = card.querySelector("[data-up-cancel]");
   const closeBtn = card.querySelector("[data-up-close]");
   let choiceResolve = null;
+  let startedAt = Date.now();
+  let baseStatus = "Preparazione…";
+  const elapsedTimer = setInterval(() => {
+    if (card.dataset.state !== "uploading" || !card.isConnected) return;
+    const secs = Math.round((Date.now() - startedAt) / 1000);
+    if (secs >= 3) status.textContent = baseStatus + " · " + secs + " s";
+  }, 1000);
   const preview = {
     card,
     cancelled: false,
@@ -3508,7 +3708,9 @@ function createUploadPreview(file) {
     setMeta(text) { if (meta && text) meta.textContent = text; },
     setStatus(text) {
       card.dataset.state = "uploading";
+      baseStatus = text;
       status.textContent = text;
+      bar.classList.add("progress-indeterminate");
       retryBtn.classList.add("hidden");
       closeBtn.classList.add("hidden");
       cancelBtn.classList.remove("hidden");
@@ -3517,16 +3719,20 @@ function createUploadPreview(file) {
     setProgress(pct, label, extra) {
       const p = Math.max(0, Math.min(100, Math.round(pct || 0)));
       card.dataset.state = "uploading";
+      bar.classList.remove("progress-indeterminate");
       bar.style.width = p + "%";
-      status.textContent = (label ? label + " · " : "Caricamento… ") + p + "%" +
+      baseStatus = (label ? label + " · " : "Caricamento… ") + p + "%" +
         (extra ? " · " + extra : "");
+      status.textContent = baseStatus;
       retryBtn.classList.add("hidden");
       closeBtn.classList.add("hidden");
       cancelBtn.classList.remove("hidden");
       refreshUploadTray();
     },
     setDone(media) {
+      clearInterval(elapsedTimer);
       card.dataset.state = "done";
+      bar.classList.remove("progress-indeterminate");
       bar.style.width = "100%";
       status.innerHTML = `<strong class="upload-ok">Caricato ✓</strong>`;
       retryBtn.classList.add("hidden");
@@ -3543,7 +3749,9 @@ function createUploadPreview(file) {
       refreshUploadTray();
     },
     setError(err) {
+      clearInterval(elapsedTimer);
       card.dataset.state = "error";
+      bar.classList.remove("progress-indeterminate");
       status.innerHTML = `<strong class="upload-err">Non caricato:</strong> ${escapeHtml(err?.message || err || "errore sconosciuto")}`;
       retryBtn.classList.remove("hidden");
       cancelBtn.classList.add("hidden");
@@ -3551,10 +3759,12 @@ function createUploadPreview(file) {
       closeBtn.innerHTML = icon("trash") + "<span>Elimina</span>";
       refreshUploadTray();
     },
+    restartTimer() { startedAt = Date.now(); },
     waitChoice() {
       return new Promise((resolve) => { choiceResolve = resolve; });
     },
     remove() {
+      clearInterval(elapsedTimer);
       if (localUrl) URL.revokeObjectURL(localUrl);
       card.remove();
       refreshUploadTray();
@@ -3719,7 +3929,7 @@ async function uploadMediaOnce(file, onProgress, preview) {
   }
   let processed = file;
   if (isVideo) {
-    preview?.setStatus("Analisi video…");
+    preview?.setStatus("Fase 1 di 2 · Analisi video (durata e risoluzione)…");
     const prepared = await prepareVideo(file, preview, onProgress);
     processed = prepared.file;
     preview?.setMeta(prepared.note ||
@@ -3751,21 +3961,31 @@ async function uploadMediaOnce(file, onProgress, preview) {
 }
 async function uploadMedia(file, onProgress, existingPreview) {
   const preview = existingPreview || createUploadPreview(file);
+  const isVideoFile = (file.type || "").startsWith("video/");
+  if (isVideoFile) toast("Caricamento video iniziato: segui la scheda Caricamenti.");
   for (;;) {
     preview.cancelled = false;
+    preview.restartTimer?.();
     preview.setProgress(0, "Preparazione");
     try {
       const media = await uploadMediaOnce(file, (pct, label, extra) => {
-        preview.setProgress(pct, label, extra);
-        onProgress?.(pct, file.name);
+        const phase = label === "Compressione video"
+          ? "Fase 1 di 2 · Compressione video"
+          : label === "Caricamento" && isVideoFile
+            ? "Fase 2 di 2 · Caricamento video" : label;
+        preview.setProgress(pct, phase, extra);
+        onProgress?.(pct, phase || file.name, extra);
       }, preview);
       preview.setDone(media);
+      if (isVideoFile) toast("Video caricato ✓");
       onProgress?.(100, file.name);
       return media;
     } catch (e) {
       if (preview.cancelled) { preview.remove(); throw e; }
       /* L'anteprima resta: l'utente riprova o elimina, poi si prosegue. */
       preview.setError(e);
+      toast((isVideoFile ? "Video non caricato: " : "Caricamento fallito: ") +
+        (e?.message || e) + " — usa Riprova nella scheda.");
       const choice = await preview.waitChoice();
       if (choice === "retry") continue;
       preview.remove();
@@ -4241,14 +4461,16 @@ function openTutorialEditor(id, restoredContent) {
 }
 
 /* ================= Modifica sito ================= */
+async function loadSiteDraft() {
+  if (state.siteDraft) return;
+  const { data } = await state.sb.from("site_config")
+    .select("config").eq("id", "bozza").maybeSingle();
+  state.siteDraft = data?.config?.pagine?.length
+    ? normalizeConfig(data.config) : clone(state.sitePublic);
+}
 async function enterSiteEditing() {
   if (!canEditSite()) { toast("Non hai i permessi per modificare il sito."); return; }
-  if (!state.siteDraft) {
-    const { data } = await state.sb.from("site_config")
-      .select("config").eq("id", "bozza").maybeSingle();
-    state.siteDraft = data?.config?.pagine?.length
-      ? normalizeConfig(data.config) : clone(state.sitePublic);
-  }
+  await loadSiteDraft();
   state.editing = true; state.previewDraft = false;
   /* Solo la barra in basso: il pannello si apre con "Pannello" o selezionando. */
   state.layersOpen = false; state.layersCollapsed = false;
@@ -5121,9 +5343,12 @@ function openAdvancedPanel(blk) {
 /* ================= Studio ================= */
 async function openStudio(tab) {
   if (!canEditSite()) return;
-  if (!state.siteDraft) await enterSiteEditing();
-  else if (!state.editing) { state.editing = true; state.layersOpen = false; await claimEditLock(); renderAll(); }
-  const { body, card } = openModal("Studio · " + activeConfig().nome_sito, "yellow");
+  /* Studio e' solo il pannello di gestione: carica la bozza ma NON
+     entra in modalita' modifica pagina (quella e' il bottone Modifica).
+     Se la modifica pagina e' gia' attiva, resta attiva dietro il modale. */
+  await loadSiteDraft();
+  if (!state.lockTimer) await claimEditLock();
+  const { body, card } = openModal("Studio · " + state.siteDraft.nome_sito, "yellow");
   const tabs = document.createElement("div");
   tabs.className = "tabs";
   const tabDefs = [["sito", "Sito"], ["pagine", "Pagine & blocchi"], ["eventi", "Eventi"],
