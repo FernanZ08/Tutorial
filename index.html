@@ -167,8 +167,12 @@
       transition: transform 0.1s ease, background-color 0.15s ease;
     }
 
-    body.element-edit-active .elem-edit-trigger {
+    body.admin-unlocked.element-edit-active .elem-edit-trigger {
       display: inline-flex;
+    }
+
+    body:not(.admin-unlocked) .admin-only-control {
+      display: none !important;
     }
 
     .elem-edit-trigger:hover {
@@ -392,29 +396,38 @@
           IT / EN
         </button>
 
-        <!-- New Tutorial Modal Button -->
+        <!-- Admin Lock / Unlock Button -->
+        <button
+          id="admin-lock-btn"
+          type="button"
+          class="bauhaus-btn bg-[var(--bg-alt)] px-3 py-1.5 text-xs text-[var(--text-ink)]"
+        >
+          🔒 <span id="lbl-admin-mode">Modalità Admin</span>
+        </button>
+
+        <!-- New Tutorial Modal Button (Admin Only) -->
         <button
           id="new-tutorial-btn"
           type="button"
-          class="bauhaus-btn bg-[var(--accent-primary)] px-3 py-1.5 text-xs text-white"
+          class="admin-only-control bauhaus-btn bg-[var(--accent-primary)] px-3 py-1.5 text-xs text-white"
         >
           <span id="lbl-new-tutorial">+ Nuovo Tutorial</span>
         </button>
 
-        <!-- Style / Blocks Modal Button -->
+        <!-- Style / Blocks Modal Button (Admin Only) -->
         <button
           id="style-blocks-btn"
           type="button"
-          class="bauhaus-btn bg-[var(--accent-tertiary)] px-3 py-1.5 text-xs text-white"
+          class="admin-only-control bauhaus-btn bg-[var(--accent-tertiary)] px-3 py-1.5 text-xs text-white"
         >
           <span id="lbl-style-blocks">Stile / Blocchi</span>
         </button>
 
-        <!-- Element Edit Icon Mode Toggle -->
+        <!-- Element Edit Icon Mode Toggle (Admin Only) -->
         <button
           id="element-edit-toggle-btn"
           type="button"
-          class="bauhaus-btn bg-[var(--bg-alt)] px-3 py-1.5 text-xs text-[var(--text-ink)]"
+          class="admin-only-control bauhaus-btn bg-[var(--bg-alt)] px-3 py-1.5 text-xs text-[var(--text-ink)]"
         >
           <span>✎</span>
           <span id="lbl-element-edit">Modifica Elementi</span>
@@ -460,7 +473,7 @@
         <button
           id="drawer-edit-btn"
           type="button"
-          class="bauhaus-btn bg-[var(--accent-secondary)] px-3 py-1 text-xs text-[#111111]"
+          class="admin-only-control bauhaus-btn bg-[var(--accent-secondary)] px-3 py-1 text-xs text-[#111111]"
         >
           ✎ <span id="lbl-drawer-edit">Modifica</span>
         </button>
@@ -524,332 +537,58 @@
   </aside>
 
   <!-- =====================================================================
-       4. NEW / EDIT TUTORIAL MODAL
+       5b. ADMIN UNLOCK / LOCK MODAL
        ===================================================================== -->
-  <div id="tutorial-modal" class="modal-backdrop" role="dialog" aria-modal="true">
-    <div class="modal-panel">
-      <!-- Modal Header -->
+  <div id="admin-auth-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-panel max-w-md">
       <div
-        class="flex items-center justify-between border-b-[3px] border-[var(--border-ink)] bg-[var(--accent-secondary)] px-4 py-3 text-[#111111] sm:px-6"
+        class="flex items-center justify-between border-b-[3px] border-[var(--border-ink)] bg-[var(--accent-primary)] px-4 py-3 text-white"
       >
-        <h2 id="tutorial-modal-title" class="font-display-exp text-lg font-extrabold sm:text-xl">
-          Nuovo Tutorial
+        <h2 id="admin-auth-title" class="font-display-exp text-base font-extrabold">
+          Accesso Amministratore
         </h2>
         <button
-          id="tutorial-modal-close-btn"
-          type="button"
-          class="bauhaus-btn bg-[#fffdf7] px-2.5 py-1 text-xs text-[#111111]"
-        >
-          ✕
-        </button>
-      </div>
-
-      <!-- Modal Scrollable Form -->
-      <div class="flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
-        <!-- Title & Category Row -->
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div class="sm:col-span-2">
-            <label
-              id="lbl-field-title"
-              for="input-tut-title"
-              class="mb-1 block font-mono-lab text-xs font-bold uppercase"
-              >Titolo Scultura / Tutorial</label
-            >
-            <input
-              id="input-tut-title"
-              type="text"
-              class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-ink)] focus:outline-none"
-              placeholder="Es. Calco a perdere in gesso..."
-            />
-          </div>
-
-          <div>
-            <label
-              id="lbl-field-category"
-              for="input-tut-category"
-              class="mb-1 block font-mono-lab text-xs font-bold uppercase"
-              >Categoria</label
-            >
-            <select
-              id="input-tut-category"
-              class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] px-3 py-2 font-mono-lab text-xs font-bold text-[var(--text-ink)] focus:outline-none"
-            >
-              <option value="gesso">Gesso</option>
-              <option value="filo">Filo &amp; Armatura</option>
-              <option value="terracotta">Terracotta</option>
-              <option value="assemblaggio">Assemblaggio</option>
-            </select>
-          </div>
-        </div>
-
-        <!-- Summary -->
-        <div>
-          <label
-            id="lbl-field-summary"
-            for="input-tut-summary"
-            class="mb-1 block font-mono-lab text-xs font-bold uppercase"
-            >Sintesi Tecnica / Note</label
-          >
-          <textarea
-            id="input-tut-summary"
-            rows="2"
-            class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-ink)] focus:outline-none"
-            placeholder="Breve descrizione dei materiali e del processo..."
-          ></textarea>
-        </div>
-
-        <!-- Cover Image Local Upload (Click preview to replace) -->
-        <div class="bauhaus-box-sm bg-[var(--bg-alt)] p-3.5">
-          <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <span
-              id="lbl-field-cover"
-              class="font-mono-lab text-xs font-bold uppercase"
-              >Immagine di Copertina (File Locale)</span
-            >
-            <label
-              class="bauhaus-btn bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] text-[var(--text-ink)]"
-            >
-              <span id="lbl-upload-cover">Carica Foto</span>
-              <input
-                id="input-cover-file"
-                type="file"
-                accept="image/*"
-                class="hidden"
-              />
-            </label>
-          </div>
-          <div
-            id="cover-preview-box"
-            title="Click to replace cover image"
-            class="group relative flex min-h-[140px] cursor-pointer items-center justify-center overflow-hidden border-2 border-dashed border-[var(--border-ink)] bg-[var(--bg-surface)]"
-          >
-            <img
-              id="cover-preview-img"
-              src=""
-              alt="Cover Preview"
-              class="max-h-48 w-full object-cover"
-            />
-            <div
-              class="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition-opacity group-hover:opacity-100"
-            >
-              <span
-                id="lbl-click-replace-cover"
-                class="border-2 border-white bg-[#111111] px-3 py-1 font-mono-lab text-xs font-bold text-white"
-                >Clicca per sostituire</span
-              >
-            </div>
-          </div>
-        </div>
-
-        <!-- Multi-line Step Splitter Box -->
-        <div class="bauhaus-box-sm bg-[var(--bg-alt)] p-3.5">
-          <label
-            id="lbl-multiline-steps"
-            for="multiline-steps-input"
-            class="mb-1 block font-mono-lab text-xs font-bold uppercase"
-            >Testo Multi-Riga per Divisione Rapida</label
-          >
-          <p id="lbl-multiline-hint" class="mb-2 text-xs text-[var(--text-muted)]">
-            Scrivi una fase per riga: cliccando "Dividi in passaggi" verranno creati blocchi separati pre-compilati con la foto di copertina o esistente.
-          </p>
-          <textarea
-            id="multiline-steps-input"
-            rows="3"
-            class="mb-2.5 w-full border-2 border-[var(--border-ink)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-ink)] focus:outline-none"
-            placeholder="1. Costruire l'armatura interna&#10;2. Stendere il primo strato di gesso&#10;3. Rifinire i bordi con raspa"
-          ></textarea>
-          <button
-            id="split-steps-btn"
-            type="button"
-            class="bauhaus-btn bg-[var(--accent-tertiary)] px-3 py-1.5 text-xs text-white"
-          >
-            ⚡ <span id="lbl-split-steps">Dividi in passaggi</span>
-          </button>
-        </div>
-
-        <!-- Step-by-Step Vertical Blocks -->
-        <div class="space-y-3">
-          <div class="flex items-center justify-between">
-            <h3
-              id="lbl-steps-editor-heading"
-              class="font-mono-lab text-xs font-bold uppercase tracking-wider"
-            >
-              Blocchi Passaggio (Testo + Foto Locale + Elimina)
-            </h3>
-            <button
-              id="add-single-step-btn"
-              type="button"
-              class="bauhaus-btn bg-[var(--accent-secondary)] px-2.5 py-1 text-xs text-[#111111]"
-            >
-              + <span id="lbl-add-step">Aggiungi Passaggio</span>
-            </button>
-          </div>
-          <div id="step-blocks-editor-list" class="space-y-3"></div>
-        </div>
-      </div>
-
-      <!-- Modal Footer -->
-      <div
-        class="flex flex-wrap items-center justify-between gap-2 border-t-[3px] border-[var(--border-ink)] bg-[var(--bg-alt)] px-4 py-3 sm:px-6"
-      >
-        <div class="flex flex-wrap items-center gap-2">
-          <button
-            id="tut-save-btn"
-            type="button"
-            class="bauhaus-btn bg-[var(--accent-primary)] px-4 py-2 text-xs text-white"
-          >
-            <span id="lbl-save-tut">Salva</span>
-          </button>
-          <button
-            id="tut-feature-btn"
-            type="button"
-            class="bauhaus-btn bg-[var(--accent-secondary)] px-3.5 py-2 text-xs text-[#111111]"
-          >
-            ★ <span id="lbl-feature-tut">In Evidenza</span>
-          </button>
-        </div>
-        <button
-          id="tut-delete-btn"
-          type="button"
-          class="bauhaus-btn hidden bg-[#111111] px-3.5 py-2 text-xs text-[#ff5c5c]"
-        >
-          🗑 <span id="lbl-delete-tut">Elimina</span>
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- =====================================================================
-       5. STYLE / BLOCKS MODAL (Streamlined + Export/Reset)
-       ===================================================================== -->
-  <div id="style-modal" class="modal-backdrop" role="dialog" aria-modal="true">
-    <div class="modal-panel max-w-xl">
-      <div
-        class="flex items-center justify-between border-b-[3px] border-[var(--border-ink)] bg-[var(--accent-tertiary)] px-4 py-3 text-white sm:px-6"
-      >
-        <h2 id="style-modal-title" class="font-display-exp text-lg font-extrabold">
-          Stile &amp; Blocchi Pagina
-        </h2>
-        <button
-          id="style-modal-close-btn"
+          id="admin-auth-close-btn"
           type="button"
           class="bauhaus-btn bg-[var(--bg-surface)] px-2.5 py-1 text-xs text-[var(--text-ink)]"
         >
           ✕
         </button>
       </div>
-
-      <div class="flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
-        <!-- Contrast Mode -->
+      <div class="space-y-4 p-4 sm:p-5">
+        <p id="admin-auth-desc" class="text-xs text-[var(--text-muted)]">
+          Inserisci il PIN amministratore per sbloccare creazione, modifica tutorial, stile, blocchi e ispezione completa degli elementi. PIN predefinito: <strong class="font-mono-lab text-[var(--text-ink)]">1234</strong>.
+        </p>
         <div>
           <label
-            id="lbl-contrast-mode"
-            class="mb-2 block font-mono-lab text-xs font-bold uppercase"
-            >Contrasto Chiaro / Scuro</label
+            id="lbl-admin-pin"
+            for="admin-pin-input"
+            class="mb-1 block font-mono-lab text-xs font-bold uppercase"
+            >PIN Admin</label
           >
-          <div class="grid grid-cols-2 gap-2.5">
-            <button
-              id="theme-light-btn"
-              type="button"
-              class="bauhaus-btn bg-[#fffdf7] px-3 py-2 text-xs text-[#111111]"
-            >
-              ☀ <span id="lbl-light-mode">Chiaro</span>
-            </button>
-            <button
-              id="theme-dark-btn"
-              type="button"
-              class="bauhaus-btn bg-[#1e1f24] px-3 py-2 text-xs text-[#f7f4eb]"
-            >
-              ☾ <span id="lbl-dark-mode">Scuro</span>
-            </button>
-          </div>
+          <input
+            id="admin-pin-input"
+            type="password"
+            maxlength="16"
+            placeholder="1234"
+            class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] px-3 py-2 font-mono-lab text-sm text-[var(--text-ink)] focus:outline-none"
+          />
         </div>
-
-        <!-- Font Pairing -->
-        <div>
-          <label
-            id="lbl-font-pairing"
-            for="font-pairing-select"
-            class="mb-1.5 block font-mono-lab text-xs font-bold uppercase"
-            >Combinazione Tipografica</label
-          >
-          <select
-            id="font-pairing-select"
-            class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] px-3 py-2 font-mono-lab text-xs font-bold text-[var(--text-ink)]"
-          >
-            <option value="bauhaus-mono">Syne Display + JetBrains Mono (Bauhaus Lab)</option>
-            <option value="grotesk-clean">Space Grotesk + Inter (Geometric Studio)</option>
-            <option value="avant-experimental">Syne Avant + Space Grotesk (Experimental)</option>
-          </select>
-        </div>
-
-        <!-- Primary Accent Color -->
-        <div>
-          <label
-            id="lbl-primary-accent"
-            class="mb-2 block font-mono-lab text-xs font-bold uppercase"
-            >Colore Principale di Accento</label
-          >
-          <div class="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              data-accent="#e62e2d"
-              class="accent-swatch h-9 w-9 border-2 border-[var(--border-ink)] bg-[#e62e2d]"
-              title="Bauhaus Red"
-            ></button>
-            <button
-              type="button"
-              data-accent="#1d4ed8"
-              class="accent-swatch h-9 w-9 border-2 border-[var(--border-ink)] bg-[#1d4ed8]"
-              title="Cobalt Blue"
-            ></button>
-            <button
-              type="button"
-              data-accent="#d97706"
-              class="accent-swatch h-9 w-9 border-2 border-[var(--border-ink)] bg-[#d97706]"
-              title="Ochre Gold"
-            ></button>
-            <button
-              type="button"
-              data-accent="#0f766e"
-              class="accent-swatch h-9 w-9 border-2 border-[var(--border-ink)] bg-[#0f766e]"
-              title="Verdi Viridian"
-            ></button>
-            <input
-              id="custom-accent-picker"
-              type="color"
-              class="h-9 w-12 cursor-pointer border-2 border-[var(--border-ink)] bg-transparent"
-            />
-          </div>
-        </div>
-
-        <!-- Page Blocks Order & Show/Hide -->
-        <div>
-          <label
-            id="lbl-page-blocks"
-            class="mb-2 block font-mono-lab text-xs font-bold uppercase"
-            >Blocchi Pagina (Su / Giù &amp; Mostra / Nascondi)</label
-          >
-          <div id="style-blocks-list" class="space-y-2"></div>
-        </div>
-
-        <!-- Export JSON & Reset -->
-        <div
-          class="flex flex-wrap items-center justify-between gap-2 border-t-2 border-[var(--border-ink)] pt-4"
-        >
+        <div id="admin-pin-error" class="hidden border-2 border-[#111111] bg-[#ffd400] px-3 py-1.5 font-mono-lab text-xs font-bold text-[#111111]"></div>
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
           <button
-            id="export-json-btn"
+            id="admin-lock-now-btn"
             type="button"
-            class="bauhaus-btn bg-[var(--accent-secondary)] px-3 py-2 text-xs text-[#111111]"
+            class="bauhaus-btn bg-[var(--bg-alt)] px-3 py-2 text-xs text-[var(--text-ink)]"
           >
-            ⬇ <span id="lbl-export-json">Esporta Backup JSON</span>
+            🔒 <span id="lbl-lock-admin">Blocca Admin</span>
           </button>
           <button
-            id="reset-defaults-btn"
+            id="admin-unlock-submit-btn"
             type="button"
-            class="bauhaus-btn bg-[var(--accent-primary)] px-3 py-2 text-xs text-white"
+            class="bauhaus-btn bg-[var(--accent-secondary)] px-4 py-2 text-xs text-[#111111]"
           >
-            ↺ <span id="lbl-reset-all">Ripristina Predefiniti</span>
+            🔓 <span id="lbl-unlock-admin">Sblocca</span>
           </button>
         </div>
       </div>
@@ -857,15 +596,15 @@
   </div>
 
   <!-- =====================================================================
-       6. LIGHTWEIGHT ELEMENT EDITOR MODAL (Universal Controls)
+       6. FULL ELEMENT INSPECTOR & EDITOR MODAL (All Visual/Layout/CSS Props)
        ===================================================================== -->
   <div id="element-editor-modal" class="modal-backdrop" role="dialog" aria-modal="true">
-    <div class="modal-panel max-w-md">
+    <div class="modal-panel max-w-xl">
       <div
         class="flex items-center justify-between border-b-[3px] border-[var(--border-ink)] bg-[var(--accent-secondary)] px-4 py-3 text-[#111111]"
       >
         <h2 id="element-editor-title" class="font-display-exp text-base font-extrabold">
-          Modifica Elemento
+          Ispettore &amp; Modifica Elemento
         </h2>
         <button
           id="element-editor-close-btn"
@@ -876,7 +615,8 @@
         </button>
       </div>
 
-      <div class="space-y-4 p-4 sm:p-5">
+      <div class="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+        <!-- Text Content -->
         <div>
           <label
             id="lbl-el-text"
@@ -891,12 +631,13 @@
           ></textarea>
         </div>
 
-        <div class="grid grid-cols-2 gap-3">
+        <!-- Colors: Text, Background, Border -->
+        <div class="grid grid-cols-3 gap-2.5">
           <div>
             <label
               id="lbl-el-color"
               for="el-edit-color"
-              class="mb-1 block font-mono-lab text-xs font-bold uppercase"
+              class="mb-1 block font-mono-lab text-[11px] font-bold uppercase"
               >Colore Testo</label
             >
             <input
@@ -909,7 +650,7 @@
             <label
               id="lbl-el-bg"
               for="el-edit-bg"
-              class="mb-1 block font-mono-lab text-xs font-bold uppercase"
+              class="mb-1 block font-mono-lab text-[11px] font-bold uppercase"
               >Colore Sfondo</label
             >
             <input
@@ -918,22 +659,243 @@
               class="h-10 w-full cursor-pointer border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)]"
             />
           </div>
+          <div>
+            <label
+              id="lbl-el-border-color"
+              for="el-edit-border-color"
+              class="mb-1 block font-mono-lab text-[11px] font-bold uppercase"
+              >Colore Bordo</label
+            >
+            <input
+              id="el-edit-border-color"
+              type="color"
+              class="h-10 w-full cursor-pointer border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)]"
+            />
+          </div>
         </div>
 
-        <div>
-          <div class="mb-1 flex justify-between font-mono-lab text-xs font-bold uppercase">
-            <span id="lbl-el-scale">Scala Font / Spaziatura</span>
-            <span id="el-edit-scale-val">1.00x</span>
+        <!-- Font Family & Font Size -->
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label
+              id="lbl-el-font-family"
+              for="el-edit-font-family"
+              class="mb-1 block font-mono-lab text-[11px] font-bold uppercase"
+              >Famiglia Font</label
+            >
+            <select
+              id="el-edit-font-family"
+              class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] px-2.5 py-2 font-mono-lab text-xs font-bold text-[var(--text-ink)]"
+            >
+              <option value="">Default / Ereditato</option>
+              <option value="'Syne', sans-serif">Syne Display</option>
+              <option value="'Space Grotesk', sans-serif">Space Grotesk</option>
+              <option value="'JetBrains Mono', monospace">JetBrains Mono</option>
+              <option value="'Inter', sans-serif">Inter</option>
+            </select>
           </div>
-          <input
-            id="el-edit-scale"
-            type="range"
-            min="0.75"
-            max="1.5"
-            step="0.05"
-            value="1"
-            class="w-full accent-[var(--accent-primary)]"
-          />
+          <div>
+            <label
+              id="lbl-el-font-size"
+              for="el-edit-font-size"
+              class="mb-1 block font-mono-lab text-[11px] font-bold uppercase"
+              >Dimensione Font (es. 1.25rem, 24px)</label
+            >
+            <input
+              id="el-edit-font-size"
+              type="text"
+              placeholder="es. 1.25rem o 24px"
+              class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] px-2.5 py-2 font-mono-lab text-xs text-[var(--text-ink)]"
+            />
+          </div>
+        </div>
+
+        <!-- Padding & Margin -->
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label
+              id="lbl-el-padding"
+              for="el-edit-padding"
+              class="mb-1 block font-mono-lab text-[11px] font-bold uppercase"
+              >Padding Interno (es. 16px)</label
+            >
+            <input
+              id="el-edit-padding"
+              type="text"
+              placeholder="es. 12px 16px"
+              class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] px-2.5 py-2 font-mono-lab text-xs text-[var(--text-ink)]"
+            />
+          </div>
+          <div>
+            <label
+              id="lbl-el-margin"
+              for="el-edit-margin"
+              class="mb-1 block font-mono-lab text-[11px] font-bold uppercase"
+              >Margin Esterno (es. 8px)</label
+            >
+            <input
+              id="el-edit-margin"
+              type="text"
+              placeholder="es. 8px 0px"
+              class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] px-2.5 py-2 font-mono-lab text-xs text-[var(--text-ink)]"
+            />
+          </div>
+        </div>
+
+        <!-- Border Width, Style & Radius -->
+        <div class="grid grid-cols-3 gap-2.5">
+          <div>
+            <label
+              id="lbl-el-border-width"
+              for="el-edit-border-width"
+              class="mb-1 block font-mono-lab text-[11px] font-bold uppercase"
+              >Spessore Bordo</label
+            >
+            <input
+              id="el-edit-border-width"
+              type="text"
+              placeholder="es. 3px"
+              class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] px-2.5 py-2 font-mono-lab text-xs text-[var(--text-ink)]"
+            />
+          </div>
+          <div>
+            <label
+              id="lbl-el-border-style"
+              for="el-edit-border-style"
+              class="mb-1 block font-mono-lab text-[11px] font-bold uppercase"
+              >Stile Bordo</label
+            >
+            <select
+              id="el-edit-border-style"
+              class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] px-2 py-2 font-mono-lab text-xs font-bold text-[var(--text-ink)]"
+            >
+              <option value="">Default</option>
+              <option value="solid">solid</option>
+              <option value="dashed">dashed</option>
+              <option value="dotted">dotted</option>
+              <option value="double">double</option>
+              <option value="none">none</option>
+            </select>
+          </div>
+          <div>
+            <label
+              id="lbl-el-border-radius"
+              for="el-edit-border-radius"
+              class="mb-1 block font-mono-lab text-[11px] font-bold uppercase"
+              >Raggio Angoli</label
+            >
+            <input
+              id="el-edit-border-radius"
+              type="text"
+              placeholder="es. 0px / 12px"
+              class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] px-2.5 py-2 font-mono-lab text-xs text-[var(--text-ink)]"
+            />
+          </div>
+        </div>
+
+        <!-- Opacity, Scale, Rotate & Skew -->
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <div class="mb-1 flex justify-between font-mono-lab text-[11px] font-bold uppercase">
+              <span id="lbl-el-opacity">Opacità</span>
+              <span id="el-edit-opacity-val">1.00</span>
+            </div>
+            <input
+              id="el-edit-opacity"
+              type="range"
+              min="0.1"
+              max="1"
+              step="0.05"
+              value="1"
+              class="w-full accent-[var(--accent-primary)]"
+            />
+          </div>
+          <div>
+            <div class="mb-1 flex justify-between font-mono-lab text-[11px] font-bold uppercase">
+              <span id="lbl-el-scale">Scala</span>
+              <span id="el-edit-scale-val">1.00x</span>
+            </div>
+            <input
+              id="el-edit-scale"
+              type="range"
+              min="0.6"
+              max="1.5"
+              step="0.05"
+              value="1"
+              class="w-full accent-[var(--accent-primary)]"
+            />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <div class="mb-1 flex justify-between font-mono-lab text-[11px] font-bold uppercase">
+              <span id="lbl-el-rotate">Rotazione (deg)</span>
+              <span id="el-edit-rotate-val">0°</span>
+            </div>
+            <input
+              id="el-edit-rotate"
+              type="range"
+              min="-45"
+              max="45"
+              step="1"
+              value="0"
+              class="w-full accent-[var(--accent-primary)]"
+            />
+          </div>
+          <div>
+            <div class="mb-1 flex justify-between font-mono-lab text-[11px] font-bold uppercase">
+              <span id="lbl-el-skew">Inclinazione Skew (deg)</span>
+              <span id="el-edit-skew-val">0°</span>
+            </div>
+            <input
+              id="el-edit-skew"
+              type="range"
+              min="-30"
+              max="30"
+              step="1"
+              value="0"
+              class="w-full accent-[var(--accent-primary)]"
+            />
+          </div>
+        </div>
+
+        <!-- Visibility & Order Controls (when element is a block or card) -->
+        <div class="flex flex-wrap items-center justify-between gap-2 border-2 border-[var(--border-ink)] bg-[var(--bg-alt)] p-2.5">
+          <span id="lbl-el-vis-order" class="font-mono-lab text-[11px] font-bold uppercase">Visibilità &amp; Ordine</span>
+          <div class="flex items-center gap-1.5">
+            <button
+              id="el-move-up-btn"
+              type="button"
+              class="bauhaus-btn bg-[var(--bg-surface)] px-2.5 py-1 text-xs text-[var(--text-ink)]"
+            >↑</button>
+            <button
+              id="el-move-down-btn"
+              type="button"
+              class="bauhaus-btn bg-[var(--bg-surface)] px-2.5 py-1 text-xs text-[var(--text-ink)]"
+            >↓</button>
+            <button
+              id="el-toggle-vis-btn"
+              type="button"
+              class="bauhaus-btn bg-[var(--accent-secondary)] px-2.5 py-1 text-xs text-[#111111]"
+            >👁</button>
+          </div>
+        </div>
+
+        <!-- Custom CSS Override -->
+        <div>
+          <label
+            id="lbl-el-custom-css"
+            for="el-edit-custom-css"
+            class="mb-1 block font-mono-lab text-[11px] font-bold uppercase"
+            >CSS Personalizzato (dichiarazioni inline)</label
+          >
+          <textarea
+            id="el-edit-custom-css"
+            rows="2"
+            placeholder="es. letter-spacing: 0.08em; box-shadow: 8px 8px 0 #ffd400;"
+            class="w-full border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono-lab text-xs text-[var(--text-ink)]"
+          ></textarea>
         </div>
 
         <div class="flex items-center justify-between gap-2 pt-2">
@@ -1284,6 +1246,16 @@
           newTutorial: "+ Nuovo Tutorial",
           styleBlocks: "Stile / Blocchi",
           elementEdit: "Modifica Elementi",
+          adminMode: "Modalità Admin",
+          adminUnlockedBadge: "Admin Attivo",
+          adminAuthTitle: "Accesso Amministratore",
+          adminAuthDesc: "Inserisci il PIN amministratore per sbloccare creazione, modifica tutorial, stile, blocchi e ispezione completa degli elementi. PIN predefinito: 1234.",
+          adminPinLabel: "PIN Admin",
+          unlockAdmin: "Sblocca",
+          lockAdmin: "Blocca Admin",
+          adminPinWrong: "PIN errato. Usa 1234 per accedere.",
+          adminUnlockedToast: "Modalità Admin sbloccata.",
+          adminLockedToast: "Modalità Admin bloccata.",
           heroTitle: "FORMA, MATERIA & STRUTTURA",
           heroSub: "Archivio operativo di tecniche scultoree, calchi, armature e composizioni modulari.",
           heroTag: "EDIZIONE LABORATORIO // MODULARE",
@@ -1310,24 +1282,24 @@
           multilineHint: "Scrivi una fase per riga: cliccando \"Dividi in passaggi\" verranno creati blocchi separati pre-compilati con la foto di copertina o esistente.",
           splitSteps: "Dividi in passaggi",
           stepsEditorHeading: "Blocchi Passaggio (Testo + Foto Locale + Elimina)",
-          addStep: "Aggiungi Passaggio",
-          save: "Salva",
-          featureBtn: "In Evidenza",
-          deleteBtn: "Elimina",
-          styleModalTitle: "Stile & Blocchi Pagina",
-          contrastMode: "Contrasto Chiaro / Scuro",
-          lightMode: "Chiaro",
-          darkMode: "Scuro",
-          fontPairing: "Combinazione Tipografica",
-          primaryAccent: "Colore Principale di Accento",
-          pageBlocks: "Blocchi Pagina (Su / Giù & Mostra / Nascondi)",
-          exportJson: "Esporta Backup JSON",
-          resetAll: "Ripristina Predefiniti",
-          elModalTitle: "Modifica Elemento",
+          elModalTitle: "Ispettore & Modifica Elemento",
           elText: "Contenuto Testo",
           elColor: "Colore Testo",
           elBg: "Colore Sfondo",
-          elScale: "Scala Font / Spaziatura",
+          elBorderColor: "Colore Bordo",
+          elFontFamily: "Famiglia Font",
+          elFontSize: "Dimensione Font",
+          elPadding: "Padding Interno",
+          elMargin: "Margin Esterno",
+          elBorderWidth: "Spessore Bordo",
+          elBorderStyle: "Stile Bordo",
+          elBorderRadius: "Raggio Angoli",
+          elOpacity: "Opacità",
+          elScale: "Scala",
+          elRotate: "Rotazione (deg)",
+          elSkew: "Inclinazione Skew (deg)",
+          elVisOrder: "Visibilità & Ordine",
+          elCustomCss: "CSS Personalizzato (dichiarazioni inline)",
           elReset: "Ripristina Elemento",
           elApply: "Applica",
           discardTitle: "Modifiche non salvate",
@@ -1358,6 +1330,16 @@
           newTutorial: "+ New Tutorial",
           styleBlocks: "Style / Blocks",
           elementEdit: "Element Icons",
+          adminMode: "Admin Mode",
+          adminUnlockedBadge: "Admin Active",
+          adminAuthTitle: "Administrator Access",
+          adminAuthDesc: "Enter the admin PIN to unlock tutorial creation/editing, style/blocks controls, and full element inspection. Default PIN: 1234.",
+          adminPinLabel: "Admin PIN",
+          unlockAdmin: "Unlock",
+          lockAdmin: "Lock Admin",
+          adminPinWrong: "Incorrect PIN. Use 1234 to unlock.",
+          adminUnlockedToast: "Admin mode unlocked.",
+          adminLockedToast: "Admin mode locked.",
           heroTitle: "FORM, MATTER & STRUCTURE",
           heroSub: "Working archive of sculptural techniques, plaster casting, armatures, and modular assemblies.",
           heroTag: "STUDIO EDITION // MODULAR",
@@ -1384,24 +1366,24 @@
           multilineHint: "Write one step per line: clicking \"Split into steps\" creates separate step blocks pre-filled with the cover or existing photo.",
           splitSteps: "Split into steps",
           stepsEditorHeading: "Step Blocks (Text + Local Photo + Delete)",
-          addStep: "Add Step",
-          save: "Save",
-          featureBtn: "Featured",
-          deleteBtn: "Delete",
-          styleModalTitle: "Style & Page Blocks",
-          contrastMode: "Light / Dark Contrast",
-          lightMode: "Light",
-          darkMode: "Dark",
-          fontPairing: "Typography Pairing",
-          primaryAccent: "Primary Accent Color",
-          pageBlocks: "Page Blocks (Up / Down & Show / Hide)",
-          exportJson: "Export JSON Backup",
-          resetAll: "Reset to Defaults",
-          elModalTitle: "Edit Element",
+          elModalTitle: "Element Inspector & Editor",
           elText: "Text Content",
           elColor: "Text Color",
           elBg: "Background Color",
-          elScale: "Font / Spacing Scale",
+          elBorderColor: "Border Color",
+          elFontFamily: "Font Family",
+          elFontSize: "Font Size",
+          elPadding: "Padding",
+          elMargin: "Margin",
+          elBorderWidth: "Border Width",
+          elBorderStyle: "Border Style",
+          elBorderRadius: "Border Radius",
+          elOpacity: "Opacity",
+          elScale: "Scale",
+          elRotate: "Rotate (deg)",
+          elSkew: "Skew (deg)",
+          elVisOrder: "Visibility & Order",
+          elCustomCss: "Custom CSS (inline declarations)",
           elReset: "Reset Element",
           elApply: "Apply",
           discardTitle: "Unsaved changes",
@@ -1437,10 +1419,12 @@
           theme: "light",
           fontPair: "bauhaus-mono",
           accent: "#e62e2d",
-          elementEditMode: false,
+          adminUnlocked: false,
+          adminPin: "1234",
+          elementEditMode: true,
           blocks: getDefaultBlocks(),
           tutorials: getDefaultTutorials(),
-          elementOverrides: {} // key -> { textIt, textEn, color, bg, scale }
+          elementOverrides: {} // key -> { textIt, textEn, color, bg, borderColor, fontFamily, fontSize, padding, margin, borderWidth, borderStyle, borderRadius, opacity, scale, rotate, skew, customCss, hidden }
         };
       }
 
@@ -1486,25 +1470,291 @@
       }
 
       /* -------------------------------------------------------------------
-         DRAWER & SCROLL POSITION PRESERVATION
+         FULL ELEMENT INSPECTOR & UNIVERSAL OVERRIDES
          ------------------------------------------------------------------- */
-      let activeDrawerTutorialId = null;
-      let savedGridScrollY = 0;
-      let savedDrawerScrollTop = 0;
+      let currentEditingElementKey = null;
 
-      function openDrawer(tutorialId) {
-        const tut = state.tutorials.find((t) => t.id === tutorialId);
-        if (!tut) return;
+      function getDefaultElementText(key, lang) {
+        const t = I18N[lang] || I18N.it;
+        if (key && key.startsWith("cardTitle:")) {
+          const id = key.slice("cardTitle:".length);
+          const tut = state.tutorials.find((item) => item.id === id);
+          if (tut) {
+            const c = tut[lang] || tut.it || tut.en;
+            return c ? c.title : "";
+          }
+        }
+        const map = {
+          brandName: "SCULPTURE LAB",
+          block_hero: "",
+          block_featured: "",
+          block_grid: "",
+          block_notes: "",
+          heroTitle: t.heroTitle,
+          heroSub: t.heroSub,
+          heroTag: t.heroTag,
+          featuredHeading: t.featuredHeading,
+          gridHeading: t.gridHeading,
+          notesHeading: t.notesHeading,
+          notesBody: t.notesBody
+        };
+        return map[key] || "";
+      }
 
-        // Capture current window scroll before opening drawer
-        savedGridScrollY = window.scrollY || window.pageYOffset || 0;
-        activeDrawerTutorialId = tutorialId;
+      function applyElementOverridesToDOM() {
+        const targets = document.querySelectorAll("[data-edit-key]");
+        targets.forEach((el) => {
+          const key = el.getAttribute("data-edit-key");
+          const ov = state.elementOverrides[key];
 
-        renderDrawerContent(tut);
+          // Reset inline style adjustments first
+          el.style.color = "";
+          el.style.backgroundColor = "";
+          el.style.borderColor = "";
+          el.style.fontFamily = "";
+          el.style.fontSize = "";
+          el.style.padding = "";
+          el.style.margin = "";
+          el.style.borderWidth = "";
+          el.style.borderStyle = "";
+          el.style.borderRadius = "";
+          el.style.opacity = "";
+          el.style.transform = "";
+          el.style.display = "";
 
-        document.getElementById("drawer-backdrop").classList.add("open");
-        document.getElementById("detail-drawer").classList.add("open");
-        document.getElementById("drawer-scroll-body").scrollTop = 0;
+          // Restore localized default text when text element
+          const baseText = getDefaultElementText(key, state.lang);
+          if (baseText) {
+            el.textContent = baseText;
+          }
+
+          if (ov) {
+            const customText = state.lang === "en" ? (ov.textEn || ov.textIt) : (ov.textIt || ov.textEn);
+            if (baseText && typeof customText === "string" && customText.length > 0) {
+              el.textContent = customText;
+            }
+            if (ov.color) el.style.color = ov.color;
+            if (ov.bg) el.style.backgroundColor = ov.bg;
+            if (ov.borderColor) el.style.borderColor = ov.borderColor;
+            if (ov.fontFamily) el.style.fontFamily = ov.fontFamily;
+            if (ov.fontSize) el.style.fontSize = ov.fontSize;
+            if (ov.padding) el.style.padding = ov.padding;
+            if (ov.margin) el.style.margin = ov.margin;
+            if (ov.borderWidth) el.style.borderWidth = ov.borderWidth;
+            if (ov.borderStyle) el.style.borderStyle = ov.borderStyle;
+            if (ov.borderRadius) el.style.borderRadius = ov.borderRadius;
+            if (ov.opacity !== undefined && ov.opacity !== null && Number(ov.opacity) !== 1) {
+              el.style.opacity = String(ov.opacity);
+            }
+
+            const transforms = [];
+            const scaleVal = ov.scale !== undefined ? Number(ov.scale) : 1;
+            const rotVal = ov.rotate !== undefined ? Number(ov.rotate) : 0;
+            const skewVal = ov.skew !== undefined ? Number(ov.skew) : 0;
+            if (scaleVal !== 1) transforms.push(`scale(${scaleVal})`);
+            if (rotVal !== 0) transforms.push(`rotate(${rotVal}deg)`);
+            if (skewVal !== 0) transforms.push(`skew(${skewVal}deg)`);
+            if (transforms.length > 0) {
+              el.style.transform = transforms.join(" ");
+            }
+
+            if (ov.hidden) {
+              el.style.display = "none";
+            }
+
+            if (ov.customCss && typeof ov.customCss === "string") {
+              ov.customCss
+                .split(";")
+                .map((rule) => rule.trim())
+                .filter(Boolean)
+                .forEach((rule) => {
+                  const colonIdx = rule.indexOf(":");
+                  if (colonIdx > 0) {
+                    const prop = rule.slice(0, colonIdx).trim();
+                    const val = rule.slice(colonIdx + 1).trim();
+                    if (prop && val) {
+                      el.style.setProperty(prop, val);
+                    }
+                  }
+                });
+            }
+          }
+        });
+      }
+
+      function openElementEditor(key) {
+        if (!state.adminUnlocked) {
+          openAdminAuthModal();
+          return;
+        }
+        currentEditingElementKey = key;
+        const ov = state.elementOverrides[key] || {};
+        const currentDomEl = document.querySelector(`[data-edit-key="${key}"]`);
+        const isTextCapable = Boolean(getDefaultElementText(key, state.lang));
+
+        const textWrap = document.getElementById("el-edit-text").parentElement;
+        if (isTextCapable) {
+          textWrap.classList.remove("hidden");
+          document.getElementById("el-edit-text").value = currentDomEl ? currentDomEl.textContent : "";
+        } else {
+          textWrap.classList.add("hidden");
+          document.getElementById("el-edit-text").value = "";
+        }
+
+        document.getElementById("el-edit-color").value = ov.color || (state.theme === "dark" ? "#f7f4eb" : "#111111");
+        document.getElementById("el-edit-bg").value = ov.bg || (state.theme === "dark" ? "#1e1f24" : "#fffdf7");
+        document.getElementById("el-edit-border-color").value = ov.borderColor || (state.theme === "dark" ? "#f7f4eb" : "#111111");
+
+        document.getElementById("el-edit-font-family").value = ov.fontFamily || "";
+        document.getElementById("el-edit-font-size").value = ov.fontSize || "";
+        document.getElementById("el-edit-padding").value = ov.padding || "";
+        document.getElementById("el-edit-margin").value = ov.margin || "";
+        document.getElementById("el-edit-border-width").value = ov.borderWidth || "";
+        document.getElementById("el-edit-border-style").value = ov.borderStyle || "";
+        document.getElementById("el-edit-border-radius").value = ov.borderRadius || "";
+
+        const opacityVal = ov.opacity !== undefined ? Number(ov.opacity) : 1;
+        const scaleVal = ov.scale !== undefined ? Number(ov.scale) : 1;
+        const rotVal = ov.rotate !== undefined ? Number(ov.rotate) : 0;
+        const skewVal = ov.skew !== undefined ? Number(ov.skew) : 0;
+
+        document.getElementById("el-edit-opacity").value = String(opacityVal);
+        document.getElementById("el-edit-opacity-val").textContent = opacityVal.toFixed(2);
+
+        document.getElementById("el-edit-scale").value = String(scaleVal);
+        document.getElementById("el-edit-scale-val").textContent = `${scaleVal.toFixed(2)}x`;
+
+        document.getElementById("el-edit-rotate").value = String(rotVal);
+        document.getElementById("el-edit-rotate-val").textContent = `${rotVal}°`;
+
+        document.getElementById("el-edit-skew").value = String(skewVal);
+        document.getElementById("el-edit-skew-val").textContent = `${skewVal}°`;
+
+        document.getElementById("el-edit-custom-css").value = ov.customCss || "";
+
+        const visBtn = document.getElementById("el-toggle-vis-btn");
+        visBtn.textContent = ov.hidden ? "✕" : "👁";
+
+        document.getElementById("element-editor-modal").classList.add("open");
+      }
+
+      function closeElementEditor() {
+        document.getElementById("element-editor-modal").classList.remove("open");
+        currentEditingElementKey = null;
+      }
+
+      function saveElementEditor() {
+        if (!currentEditingElementKey || !state.adminUnlocked) return;
+        const key = currentEditingElementKey;
+        const prev = state.elementOverrides[key] || {};
+        const textVal = document.getElementById("el-edit-text").value;
+        const isTextCapable = Boolean(getDefaultElementText(key, state.lang));
+
+        state.elementOverrides[key] = {
+          ...prev,
+          textIt: isTextCapable ? (state.lang === "it" ? textVal : (prev.textIt || textVal)) : prev.textIt,
+          textEn: isTextCapable ? (state.lang === "en" ? textVal : (prev.textEn || textVal)) : prev.textEn,
+          color: document.getElementById("el-edit-color").value,
+          bg: document.getElementById("el-edit-bg").value,
+          borderColor: document.getElementById("el-edit-border-color").value,
+          fontFamily: document.getElementById("el-edit-font-family").value,
+          fontSize: document.getElementById("el-edit-font-size").value.trim(),
+          padding: document.getElementById("el-edit-padding").value.trim(),
+          margin: document.getElementById("el-edit-margin").value.trim(),
+          borderWidth: document.getElementById("el-edit-border-width").value.trim(),
+          borderStyle: document.getElementById("el-edit-border-style").value,
+          borderRadius: document.getElementById("el-edit-border-radius").value.trim(),
+          opacity: parseFloat(document.getElementById("el-edit-opacity").value),
+          scale: parseFloat(document.getElementById("el-edit-scale").value),
+          rotate: parseInt(document.getElementById("el-edit-rotate").value, 10) || 0,
+          skew: parseInt(document.getElementById("el-edit-skew").value, 10) || 0,
+          customCss: document.getElementById("el-edit-custom-css").value.trim()
+        };
+
+        saveState();
+        closeElementEditor();
+        applyElementOverridesToDOM();
+      }
+
+      function resetSingleElementOverride() {
+        if (!currentEditingElementKey || !state.adminUnlocked) return;
+        delete state.elementOverrides[currentEditingElementKey];
+        saveState();
+        closeElementEditor();
+        renderAll();
+      }
+
+      function movePageBlockByKey(blockKey, direction) {
+        if (!blockKey || !blockKey.startsWith("block_")) return;
+        const id = blockKey.slice("block_".length);
+        const idx = state.blocks.findIndex((b) => b.id === id);
+        if (idx < 0) return;
+        const targetIdx = idx + direction;
+        if (targetIdx < 0 || targetIdx >= state.blocks.length) return;
+        const tmp = state.blocks[idx];
+        state.blocks[idx] = state.blocks[targetIdx];
+        state.blocks[targetIdx] = tmp;
+        saveState();
+        renderAll();
+      }
+
+      function toggleElementVisibility(key) {
+        if (!key) return;
+        if (key.startsWith("block_")) {
+          const id = key.slice("block_".length);
+          const blk = state.blocks.find((b) => b.id === id);
+          if (blk) {
+            blk.visible = !blk.visible;
+            saveState();
+            closeElementEditor();
+            renderAll();
+            return;
+          }
+        }
+        const prev = state.elementOverrides[key] || {};
+        prev.hidden = !prev.hidden;
+        state.elementOverrides[key] = prev;
+        saveState();
+        document.getElementById("el-toggle-vis-btn").textContent = prev.hidden ? "✕" : "👁";
+        applyElementOverridesToDOM();
+      }
+
+      /* -------------------------------------------------------------------
+         ADMIN AUTHENTICATION FLOW (PIN Lock / Unlock)
+         ------------------------------------------------------------------- */
+      function openAdminAuthModal() {
+        document.getElementById("admin-pin-input").value = "";
+        document.getElementById("admin-pin-error").classList.add("hidden");
+        document.getElementById("admin-auth-modal").classList.add("open");
+        setTimeout(() => document.getElementById("admin-pin-input").focus(), 40);
+      }
+
+      function closeAdminAuthModal() {
+        document.getElementById("admin-auth-modal").classList.remove("open");
+      }
+
+      function handleAdminUnlockSubmit() {
+        const entered = (document.getElementById("admin-pin-input").value || "").trim();
+        const expected = state.adminPin || "1234";
+        if (entered === expected) {
+          state.adminUnlocked = true;
+          saveState();
+          closeAdminAuthModal();
+          renderAll();
+          showToast(I18N[state.lang].adminUnlockedToast);
+        } else {
+          const errEl = document.getElementById("admin-pin-error");
+          errEl.textContent = I18N[state.lang].adminPinWrong;
+          errEl.classList.remove("hidden");
+        }
+      }
+
+      function handleAdminLockNow() {
+        state.adminUnlocked = false;
+        saveState();
+        closeAdminAuthModal();
+        renderAll();
+        showToast(I18N[state.lang].adminLockedToast);
       }
 
       function closeDrawer(restoreScroll = true) {
@@ -2175,7 +2425,19 @@
 
         const titleEl = document.createElement("h3");
         titleEl.className = "font-display-exp text-lg font-extrabold leading-snug";
-        titleEl.textContent = content.title;
+        const titleSpan = document.createElement("span");
+        titleSpan.setAttribute("data-edit-key", `cardTitle:${tut.id}`);
+        titleSpan.textContent = content.title;
+
+        const titleEditBtn = document.createElement("button");
+        titleEditBtn.type = "button";
+        titleEditBtn.className = "elem-edit-trigger";
+        titleEditBtn.setAttribute("data-edit-target", `cardTitle:${tut.id}`);
+        titleEditBtn.setAttribute("aria-label", "Edit Card Title");
+        titleEditBtn.textContent = "✎";
+
+        titleEl.appendChild(titleSpan);
+        titleEl.appendChild(titleEditBtn);
 
         body.appendChild(catTag);
         body.appendChild(titleEl);
@@ -2198,6 +2460,7 @@
           if (blk.id === "hero") {
             const hero = document.createElement("section");
             hero.className = "bauhaus-box memphis-dots relative overflow-hidden p-5 sm:p-8";
+            hero.setAttribute("data-edit-key", "block_hero");
             hero.innerHTML = `
               <div class="relative z-10 flex flex-col justify-between gap-4 md:flex-row md:items-end">
                 <div class="max-w-3xl space-y-2.5 bg-[var(--bg-surface)]/95 p-4 border-2 border-[var(--border-ink)]">
@@ -2217,6 +2480,7 @@
                 <div class="flex shrink-0 items-center gap-2">
                   <span class="h-10 w-10 border-2 border-[var(--border-ink)] bg-[var(--accent-secondary)]"></span>
                   <span class="h-10 w-10 rounded-full border-2 border-[var(--border-ink)] bg-[var(--accent-tertiary)]"></span>
+                  <button type="button" class="elem-edit-trigger" data-edit-target="block_hero" aria-label="Edit Hero Block">✎</button>
                 </div>
               </div>
             `;
@@ -2225,6 +2489,7 @@
             if (featuredList.length === 0) return;
             const sec = document.createElement("section");
             sec.className = "space-y-4";
+            sec.setAttribute("data-edit-key", "block_featured");
 
             const headingRow = document.createElement("div");
             headingRow.className = "flex items-center gap-2 border-b-[3px] border-[var(--border-ink)] pb-2";
@@ -2234,6 +2499,7 @@
                 <span data-edit-key="featuredHeading">${escapeXml(t.featuredHeading)}</span>
                 <button type="button" class="elem-edit-trigger" data-edit-target="featuredHeading" aria-label="Edit">✎</button>
               </h2>
+              <button type="button" class="elem-edit-trigger" data-edit-target="block_featured" aria-label="Edit Featured Block">✎</button>
             `;
 
             const grid = document.createElement("div");
@@ -2246,6 +2512,7 @@
           } else if (blk.id === "grid") {
             const sec = document.createElement("section");
             sec.className = "space-y-4";
+            sec.setAttribute("data-edit-key", "block_grid");
 
             const headingRow = document.createElement("div");
             headingRow.className = "flex items-center justify-between border-b-[3px] border-[var(--border-ink)] pb-2";
@@ -2256,6 +2523,7 @@
                   <span data-edit-key="gridHeading">${escapeXml(t.gridHeading)}</span>
                   <button type="button" class="elem-edit-trigger" data-edit-target="gridHeading" aria-label="Edit">✎</button>
                 </h2>
+                <button type="button" class="elem-edit-trigger" data-edit-target="block_grid" aria-label="Edit Grid Block">✎</button>
               </div>
               <span class="font-mono-lab text-xs font-bold">${filtered.length}</span>
             `;
@@ -2278,11 +2546,13 @@
           } else if (blk.id === "notes") {
             const sec = document.createElement("section");
             sec.className = "bauhaus-box-sm memphis-stripes p-4 sm:p-6";
+            sec.setAttribute("data-edit-key", "block_notes");
             sec.innerHTML = `
               <div class="bg-[var(--bg-surface)] border-2 border-[var(--border-ink)] p-4 space-y-1.5">
                 <h3 class="font-mono-lab text-xs font-bold uppercase tracking-wider text-[var(--accent-primary)]">
                   <span data-edit-key="notesHeading">${escapeXml(t.notesHeading)}</span>
                   <button type="button" class="elem-edit-trigger" data-edit-target="notesHeading" aria-label="Edit">✎</button>
+                  <button type="button" class="elem-edit-trigger" data-edit-target="block_notes" aria-label="Edit Notes Block">✎</button>
                 </h3>
                 <p class="text-sm">
                   <span data-edit-key="notesBody">${escapeXml(t.notesBody)}</span>
@@ -2305,14 +2575,20 @@
       }
 
       /* -------------------------------------------------------------------
-         STATIC UI LABELS SYNC (IT / EN + THEME + FONT + ACCENT)
+         STATIC UI LABELS SYNC (IT / EN + THEME + FONT + ACCENT + ADMIN LOCK)
          ------------------------------------------------------------------- */
       function applyVisualTokens() {
         document.body.setAttribute("data-theme", state.theme);
         document.body.setAttribute("data-font-pair", state.fontPair);
         document.documentElement.style.setProperty("--accent-primary", state.accent);
 
-        if (state.elementEditMode) {
+        if (state.adminUnlocked) {
+          document.body.classList.add("admin-unlocked");
+        } else {
+          document.body.classList.remove("admin-unlocked");
+        }
+
+        if (state.adminUnlocked && state.elementEditMode) {
           document.body.classList.add("element-edit-active");
         } else {
           document.body.classList.remove("element-edit-active");
@@ -2334,6 +2610,23 @@
         document.getElementById("lbl-new-tutorial").textContent = t.newTutorial;
         document.getElementById("lbl-style-blocks").textContent = t.styleBlocks;
         document.getElementById("lbl-element-edit").textContent = t.elementEdit;
+
+        const adminBtn = document.getElementById("admin-lock-btn");
+        if (state.adminUnlocked) {
+          adminBtn.innerHTML = `🔓 <span id="lbl-admin-mode">${escapeXml(t.adminUnlockedBadge)}</span>`;
+          adminBtn.style.backgroundColor = "var(--accent-secondary)";
+          adminBtn.style.color = "#111111";
+        } else {
+          adminBtn.innerHTML = `🔒 <span id="lbl-admin-mode">${escapeXml(t.adminMode)}</span>`;
+          adminBtn.style.backgroundColor = "var(--bg-alt)";
+          adminBtn.style.color = "var(--text-ink)";
+        }
+
+        document.getElementById("admin-auth-title").textContent = t.adminAuthTitle;
+        document.getElementById("admin-auth-desc").textContent = t.adminAuthDesc;
+        document.getElementById("lbl-admin-pin").textContent = t.adminPinLabel;
+        document.getElementById("lbl-unlock-admin").textContent = t.unlockAdmin;
+        document.getElementById("lbl-lock-admin").textContent = t.lockAdmin;
 
         document.getElementById("lbl-drawer-edit").textContent = t.drawerEdit;
         document.getElementById("lbl-close").textContent = t.close;
@@ -2370,7 +2663,20 @@
         document.getElementById("lbl-el-text").textContent = t.elText;
         document.getElementById("lbl-el-color").textContent = t.elColor;
         document.getElementById("lbl-el-bg").textContent = t.elBg;
+        document.getElementById("lbl-el-border-color").textContent = t.elBorderColor;
+        document.getElementById("lbl-el-font-family").textContent = t.elFontFamily;
+        document.getElementById("lbl-el-font-size").textContent = t.elFontSize;
+        document.getElementById("lbl-el-padding").textContent = t.elPadding;
+        document.getElementById("lbl-el-margin").textContent = t.elMargin;
+        document.getElementById("lbl-el-border-width").textContent = t.elBorderWidth;
+        document.getElementById("lbl-el-border-style").textContent = t.elBorderStyle;
+        document.getElementById("lbl-el-border-radius").textContent = t.elBorderRadius;
+        document.getElementById("lbl-el-opacity").textContent = t.elOpacity;
         document.getElementById("lbl-el-scale").textContent = t.elScale;
+        document.getElementById("lbl-el-rotate").textContent = t.elRotate;
+        document.getElementById("lbl-el-skew").textContent = t.elSkew;
+        document.getElementById("lbl-el-vis-order").textContent = t.elVisOrder;
+        document.getElementById("lbl-el-custom-css").textContent = t.elCustomCss;
         document.getElementById("lbl-el-reset").textContent = t.elReset;
         document.getElementById("lbl-el-apply").textContent = t.elApply;
 
@@ -2669,42 +2975,24 @@
             saveState();
             renderAll();
           });
+        // Admin Lock / Unlock Modal Events
+        document.getElementById("admin-lock-btn").addEventListener("click", openAdminAuthModal);
+        document.getElementById("admin-auth-close-btn").addEventListener("click", closeAdminAuthModal);
+        document.getElementById("admin-auth-modal").addEventListener("click", (e) => {
+          if (e.target === e.currentTarget) closeAdminAuthModal();
         });
-
-        document.getElementById("custom-accent-picker").addEventListener("input", (e) => {
-          state.accent = e.target.value;
-          saveState();
-          renderAll();
-        });
-
-        // Export JSON Backup & Reset Defaults
-        document.getElementById("export-json-btn").addEventListener("click", () => {
-          try {
-            const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = `sculpture-lab-backup-${new Date().toISOString().slice(0, 10)}.json`;
-            a.click();
-            URL.revokeObjectURL(url);
-            showToast(I18N[state.lang].toastExported);
-          } catch (err) {
-            console.error("Export failed:", err);
-          }
-        });
-
-        document.getElementById("reset-defaults-btn").addEventListener("click", () => {
-          const fresh = getInitialState();
-          fresh.lang = state.lang;
-          state = fresh;
-          saveState();
-          renderStyleModalControls();
-          renderAll();
-          showToast(I18N[state.lang].toastReset);
+        document.getElementById("admin-unlock-submit-btn").addEventListener("click", handleAdminUnlockSubmit);
+        document.getElementById("admin-lock-now-btn").addEventListener("click", handleAdminLockNow);
+        document.getElementById("admin-pin-input").addEventListener("keydown", (e) => {
+          if (e.key === "Enter") handleAdminUnlockSubmit();
         });
 
         // Element Edit Mode Toggle + Top Brand Trigger
         document.getElementById("element-edit-toggle-btn").addEventListener("click", () => {
+          if (!state.adminUnlocked) {
+            openAdminAuthModal();
+            return;
+          }
           state.elementEditMode = !state.elementEditMode;
           const btn = document.getElementById("element-edit-toggle-btn");
           btn.style.backgroundColor = state.elementEditMode ? "var(--accent-secondary)" : "var(--bg-alt)";
@@ -2725,8 +3013,26 @@
         document.getElementById("element-editor-modal").addEventListener("click", (e) => {
           if (e.target === e.currentTarget) closeElementEditor();
         });
+        document.getElementById("el-edit-opacity").addEventListener("input", (e) => {
+          document.getElementById("el-edit-opacity-val").textContent = `${parseFloat(e.target.value).toFixed(2)}`;
+        });
         document.getElementById("el-edit-scale").addEventListener("input", (e) => {
           document.getElementById("el-edit-scale-val").textContent = `${parseFloat(e.target.value).toFixed(2)}x`;
+        });
+        document.getElementById("el-edit-rotate").addEventListener("input", (e) => {
+          document.getElementById("el-edit-rotate-val").textContent = `${parseInt(e.target.value, 10) || 0}°`;
+        });
+        document.getElementById("el-edit-skew").addEventListener("input", (e) => {
+          document.getElementById("el-edit-skew-val").textContent = `${parseInt(e.target.value, 10) || 0}°`;
+        });
+        document.getElementById("el-move-up-btn").addEventListener("click", () => {
+          movePageBlockByKey(currentEditingElementKey, -1);
+        });
+        document.getElementById("el-move-down-btn").addEventListener("click", () => {
+          movePageBlockByKey(currentEditingElementKey, 1);
+        });
+        document.getElementById("el-toggle-vis-btn").addEventListener("click", () => {
+          toggleElementVisibility(currentEditingElementKey);
         });
         document.getElementById("el-edit-apply-btn")?.addEventListener("click", saveElementEditor);
         document.getElementById("el-edit-save-btn").addEventListener("click", saveElementEditor);
