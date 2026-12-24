@@ -23,10 +23,10 @@
     }
   ],
   "lang": "it",
-  "name": "Sculpture Lab — Liceo Casorati, Novara",
+  "name": "Laboratorio Casorati — Liceo Casorati, Novara",
   "orientation": "portrait",
   "scope": "./",
-  "short_name": "Sculpture Lab",
+  "short_name": "Laboratorio Casorati",
   "start_url": "./",
   "theme_color": "#17171c"
 }

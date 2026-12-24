@@ -1,4 +1,4 @@
-# Sculpture Lab — Liceo Artistico "Felice Casorati", Novara
+# Laboratorio Casorati — Liceo Artistico "Felice Casorati", Novara
 
 Sito del laboratorio di scultura del **Liceo Artistico, Musicale e
 Coreutico "Felice Casorati"** di Novara (Via Mario Greppi 18, 28100 Novara
@@ -60,7 +60,7 @@ Interfaccia in italiano.
    devono confermare via email prima del primo accesso (nome/identità/classe
    inseriti in registrazione vengono completati al primo login).
 5. In **Authentication → URL Configuration** (obbligatorio, altrimenti il
-   link di conferma email e il login Google portano all'indirizzo predefinito
+   link di conferma email porta all'indirizzo predefinito
    del progetto invece che al sito):
    - **Site URL**: `https://fernanz08.github.io/Tutorial/`
    - **Redirect URLs**: aggiungi `https://fernanz08.github.io/Tutorial/**`
@@ -69,19 +69,19 @@ Interfaccia in italiano.
    diventa automaticamente super amministratore approvato. Tutti gli altri
    account partono "in attesa" e vanno approvati da **Utenti** nel sito.
 
-### Login con Google (facoltativo)
+### Login con Google (rimosso)
 
-1. In Google Cloud Console crea credenziali OAuth 2.0 (tipo "Web"):
-   - Origine JavaScript autorizzata: `https://fernanz08.github.io`
-   - URI di reindirizzamento: `https://<progetto>.supabase.co/auth/v1/callback`
-2. In Supabase: **Authentication → Sign In / Providers → Google**, attiva il
-   provider e incolla Client ID e Client Secret.
-3. Verifica **Authentication → URL Configuration** (punto 5 sopra):
-   Site URL `https://fernanz08.github.io/Tutorial/` e Redirect URLs
-   `https://fernanz08.github.io/Tutorial/**`.
+Il login con Google è stato **rimosso**: nella finestra di accesso /
+registrazione resta solo l'accesso con **email e password**. Non serve
+configurare Google Cloud Console né il provider Google in Supabase.
 
-Senza questa configurazione il pulsante Google mostra un avviso e resta
-disponibile l'accesso con email e password.
+In futuro si potrà riaggiungere: pulsante Google nella finestra di
+accesso con `signInWithOAuth({ provider: "google" })`, credenziali
+OAuth 2.0 (tipo "Web") in Google Cloud Console (origine JavaScript
+`https://fernanz08.github.io`, URI di reindirizzamento
+`https://<progetto>.supabase.co/auth/v1/callback`) e provider Google
+attivato in Supabase (**Authentication → Sign In / Providers → Google**,
+Client ID e Client Secret), con URL Configuration come al punto 5 sopra.
 
 ## 2. Pubblicare su GitHub Pages
 
@@ -183,8 +183,8 @@ salvate in cache.
 - **Android（Chrome）**：打开网站 → 点右上角 **⋮** 菜单 → **安装应用**
   或**添加到主屏幕** → 确认。
 
-Dopo l'installazione l'icona "Sculpture Lab" apre il sito a tutto schermo,
-come un'app. 安装后点主屏幕上的 Sculpture Lab 图标即可全屏打开，像 App 一样使用。
+Dopo l'installazione l'icona "Laboratorio Casorati" apre il sito a tutto schermo,
+come un'app. 安装后点主屏幕上的 Laboratorio Casorati 图标即可全屏打开，像 App 一样使用。
 
 ## 5. Interfaccia: carosello, icone con etichetta, ridimensiona, Annulla/Ripeti
 

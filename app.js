@@ -1,10 +1,19 @@
 "use strict";
-/* Sculpture Lab — GitHub Pages + Supabase (RLS lato database).
+/* Laboratorio Casorati — GitHub Pages + Supabase (RLS lato database).
    La publishable key è pubblica per design: la sicurezza è nelle policy RLS.
    Non inserire mai la chiave service_role in questo file. */
 const SUPABASE_URL = "https://dzusojwmstgcjkczjlpk.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_Sixz65P9OJqDy6Pg5_oXMQ_Js1fr8fb";
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+const SITE_NAME = "Laboratorio Casorati";
+/* Nome precedente: resta solo per migrare le configurazioni già salvate
+   (pubblico/bozza/cache locale/import), che altrimenti lo mostrerebbero. */
+const OLD_SITE_NAME = "Sculpture Lab";
+function migrateSiteName(value) {
+  const name = typeof value === "string" ? value.trim() : "";
+  return !name || name.toLowerCase() === OLD_SITE_NAME.toLowerCase()
+    ? SITE_NAME : name;
+}
 /* Categorie: indirizzi del Liceo Casorati + tecniche del laboratorio.
    Le chiavi storiche (gesso/filo/…) restano per compatibilità coi dati. */
 const SCHOOL = {
@@ -127,6 +136,20 @@ const CONFIGURED = /^https:\/\/.+\.supabase\.co$/.test(SUPABASE_URL) &&
   SUPABASE_PUBLISHABLE_KEY.length > 20;
 
 const $ = (id) => document.getElementById(id);
+/* Prestazioni: coalescenza rAF per pointermove (drag/resize/lightbox/carosello):
+   si applica solo l'ultima posizione per frame, niente lavoro duplicato. */
+function rafCoalesce(fn) {
+  let raf = 0, lastArgs = null;
+  const run = () => { raf = 0; const a = lastArgs; lastArgs = null; if (a) fn(...a); };
+  const wrapped = (...args) => { lastArgs = args; if (!raf) raf = requestAnimationFrame(run); };
+  wrapped.flush = () => { if (raf) { cancelAnimationFrame(raf); run(); } };
+  wrapped.cancel = () => { if (raf) cancelAnimationFrame(raf); raf = 0; lastArgs = null; };
+  return wrapped;
+}
+const reducedMotionMq = window.matchMedia("(prefers-reduced-motion: reduce)");
+const prefersReducedMotion = () => reducedMotionMq.matches;
+/* Scrive nel DOM solo se il valore cambia davvero (niente mutazioni a vuoto). */
+function setText(el, txt) { if (el && el.textContent !== String(txt)) el.textContent = txt; }
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const uid = (p) => p + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
 function escapeHtml(s) {
@@ -290,8 +313,8 @@ function defaultSiteConfig() {
   eventi.contenuto = { ...eventi.contenuto, titolo: "Attività & mostre" };
   const in14 = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10);
   const cfg = {
-    nome_sito: "Sculpture Lab",
-    footer: 'Sculpture Lab · Liceo Artistico, Musicale e Coreutico "Felice Casorati" · Via Mario Greppi 18, 28100 Novara (NO)',
+    nome_sito: SITE_NAME,
+    footer: SITE_NAME + ' · Liceo Artistico, Musicale e Coreutico "Felice Casorati" · Via Mario Greppi 18, 28100 Novara (NO)',
     tema: "chiaro", font: "Syne",
     colori: { primario: "#e62e2d", secondario: "#ffd400", terziario: "#1d4ed8" },
     pagine: [
@@ -394,7 +417,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261224x";
+const APP_VERSION = "20261224ac";
 async function checkForNewVersion() {
   if (!location.protocol.startsWith("http")) return;
   try {
@@ -534,7 +557,7 @@ async function doLoadAll(sessionHint) {
     if (cfgErr) throw cfgErr;
     if (cfgRow?.config?.pagine?.length) {
       state.sitePublic = normalizeConfig(cfgRow.config);
-      try { localStorage.setItem("sl-site-config-cache", JSON.stringify(cfgRow.config)); }
+      try { localStorage.setItem("sl-site-config-cache", JSON.stringify(state.sitePublic)); }
       catch (_) {}
     }
     if (pubsRes.error) throw pubsRes.error;
@@ -559,8 +582,16 @@ function normalizeConfig(cfg) {
     id: x.id || uid("car"), src: String(x.src), tipo: x.tipo === "video" ? "video" : "image",
     titolo: String(x.titolo || ""), testo: String(x.testo || "")
   }));
-  if (!out.footer || out.footer === "Sculpture Lab · Bauhaus & Memphis Studio") {
+  /* Rinominato in Laboratorio Casorati: le config salvate col vecchio nome
+     vengono migrate qui, a ogni caricamento, senza toccare un nome
+     personalizzato diverso. Al prossimo Salva/Pubblica dell'admin il nuovo
+     nome viene anche scritto nella bozza/pubblico su Supabase. */
+  out.nome_sito = migrateSiteName(out.nome_sito ?? out.nome);
+  if (typeof out.footer !== "string" || !out.footer.trim() ||
+      out.footer === OLD_SITE_NAME + " · Bauhaus & Memphis Studio") {
     out.footer = def.footer;
+  } else {
+    out.footer = out.footer.replace(/^\s*Sculpture Lab(?=\s*·)/i, SITE_NAME);
   }
   if (!out.footer_links.length) out.footer_links = def.footer_links;
   if (typeof out.sicurezza_default !== "string") out.sicurezza_default = DEFAULT_SAFETY;
@@ -643,7 +674,7 @@ function buildFilters() {
 let filterAnimTimer = null;
 function animateFilterChange() {
   const grids = document.querySelectorAll(".works-grid");
-  if (!grids.length || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  if (!grids.length || prefersReducedMotion()) {
     renderBlocks(); return;
   }
   grids.forEach((g) => g.classList.add("filter-out"));
@@ -662,19 +693,21 @@ function bindPanelResize() {
     const dir = state.panelSide === "left" ? 1 : -1;
     document.body.classList.add("resizing-panel");
     try { handle.setPointerCapture(e.pointerId); } catch (_) {}
-    const move = (ev) => {
-      state.panelWidth = Math.max(260, Math.min(560, startW + dir * (ev.clientX - startX)));
+    const move = rafCoalesce((clientX) => {
+      state.panelWidth = Math.max(260, Math.min(560, startW + dir * (clientX - startX)));
       panel.style.width = state.panelWidth + "px";
       document.documentElement.style.setProperty("--panel-w", state.panelWidth + "px");
-    };
+    });
+    const onMove = (ev) => move(ev.clientX);
     const up = () => {
-      handle.removeEventListener("pointermove", move);
+      move.flush();
+      handle.removeEventListener("pointermove", onMove);
       handle.removeEventListener("pointerup", up);
       handle.removeEventListener("pointercancel", up);
       document.body.classList.remove("resizing-panel");
       try { localStorage.setItem("sl-panel-width", String(Math.round(state.panelWidth))); } catch (_) {}
     };
-    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointermove", onMove);
     handle.addEventListener("pointerup", up);
     handle.addEventListener("pointercancel", up);
   });
@@ -684,7 +717,11 @@ function setIconBtn(id, name, label, badgeId) {
   b.innerHTML = iconBtn(name, label) + (badgeId
     ? `<span id="${badgeId}" class="badge badge-dot hidden">0</span>` : "");
 }
-/* Menu "Altro" (tablet): Revisione / Utenti / Avvisi fuori dalla barra. */
+/* Menu "Altro": Revisione / Utenti / Avvisi fuori dalla barra a ogni
+   larghezza. Su telefono (<=640px) la barra resta snella (logo+nome,
+   ricerca, Accedi/Profilo, Altro): Studio, Filtri, categoria e
+   Installa app vengono spostati dentro il menu Altro; sopra i 640px
+   tornano al loro posto (riga brand / riga strumenti). */
 let moreMenuOpen = false;
 function setMoreMenu(open) {
   moreMenuOpen = !!open;
@@ -694,6 +731,40 @@ function setMoreMenu(open) {
     btn.setAttribute("aria-expanded", String(moreMenuOpen));
     btn.classList.toggle("active", moreMenuOpen);
   }
+}
+const mobileHeaderQuery = window.matchMedia
+  ? window.matchMedia("(max-width: 640px)") : null;
+const isMobileHeader = () => !!mobileHeaderQuery?.matches;
+let headerMobileMode = null;
+function layoutHeader() {
+  const mobile = isMobileHeader();
+  if (mobile === headerMobileMode) return;
+  const first = headerMobileMode === null;
+  headerMobileMode = mobile;
+  const menu = $("more-menu");
+  const tools = document.querySelector(".header-tools");
+  const brand = document.querySelector(".brand");
+  if (!menu || !tools || !brand) return;
+  if (mobile) {
+    /* Ordine nel menu: Studio, Revisione, Utenti, Avvisi, Filtri,
+       categoria, Installa app (appendChild sposta i nodi esistenti:
+       listener e stato restano attaccati). */
+    for (const id of ["studio-btn", "review-btn", "users-btn",
+        "notifications-btn", "filter-toggle", "category-filter",
+        "install-btn"]) {
+      const el = $(id); if (el) menu.appendChild(el);
+    }
+  } else {
+    /* Ripristina le posizioni desktop/tablet. */
+    const undo = $("undo-btn"), more = $("more-btn");
+    const category = $("category-filter"), filter = $("filter-toggle");
+    const studio = $("studio-btn"), install = $("install-btn");
+    if (category && undo) tools.insertBefore(category, undo);
+    if (filter && undo) tools.insertBefore(filter, undo);
+    if (studio && more) tools.insertBefore(studio, more);
+    if (install) brand.appendChild(install);
+  }
+  if (!first) setMoreMenu(false);
 }
 
 /* ===== Installa app (PWA): sostituisce Mostra & QR nella barra =====
@@ -720,7 +791,7 @@ window.addEventListener("beforeinstallprompt", (e) => {
 window.addEventListener("appinstalled", () => {
   deferredInstallPrompt = null;
   renderInstallBtn();
-  toast("App installata: trovi Sculpture Lab sulla schermata Home.");
+  toast("App installata: trovi Laboratorio Casorati sulla schermata Home.");
 });
 async function onInstallClick() {
   if (isStandaloneApp()) { toast("App gia installata su questo dispositivo."); renderInstallBtn(); return; }
@@ -744,14 +815,14 @@ function openInstallHelp() {
   const steps = apple ? [
     ["shareIos", "Tocca <strong>Condividi</strong>", "L'icona con la freccia in alto, nella barra di Safari."],
     ["plus", "Scegli <strong>Aggiungi alla schermata Home</strong>", "Scorri l'elenco se non la vedi subito."],
-    ["check", "Tocca <strong>Aggiungi</strong>", "In alto a destra: l'icona Sculpture Lab compare sulla Home, come un'app."]
+    ["check", "Tocca <strong>Aggiungi</strong>", "In alto a destra: l'icona Laboratorio Casorati compare sulla Home, come un'app."]
   ] : [
     ["dots", "Apri il menu del browser", "I tre puntini in alto a destra (Chrome / Edge)."],
     ["download", "Scegli <strong>Installa app</strong>", "Oppure \u00abAggiungi alla schermata Home\u00bb su Android."],
-    ["check", "Conferma <strong>Installa</strong>", "L'icona Sculpture Lab compare sulla Home / desktop, come un'app."]
+    ["check", "Conferma <strong>Installa</strong>", "L'icona Laboratorio Casorati compare sulla Home / desktop, come un'app."]
   ];
   body.innerHTML = `
-    <p class="muted">Metti Sculpture Lab sulla schermata Home: si apre a tutto schermo,
+    <p class="muted">Metti Laboratorio Casorati sulla schermata Home: si apre a tutto schermo,
       con la sua icona, senza passare dal browser.</p>
     <ol class="install-steps">
       ${steps.map(([ic, title, text], i) => `
@@ -776,6 +847,14 @@ function bindChrome() {
   setIconBtn("notifications-btn", "bell", "Avvisi", "notifications-count");
   setIconBtn("more-btn", "dots", "Altro", "more-count");
   renderInstallBtn();
+  layoutHeader();
+  if (mobileHeaderQuery) {
+    const onHeaderBreakpoint = () => { layoutHeader(); renderChromeButtons(); };
+    if (mobileHeaderQuery.addEventListener)
+      mobileHeaderQuery.addEventListener("change", onHeaderBreakpoint);
+    else if (mobileHeaderQuery.addListener)
+      mobileHeaderQuery.addListener(onHeaderBreakpoint);
+  }
   $("install-btn")?.addEventListener("click", onInstallClick);
   setIconBtn("panel-side", "panel", "Lato");
   setIconBtn("layers-collapse", "chevDown", "Riduci");
@@ -803,7 +882,9 @@ function bindChrome() {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(animateFilterChange, 220);
   });
-  $("category-filter").addEventListener("change", animateFilterChange);
+  $("category-filter").addEventListener("change", () => {
+    setMoreMenu(false); animateFilterChange(); renderChromeButtons();
+  });
   $("status-filter").addEventListener("change", animateFilterChange);
   $("mine-filter").addEventListener("change", animateFilterChange);
   for (const key of ["materiale", "tecnica", "classe", "anno", "difficolta"]) {
@@ -846,7 +927,10 @@ function bindChrome() {
   $("more-btn")?.addEventListener("click", (e) => {
     e.stopPropagation(); setMoreMenu(!moreMenuOpen);
   });
-  $("more-menu")?.addEventListener("click", () => setMoreMenu(false));
+  /* Chiudi dopo ogni azione, ma non mentre si sceglie la categoria. */
+  $("more-menu")?.addEventListener("click", (e) => {
+    if (!e.target.closest("#category-filter")) setMoreMenu(false);
+  });
   document.addEventListener("click", (e) => {
     if (moreMenuOpen && !e.target.closest("#more-menu, #more-btn")) setMoreMenu(false);
   });
@@ -894,19 +978,22 @@ function bindChrome() {
   const backBtn = $("back-to-top");
   backBtn?.addEventListener("click", () =>
     window.scrollTo({ top: 0, behavior: "smooth" }));
-  let scrollTick = false;
-  window.addEventListener("scroll", () => {
-    if (scrollTick) return;
-    scrollTick = true;
-    requestAnimationFrame(() => {
-      scrollTick = false;
-      const max = document.documentElement.scrollHeight - innerHeight;
-      const pct = max > 0 ? Math.min(100, scrollY / max * 100) : 0;
-      const bar = document.querySelector("#reading-progress span");
-      if (bar) bar.style.width = pct + "%";
-      backBtn?.classList.toggle("hidden", scrollY < 600);
-    });
-  }, { passive: true });
+  const progressBar = document.querySelector("#reading-progress span");
+  let lastPct = -1, lastBackHidden = null;
+  const onScroll = rafCoalesce(() => {
+    const max = document.documentElement.scrollHeight - innerHeight;
+    const pct = max > 0 ? Math.min(1, scrollY / max) : 0;
+    if (progressBar && Math.abs(pct - lastPct) > 0.001) {
+      lastPct = pct;
+      progressBar.style.transform = `scaleX(${pct})`; /* solo transform: niente layout */
+    }
+    const hideBack = scrollY < 600;
+    if (hideBack !== lastBackHidden) {
+      lastBackHidden = hideBack;
+      backBtn?.classList.toggle("hidden", hideBack);
+    }
+  });
+  window.addEventListener("scroll", onScroll, { passive: true });
 }
 /* Trascina file sulla pagina / incolla immagini, in modalità modifica sito. */
 function bindGlobalMediaDropPaste() {
@@ -918,13 +1005,18 @@ function bindGlobalMediaDropPaste() {
     e.preventDefault();
     if (state.editing) { dragDepth++; overlay()?.classList.remove("hidden"); }
   });
+  let lastDropTarget = null;
+  const clearDropTarget = () => {
+    lastDropTarget?.classList.remove("drop-target"); lastDropTarget = null;
+  };
   document.addEventListener("dragover", (e) => {
     if (!hasFiles(e)) return;
     e.preventDefault();
-    document.querySelectorAll(".block.drop-target")
-      .forEach((el) => el.classList.remove("drop-target"));
-    if (state.editing) {
-      e.target.closest?.(".block")?.classList.add("drop-target");
+    const target = state.editing ? e.target.closest?.(".block") || null : null;
+    if (target !== lastDropTarget) {
+      clearDropTarget();
+      lastDropTarget = target;
+      target?.classList.add("drop-target");
     }
   });
   document.addEventListener("dragleave", (e) => {
@@ -936,8 +1028,7 @@ function bindGlobalMediaDropPaste() {
     if (!hasFiles(e)) return;
     e.preventDefault();
     dragDepth = 0; overlay()?.classList.add("hidden");
-    document.querySelectorAll(".block.drop-target")
-      .forEach((el) => el.classList.remove("drop-target"));
+    clearDropTarget();
     if (!state.editing) return;
     if (document.querySelector(".modal-backdrop")) return; /* le modali gestiscono da sé */
     const files = mediaFilesFrom(e.dataTransfer);
@@ -984,27 +1075,41 @@ function loadGoogleFont(family) {
     encodeURIComponent(family).replace(/%20/g, "+") + ":wght@400;600;700;800&display=swap";
   document.head.appendChild(link);
 }
+let lastChromeSig = "";
 function renderAll() {
   const cfg = activeConfig();
-  document.body.dataset.theme = cfg.tema === "scuro" ? "scuro" : "chiaro";
   document.body.classList.toggle("editing", state.editing);
   document.body.classList.toggle("drag-mode", state.editing && state.dragMode);
-  const root = document.documentElement.style;
-  root.setProperty("--primary", cfg.colori.primario || "#e62e2d");
-  root.setProperty("--secondary", cfg.colori.secondario || "#ffd400");
-  root.setProperty("--tertiary", cfg.colori.terziario || "#1d4ed8");
-  loadGoogleFont(cfg.font);
-  if (cfg.font) root.setProperty("--font-display", `'${cfg.font}','Syne',sans-serif`);
-  document.title = cfg.nome_sito + " — Laboratorio di Scultura";
-  $("site-name").textContent = cfg.nome_sito;
-  $("footer-text").textContent = cfg.footer || "";
+  /* Tema/colori/font/titolo: si toccano solo se cambiati (evita restyle globali). */
+  const sig = [cfg.tema, cfg.colori.primario, cfg.colori.secondario,
+    cfg.colori.terziario, cfg.font, cfg.nome_sito, cfg.footer].join("|");
+  if (sig !== lastChromeSig) {
+    lastChromeSig = sig;
+    document.body.dataset.theme = cfg.tema === "scuro" ? "scuro" : "chiaro";
+    const root = document.documentElement.style;
+    root.setProperty("--primary", cfg.colori.primario || "#e62e2d");
+    root.setProperty("--secondary", cfg.colori.secondario || "#ffd400");
+    root.setProperty("--tertiary", cfg.colori.terziario || "#1d4ed8");
+    loadGoogleFont(cfg.font);
+    if (cfg.font) root.setProperty("--font-display", `'${cfg.font}','Syne',sans-serif`);
+    document.title = cfg.nome_sito +
+      ' — Liceo Artistico "Felice Casorati", Novara';
+    setText($("site-name"), cfg.nome_sito);
+    setText($("footer-text"), cfg.footer || "");
+  }
   renderNav(); renderFooterLinks(); renderChromeButtons(); renderBlocks(); renderQuickBar();
   if (state.drawerId) {
     const t = state.tutorials.find((x) => x.id === state.drawerId);
     if (t) renderDrawer(t);
   }
 }
+let lastNavSig = null;
 function renderNav() {
+  const cfg = activeConfig();
+  const sig = cfg.pagine.map((x) => [x.id, x.titolo, x.menu].join(":")).join("|") +
+    "#" + (currentPage()?.id || "");
+  if (sig === lastNavSig) return; /* nav identica: niente ricostruzione DOM */
+  lastNavSig = sig;
   const nav = $("main-nav"); nav.innerHTML = "";
   for (const p of activeConfig().pagine.filter((x) => x.menu !== false && x.id !== "page-mostra")) { /* Mostra & QR fuori dal menu: resta pagina/footer + QR nelle opere */
     const b = document.createElement("button");
@@ -1021,7 +1126,13 @@ function renderNav() {
     nav.appendChild(b);
   }
 }
+let lastFooterSig = null;
 function renderFooterLinks() {
+  const cfg = activeConfig();
+  const sig = cfg.pagine.map((x) => x.id + ":" + x.titolo).join("|") + "#" +
+    (cfg.footer_links || []).map((l) => (l.url || "") + ":" + (l.etichetta || "")).join("|");
+  if (sig === lastFooterSig) return;
+  lastFooterSig = sig;
   const wrap = $("footer-links"); wrap.innerHTML = "";
   for (const p of activeConfig().pagine) {
     const b = document.createElement("button");
@@ -1046,15 +1157,21 @@ function updateFilterOptions() {
     classe: collect((m) => m.classe ? [m.classe] : []),
     anno: collect((m) => m.anno ? [m.anno] : [])
   };
-  for (const [key, values] of Object.entries(sets)) {
-    const sel = $("filter-" + key);
-    if (!sel) continue;
-    const current = state.filters[key];
-    sel.innerHTML = `<option value="">${key === "anno" ? "Tutti" : "Tutte/Tutti"}</option>` +
-      values.map((v) => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("");
-    sel.value = values.includes(current) ? current : "";
-    if (sel.value !== current) state.filters[key] = sel.value;
-    sel.closest("label")?.classList.toggle("hidden", !values.length);
+  /* Ricostruisci le <option> solo se valori o selezione sono cambiati. */
+  const sig = JSON.stringify(sets) + "#" +
+    ["materiale", "tecnica", "classe", "anno"].map((k) => state.filters[k]).join("|");
+  if (sig !== updateFilterOptions._sig) {
+    updateFilterOptions._sig = sig;
+    for (const [key, values] of Object.entries(sets)) {
+      const sel = $("filter-" + key);
+      if (!sel) continue;
+      const current = state.filters[key];
+      sel.innerHTML = `<option value="">${key === "anno" ? "Tutti" : "Tutte/Tutti"}</option>` +
+        values.map((v) => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("");
+      sel.value = values.includes(current) ? current : "";
+      if (sel.value !== current) state.filters[key] = sel.value;
+      sel.closest("label")?.classList.toggle("hidden", !values.length);
+    }
   }
   const anyFilter = Object.values(state.filters).some(Boolean) || state.onlyBookmarks;
   $("filter-reset")?.classList.toggle("hidden", !anyFilter);
@@ -1064,29 +1181,30 @@ function renderChromeButtons() {
   const pending = $("pending-banner");
   if (state.user && state.profile && !state.profile.approvato) {
     pending.classList.remove("hidden");
-    pending.textContent = "Account in attesa di approvazione (" + state.user.email +
-      "): puoi consultare le pagine pubbliche e le opere approvate.";
+    setText(pending, "Account in attesa di approvazione (" + state.user.email +
+      "): puoi consultare le pagine pubbliche e le opere approvate.");
   } else pending.classList.add("hidden");
   /* FAB sempre visibile: ospite->login, in attesa->avviso, approvato->nuovo */
   $("new-tutorial-btn").classList.remove("hidden");
   $("review-btn").classList.toggle("hidden", !canModerate());
   const waiting = state.tutorials.filter((t) => t.stato === "attesa").length;
-  $("review-count").textContent = waiting;
+  setText($("review-count"), waiting);
   $("review-count").classList.toggle("hidden", !waiting);
   $("users-btn").classList.toggle("hidden", !isSuper());
   $("studio-btn").classList.toggle("hidden", !canEditSite());
   $("notifications-btn").classList.toggle("hidden", !isApproved());
   const unread = state.notifications.filter((n) => !n.letto).length;
-  $("notifications-count").textContent = unread;
+  setText($("notifications-count"), unread);
   $("notifications-count").classList.toggle("hidden", !unread);
-  /* Altro esiste solo se contiene almeno un'azione (ospite: niente Altro);
-     il suo badge somma revisione in attesa + avvisi non letti. */
-  const hasSecondary = canModerate() || isSuper() || isApproved();
+  /* Altro esiste solo se contiene almeno un'azione: su telefono contiene
+     sempre Filtri/categoria/Installa app (anche da ospite); sopra i 640px
+     solo con azioni secondarie. Badge = revisione in attesa + avvisi. */
+  const hasSecondary = isMobileHeader() || canModerate() || isSuper() || isApproved();
   $("more-btn")?.classList.toggle("hidden", !hasSecondary);
   if (!hasSecondary && moreMenuOpen) setMoreMenu(false);
   const moreBadge = $("more-count");
   if (moreBadge) {
-    moreBadge.textContent = waiting + unread;
+    setText(moreBadge, waiting + unread);
     moreBadge.classList.toggle("hidden", !(waiting + unread));
   }
   $("status-filter").classList.toggle("hidden", !canModerate());
@@ -1100,11 +1218,13 @@ function renderChromeButtons() {
     const label = state.profile?.nome || state.user.email;
     const role = state.profile ? state.profile.ruolo + (state.profile.approvato ? "" : " · in attesa") : "";
     const short = String(label).split("@")[0].split(" ")[0];
-    authBtn.innerHTML = icon("user") + `<span class="ic-label auth-name">${escapeHtml(short)}</span>`;
+    const authHtml = icon("user") + `<span class="ic-label auth-name">${escapeHtml(short)}</span>`;
+    if (authBtn._html !== authHtml) { authBtn._html = authHtml; authBtn.innerHTML = authHtml; }
     authBtn.title = label + (role ? " (" + role + ")" : "");
     authBtn.setAttribute("aria-label", "Account: " + authBtn.title);
   } else {
-    authBtn.innerHTML = iconBtn("user", "Accedi");
+    const authHtml = iconBtn("user", "Accedi");
+    if (authBtn._html !== authHtml) { authBtn._html = authHtml; authBtn.innerHTML = authHtml; }
     authBtn.title = "Accedi / Registrati";
     authBtn.setAttribute("aria-label", "Accedi o registrati");
   }
@@ -1118,14 +1238,24 @@ function renderChromeButtons() {
     ft.classList.toggle("has-dot", Boolean(anyFilterActive));
     ft.setAttribute("aria-expanded", String(state.filtersOpen));
   }
+  /* Su telefono Filtri/categoria stanno nel menu: segnala sul bottone
+     Altro se un filtro secondario e' attivo (se non c'e' gia' il badge). */
+  const moreBtn = $("more-btn");
+  if (moreBtn) {
+    const secondaryFilterActive = Object.values(state.filters).some(Boolean) ||
+      state.onlyBookmarks ||
+      (($("category-filter").value || "tutte") !== "tutte");
+    moreBtn.classList.toggle("has-dot",
+      isMobileHeader() && secondaryFilterActive && !(waiting + unread));
+  }
   document.querySelectorAll("[data-bottom-tab]").forEach((b) =>
     b.classList.toggle("active", b.dataset.bottomTab === state.bottomTab));
   /* Barra inferiore: da ospite l'ingresso si chiama Accedi (login/registrazione) */
   const profiloLabel = document.querySelector('[data-bottom-tab="profilo"] .ic-label');
-  if (profiloLabel) profiloLabel.textContent = state.user ? "Profilo" : "Accedi";
+  setText(profiloLabel, state.user ? "Profilo" : "Accedi");
   const bnBadge = $("bottom-notifications-count");
   if (bnBadge) {
-    bnBadge.textContent = unread;
+    setText(bnBadge, unread);
     bnBadge.classList.toggle("hidden", !unread);
   }
   renderEditBanner();
@@ -1205,10 +1335,10 @@ function renderEditBanner() {
     mk("panel", "Pannello", state.layersOpen ? "btn-yellow" : "btn-alt",
       () => { state.layersOpen = !state.layersOpen; state.layersCollapsed = false; renderAll(); });
     mk("eye", "Anteprima", "btn-alt",
-      () => { state.previewDraft = true; state.editing = false; renderAll(); });
+      () => { state.previewDraft = true; state.editing = false; state.layersOpen = false; renderAll(); });
   } else {
     mk("pencil", "Modifica", "btn-yellow",
-      () => { state.previewDraft = false; state.editing = true; renderAll(); });
+      () => { state.previewDraft = false; state.editing = true; state.layersOpen = false; renderAll(); });
     mk("send", "Pubblica", "btn-primary", publishSite);
     mk("x", "Chiudi", "btn-alt", () => { state.previewDraft = false; renderAll(); });
   }
@@ -1324,11 +1454,12 @@ function workCard(t) {
   const card = document.createElement("article");
   card.className = "work-card";
   const cover = coverMedia(c);
+  const chips = metaChips(c);
   card.innerHTML = `
     <div class="work-media" data-open>
       ${cover.tipo === "video"
-        ? `<video src="${escapeHtml(safeUrl(cover.src))}" muted preload="metadata"></video>`
-        : cover.src ? `<img src="${escapeHtml(safeUrl(cover.src))}" alt="${escapeHtml(c.titolo || "")}" loading="lazy" />` : ""}
+        ? `<video src="${escapeHtml(safeUrl(cover.src))}" muted playsinline preload="metadata"></video>`
+        : cover.src ? `<img src="${escapeHtml(safeUrl(cover.src))}" alt="${escapeHtml(c.titolo || "")}" loading="lazy" decoding="async" fetchpriority="low" />` : ""}
       ${t.in_evidenza ? `<span class="tag tag-yellow featured-flag">${icon("star")} In evidenza</span>` : ""}
     </div>
     <div class="work-body">
@@ -1336,7 +1467,7 @@ function workCard(t) {
       ${canEditTutorial(t) || canModerate() ? statusTag(t) : ""}</div>
       <h3 data-open>${escapeHtml(c.titolo || "Senza titolo")}</h3>
       <p class="work-desc">${escapeHtml(c.descrizione || "")}</p>
-      ${metaChips(c) ? `<div class="row">${metaChips(c)}</div>` : ""}
+      ${chips ? `<div class="row">${chips}</div>` : ""}
       ${(m.materiali.length || m.tecniche.length)
         ? `<div class="row">${[...m.materiali.slice(0, 2), ...m.tecniche.slice(0, 2)]
             .map((x) => `<span class="tag">${escapeHtml(x)}</span>`).join("")}</div>` : ""}
@@ -1421,7 +1552,7 @@ function applyBlockStyle(sec, blk, idx) {
 }
 let revealObserver = null;
 function observeReveal(el) {
-  if (state.editing || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  if (state.editing || prefersReducedMotion()) {
     el.classList.add("in"); return;
   }
   el.classList.add("reveal");
@@ -1521,10 +1652,10 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261224x" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261224ac" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? `<video class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" muted loop playsinline preload="metadata"></video>`
-        : `<img class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" alt="${escapeHtml(sl.titolo || "")}" ${i ? 'loading="lazy"' : ""} />`;
+        : `<img class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" alt="${escapeHtml(sl.titolo || "")}" decoding="async" ${i ? 'loading="lazy" fetchpriority="low"' : 'fetchpriority="high"'} />`;
     const hint = sl.kind === "opera" ? "Tocca per aprire l'opera"
       : sl.kind === "admin" ? (sl.tipo === "video" ? "Tocca per guardare il video" : "Tocca per ingrandire")
       : "Tocca per vedere i tutorial";
@@ -1548,21 +1679,27 @@ function renderHeroCarousel() {
   slides.forEach((sl, i) => track.appendChild(makeSlide(sl, i, false)));
   if (multi) track.appendChild(makeSlide(slides[0], 0, true));
   root.appendChild(track);
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduced = prefersReducedMotion();
   let index = 0, pos = multi ? 1 : 0, paused = false, settleTimer = null;
   const dots = document.createElement("div");
   dots.className = "hero-dots";
+  const slideEls = [...track.querySelectorAll(".hero-slide")];
+  const realSlide = (i) => slideEls.find((s) => !s.dataset.clone && Number(s.dataset.index) === i);
+  let paintedIndex = -1;
   const paint = (animate) => {
     track.style.transition = animate && !reduced ? "" : "none";
     track.style.transform = `translate3d(${-pos * 100}%, 0, 0)`;
-    track.querySelectorAll(".hero-slide").forEach((s) => {
-      const isActive = !s.dataset.clone && Number(s.dataset.index) === index;
-      s.classList.toggle("active", isActive);
-      const v = s.querySelector("video");
-      if (v) { if (isActive) v.play().catch(() => {}); else v.pause(); }
-    });
-    dots.querySelectorAll("button").forEach((d, i) =>
-      d.classList.toggle("active", i === index));
+    if (paintedIndex !== index) {
+      const prev = realSlide(paintedIndex), cur = realSlide(index);
+      prev?.classList.remove("active");
+      prev?.querySelector("video")?.pause();
+      cur?.classList.add("active");
+      cur?.querySelector("video")?.play().catch(() => {});
+      const dotEls = dots.children;
+      dotEls[paintedIndex]?.classList.remove("active");
+      dotEls[index]?.classList.add("active");
+      paintedIndex = index;
+    }
     const cur = slides[index];
     if (cur) root.setAttribute("aria-label",
       "Foto e opere in evidenza: " + (cur.titolo || "") +
@@ -1672,6 +1809,10 @@ function renderHeroCarousel() {
              t: Date.now(), slide: slideEl ? Number(slideEl.dataset.index) : index };
     paused = true;
   });
+  const paintDrag = rafCoalesce((dx) => {
+    track.style.transition = "none";
+    track.style.transform = `translate3d(calc(${-pos * 100}% + ${dx}px), 0, 0)`;
+  });
   root.addEventListener("pointermove", (e) => {
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
@@ -1682,10 +1823,10 @@ function renderHeroCarousel() {
     drag.dy = dy;
     if (!drag.horizontal) return;
     drag.dx = dx;
-    track.style.transition = "none";
-    track.style.transform = `translate3d(calc(${-pos * 100}% + ${dx}px), 0, 0)`;
+    paintDrag(dx);
   });
   const endDrag = (e) => {
+    paintDrag.cancel();
     if (!drag) return;
     const d = drag;
     drag = null;
@@ -2012,6 +2153,7 @@ function renderDrawer(t, previewContent) {
   const passi = contentSteps(c);
   const totalSteps = passi.length;
   const doneSteps = [...progress].filter((i) => i < totalSteps).length;
+  const chips = metaChips(c);
   drawer.innerHTML = `
     <div class="drawer-head">
       <span class="row"><span class="tag tag-yellow">${escapeHtml(cat.label)}</span>
@@ -2030,7 +2172,7 @@ function renderDrawer(t, previewContent) {
       <p class="mono small muted">Autore: ${authorClickable(c)
         ? `<button type="button" class="author-link" data-author>${escapeHtml(c.autore)}</button>`
         : escapeHtml(c.autore || (c.firma === "anonimo" ? "Anonimo" : "—"))}</p>
-      ${metaChips(c) ? `<div class="row">${metaChips(c)}</div>` : ""}</div>
+      ${chips ? `<div class="row">${chips}</div>` : ""}</div>
       ${(m.sicurezza || siteSafety) ? `<div class="safety-box" role="note">
         <strong>${icon("shield")} Sicurezza</strong>
         ${m.sicurezza ? `<p>${escapeHtml(m.sicurezza)}</p>` : ""}
@@ -2119,11 +2261,12 @@ function renderDrawer(t, previewContent) {
   if (editBtn) editBtn.onclick = () => { closeDrawer(); openTutorialEditor(t.id); };
   const drawerBody = drawer.querySelector(".drawer-body");
   const drawerBar = drawer.querySelector("[data-drawer-progress]");
-  drawerBody.onscroll = () => {
+  const paintDrawerProgress = rafCoalesce(() => {
     const max = drawerBody.scrollHeight - drawerBody.clientHeight;
-    if (drawerBar) drawerBar.style.width =
-      (max > 0 ? Math.min(100, drawerBody.scrollTop / max * 100) : 0) + "%";
-  };
+    if (drawerBar) drawerBar.style.transform =
+      `scaleX(${max > 0 ? Math.min(1, drawerBody.scrollTop / max) : 0})`;
+  });
+  drawerBody.onscroll = paintDrawerProgress;
   const authorBtn = drawer.querySelector("[data-author]");
   if (authorBtn) authorBtn.onclick = () => openAuthorPage(c.autore);
   drawer.querySelector("[data-print]").onclick = () => printTutorial(t, c);
@@ -2294,7 +2437,7 @@ async function toggleFeatured(t) {
 async function shareTutorial(t) {
   const c = contentOf(t);
   const url = t.pubblico ? exhibitionUrl(t.id) : location.href.split("#")[0];
-  const data = { title: c.titolo || "Sculpture Lab",
+  const data = { title: c.titolo || activeConfig().nome_sito,
     text: (c.titolo || "Opera") + " · " + activeConfig().nome_sito, url };
   if (navigator.share) {
     try { await navigator.share(data); return; }
@@ -2387,6 +2530,20 @@ function openExhibition(id) {
   });
   window.scrollTo({ top: 0 });
 }
+let qrLibPromise = null;
+function loadQrLib() {
+  if (typeof qrcode === "function") return Promise.resolve();
+  if (!qrLibPromise) {
+    qrLibPromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js";
+      s.onload = resolve;
+      s.onerror = () => { qrLibPromise = null; reject(new Error("libreria QR non caricata")); };
+      document.head.appendChild(s);
+    });
+  }
+  return qrLibPromise;
+}
 function drawQr(canvas, text) {
   let qr = null, lastErr = null;
   for (const type of [0, 5, 6, 7, 8, 10, 12, 16, 20]) {
@@ -2416,8 +2573,9 @@ function openQr(t) {
       <button type="button" class="btn btn-yellow" data-download>${icon("image")}<span>PNG</span></button>
       <button type="button" class="btn btn-alt" data-print>${icon("printer")}<span>Stampa</span></button>
     </div>`;
-  try { drawQr(body.querySelector("#qr-canvas"), url); }
-  catch (e) { toast("QR non generato: " + e.message); }
+  loadQrLib()
+    .then(() => drawQr(body.querySelector("#qr-canvas"), url))
+    .catch((e) => toast("QR non generato: " + e.message));
   body.querySelector("[data-open-guide]").onclick = () => {
     closeModal(); location.hash = "#esposizione=" + encodeURIComponent(t.id);
   };
@@ -2448,7 +2606,7 @@ function applyLb() {
   $("lightbox-img").style.transform = `translate(${lb.x}px,${lb.y}px) scale(${lb.scale})`;
   $("lightbox-viewport").classList.toggle("zoomed", lb.scale > 1);
 }
-function setLbScale(s, cx, cy) {
+function setLbScale(s, cx, cy, defer) {
   const prev = lb.scale;
   lb.scale = Math.min(5, Math.max(1, s));
   if (lb.scale === 1) { lb.x = 0; lb.y = 0; }
@@ -2458,7 +2616,7 @@ function setLbScale(s, cx, cy) {
     lb.x = cx - (cx - lb.x) * k;
     lb.y = cy - (cy - lb.y) * k;
   }
-  applyLb();
+  if (defer) scheduleLb(); else applyLb();
 }
 function showLbImage(i) {
   if (!lb.group.length) return;
@@ -2486,6 +2644,7 @@ function closeLightbox() {
   document.body.classList.remove("lightbox-open");
   lb.pointers.clear();
 }
+const scheduleLb = rafCoalesce(() => applyLb());
 function initLightbox() {
   const vp = $("lightbox-viewport");
   document.querySelectorAll(".lb-zoom").forEach((b) =>
@@ -2536,9 +2695,9 @@ function initLightbox() {
       const [a, b] = [...lb.pointers.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
       const [cx, cy] = lb.pinchMid || [0, 0];
-      setLbScale(lb.pinchScale * d / lb.pinchDist, cx, cy);
+      setLbScale(lb.pinchScale * d / lb.pinchDist, cx, cy, true);
     } else if (lb.pointers.size === 1 && lb.scale > 1) {
-      lb.x += dx; lb.y += dy; applyLb();
+      lb.x += dx; lb.y += dy; scheduleLb();
     }
   });
   const endPointer = (e) => {
@@ -2627,7 +2786,6 @@ function openAuth() {
     </div>
     <div class="row">
       <button type="button" class="btn btn-primary" data-submit>Accedi</button>
-      <button type="button" class="btn btn-yellow" data-google>G · Google</button>
     </div>`;
   const tabs = body.querySelectorAll("[data-tab]");
   const submit = body.querySelector("[data-submit]");
@@ -2645,8 +2803,6 @@ function openAuth() {
     submit.disabled = true;
     const submitLabel = submit.textContent;
     submit.textContent = mode === "register" ? "Registrazione…" : "Accesso in corso…";
-    const googleBtn = body.querySelector("[data-google]");
-    if (googleBtn) googleBtn.disabled = true;
     try {
       if (mode === "register") {
         const nome = body.querySelector("[data-nome]").value.trim();
@@ -2684,14 +2840,6 @@ function openAuth() {
     } catch (e) { toast("Errore: " + e.message); }
     submit.disabled = false;
     submit.textContent = submitLabel;
-    if (googleBtn) googleBtn.disabled = false;
-  };
-  body.querySelector("[data-google]").onclick = async () => {
-    const { error } = await state.sb.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: location.href.split("#")[0] }
-    });
-    if (error) toast("Google: " + error.message + " (provider da abilitare in Supabase).");
   };
 }
 /* Uscita affidabile: mai bloccata da rete lenta/errori.
@@ -4102,7 +4250,8 @@ async function enterSiteEditing() {
       ? normalizeConfig(data.config) : clone(state.sitePublic);
   }
   state.editing = true; state.previewDraft = false;
-  state.layersOpen = innerWidth > 820; state.layersCollapsed = false;
+  /* Solo la barra in basso: il pannello si apre con "Pannello" o selezionando. */
+  state.layersOpen = false; state.layersCollapsed = false;
   await claimEditLock();
   renderAll();
   toast("Modalità modifica attiva.");
@@ -4261,8 +4410,9 @@ function selectBlock(id) {
   }
   if (blk.bloccato && !isSuper()) { toast("Elemento bloccato."); return; }
   state.selectedBlockId = id;
-  if (innerWidth > 820) { state.layersOpen = true; state.layersCollapsed = false; }
-  renderBlocks(); renderQuickBar();
+  /* Selezionare un elemento apre il pannello (su ogni schermo). */
+  state.layersOpen = true; state.layersCollapsed = false;
+  renderBlocks(); renderQuickBar(); renderEditBanner();
 }
 function mutateDraft(fn, save) {
   pushUndo(); fn(); renderAll();
@@ -4729,8 +4879,8 @@ function enableResize(sec, blk, handle) {
     sec.style.zIndex = "60";
     document.body.classList.add("dragging", "resizing");
     try { handle.setPointerCapture(e.pointerId); } catch (_) { /* ignora */ }
-    const move = (ev) => {
-      const dx = ev.clientX - startX, dy = ev.clientY - startY;
+    const move = rafCoalesce((clientX, clientY) => {
+      const dx = clientX - startX, dy = clientY - startY;
       const larghezza = Math.max(30, Math.min(100,
         Math.round((startWpx + dx) / containerW * 100)));
       let scala;
@@ -4747,9 +4897,11 @@ function enableResize(sec, blk, handle) {
       moved = true;
       applySize(larghezza, scala);
       chip.textContent = `${larghezza}% · ${scala.toFixed(2)}×`;
-    };
+    });
+    const onMove = (ev) => move(ev.clientX, ev.clientY);
     const up = () => {
-      handle.removeEventListener("pointermove", move);
+      move.flush();
+      handle.removeEventListener("pointermove", onMove);
       handle.removeEventListener("pointerup", up);
       handle.removeEventListener("pointercancel", up);
       document.body.classList.remove("dragging", "resizing");
@@ -4758,7 +4910,7 @@ function enableResize(sec, blk, handle) {
       sec.style.zIndex = prevZ;
       if (moved) { scheduleSaveDraft(); renderBlocks(); renderQuickBar(); }
     };
-    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointermove", onMove);
     handle.addEventListener("pointerup", up);
     handle.addEventListener("pointercancel", up);
   });
@@ -4796,18 +4948,20 @@ function enableDrag(sec, blk) {
     document.body.classList.add("dragging");
     canvas.classList.add("grid-snap");
     try { sec.setPointerCapture(e.pointerId); } catch (_) { /* ignora */ }
-    const move = (ev) => {
-      const nx = snap(origX + ev.clientX - startX, minX, maxX);
-      const ny = snap(origY + ev.clientY - startY, minY, maxY);
+    const move = rafCoalesce((clientX, clientY) => {
+      const nx = snap(origX + clientX - startX, minX, maxX);
+      const ny = snap(origY + clientY - startY, minY, maxY);
       if (nx === (blk.x || 0) && ny === (blk.y || 0)) return;
       if (!undoPushed) { pushUndo(); undoPushed = true; }
       moved = true;
       blk.x = nx; blk.y = ny;
       sec.style.transform = `translate3d(${nx}px,${ny}px,0)`;
       chip.textContent = `x ${nx} · y ${ny}`;
-    };
+    });
+    const onMove = (ev) => move(ev.clientX, ev.clientY);
     const up = () => {
-      sec.removeEventListener("pointermove", move);
+      move.flush();
+      sec.removeEventListener("pointermove", onMove);
       sec.removeEventListener("pointerup", up);
       sec.removeEventListener("pointercancel", up);
       document.body.classList.remove("dragging");
@@ -4817,7 +4971,7 @@ function enableDrag(sec, blk) {
       sec.style.zIndex = prevZ;
       if (moved) { scheduleSaveDraft(); renderBlocks(); renderQuickBar(); }
     };
-    sec.addEventListener("pointermove", move);
+    sec.addEventListener("pointermove", onMove);
     sec.addEventListener("pointerup", up);
     sec.addEventListener("pointercancel", up);
   };
@@ -4968,7 +5122,7 @@ function openAdvancedPanel(blk) {
 async function openStudio(tab) {
   if (!canEditSite()) return;
   if (!state.siteDraft) await enterSiteEditing();
-  else if (!state.editing) { state.editing = true; state.layersOpen = true; await claimEditLock(); renderAll(); }
+  else if (!state.editing) { state.editing = true; state.layersOpen = false; await claimEditLock(); renderAll(); }
   const { body, card } = openModal("Studio · " + activeConfig().nome_sito, "yellow");
   const tabs = document.createElement("div");
   tabs.className = "tabs";
@@ -5019,7 +5173,7 @@ function renderCarouselAdmin(body, cfg) {
       row.innerHTML = `
         ${item.tipo === "video"
           ? `<video class="carousel-admin-thumb" src="${escapeHtml(safeUrl(item.src))}" controls muted preload="metadata" playsinline title="Anteprima video"></video>`
-          : `<img class="carousel-admin-thumb" src="${escapeHtml(safeUrl(item.src))}" alt="" loading="lazy" />`}
+          : `<img class="carousel-admin-thumb" src="${escapeHtml(safeUrl(item.src))}" alt="" loading="lazy" decoding="async" fetchpriority="low" />`}
         <span class="carousel-admin-fields">
           <small class="media-caption">${icon("check")} Caricato ✓${item.nome ? " · " + escapeHtml(item.nome) : ""}</small>
           <input type="text" data-car-titolo value="${escapeHtml(item.titolo || "")}"
@@ -5132,7 +5286,7 @@ function renderStudioSite(body) {
   const apply = () => {
     if (!isSuper()) return;
     pushUndo();
-    cfg.nome_sito = body.querySelector("[data-nome]").value.trim() || "Sculpture Lab";
+    cfg.nome_sito = migrateSiteName(body.querySelector("[data-nome]").value);
     cfg.tema = body.querySelector("[data-tema]").value;
     cfg.font = body.querySelector("[data-font]").value;
     cfg.colori = {
@@ -5484,7 +5638,7 @@ function renderStudioBackup(body) {
     const blob = new Blob([JSON.stringify(backup(), null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "sculpture-lab-backup-" + Date.now() + ".json";
+    a.download = "laboratorio-casorati-backup-" + Date.now() + ".json";
     a.click();
     URL.revokeObjectURL(a.href);
     if (state.user) {

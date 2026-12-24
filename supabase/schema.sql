@@ -1,4 +1,4 @@
--- Sculpture Lab — schema Supabase unificato
+-- Laboratorio Casorati — schema Supabase unificato
 -- Eseguire nel SQL Editor di Supabase. Script idempotente: può essere rieseguito.
 -- Sostituisce i vecchi setup.sql / media.
 
