@@ -4,16 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sculpture Lab — Laboratorio di Scultura</title>
-  <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Google Fonts for Bauhaus, Memphis & Experimental Typography -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
     href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Syne:wght@700;800&family=JetBrains+Mono:wght@400;600;700&family=Inter:wght@400;600;700&family=Playfair+Display:wght@700;900&display=swap"
     rel="stylesheet"
   />
-  <!-- Optional Supabase JS SDK v2 -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     /* =========================================================================
@@ -26,9 +23,9 @@
       --text-ink: #111111;
       --text-muted: #4a463d;
       --border-ink: #111111;
-      --accent-primary: #e62e2d; /* Bauhaus Vermilion */
-      --accent-secondary: #ffd400; /* Bauhaus Cadmium Yellow */
-      --accent-tertiary: #1d4ed8; /* Bauhaus Cobalt Blue */
+      --accent-primary: #e62e2d;
+      --accent-secondary: #ffd400;
+      --accent-tertiary: #1d4ed8;
       --shadow-hard: 5px 5px 0px #111111;
       --shadow-hard-sm: 3px 3px 0px #111111;
       --shadow-hard-lg: 8px 8px 0px #111111;
@@ -78,7 +75,7 @@
       overflow-x: hidden;
     }
 
-    /* Lock page scroll while dragging an individual element/block */
+    /* Prevent whole-page scroll or shift during isolated element/block drag */
     body.is-dragging-element {
       overflow: hidden !important;
       touch-action: none !important;
@@ -413,7 +410,6 @@
             <span id="exh-author-tag" class="border-2 border-[var(--border-ink)] bg-[var(--bg-alt)] px-2.5 py-0.5 font-mono-lab text-xs font-bold"></span>
           </div>
 
-          <!-- High-legibility Italian exhibition title & description -->
           <h1 id="exh-title-it" class="font-display-exp text-3xl font-extrabold leading-tight sm:text-5xl lg:text-6xl"></h1>
           <p id="exh-desc-it" class="text-base leading-relaxed text-[var(--text-ink)] sm:text-xl"></p>
           <p id="exh-note-it" class="border-l-4 border-[var(--accent-tertiary)] pl-3 font-mono-lab text-xs sm:text-sm text-[var(--text-muted)]"></p>
@@ -429,7 +425,6 @@
        MAIN STUDIO SHELL
        ===================================================================== -->
   <div id="main-studio-shell">
-    <!-- Top Header & Navigation -->
     <header class="no-print sticky top-0 z-40 border-b-[3.5px] border-[var(--border-ink)] bg-[var(--bg-surface)] px-3 py-2.5 sm:px-6">
       <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5">
         <div class="flex flex-wrap items-center gap-3">
@@ -463,7 +458,6 @@
             class="border-2 border-[var(--border-ink)] bg-[var(--bg-canvas)] px-2 py-1.5 font-mono-lab text-xs font-bold text-[var(--text-ink)]"
           ></select>
 
-          <!-- Undo button for instant step-back -->
           <button
             id="undo-action-btn"
             type="button"
@@ -634,8 +628,7 @@
   </div>
 
   <!-- =====================================================================
-       SIDE DETAIL DRAWER (Preserves scroll position, steps, media, QR,
-       like/bookmark/comment)
+       SIDE DETAIL DRAWER
        ===================================================================== -->
   <div id="drawer-backdrop" class="drawer-backdrop"></div>
   <aside id="detail-drawer" class="side-drawer" role="dialog" aria-modal="true">
@@ -812,8 +805,7 @@
   </div>
 
   <!-- =====================================================================
-       STUDIO MANAGEMENT MODAL (Procreate-style Layer List + Gear Settings,
-       Palettes, 10 Versions, Announcements, Users, Logs & JSON, Supabase)
+       STUDIO MANAGEMENT MODAL
        ===================================================================== -->
   <div id="studio-modal" class="modal-backdrop" role="dialog" aria-modal="true">
     <div class="modal-card max-w-4xl">
@@ -836,7 +828,7 @@
   </div>
 
   <!-- =====================================================================
-       ACCOUNT / AUTH MODAL (Enforces Email + Password login/registration)
+       ACCOUNT / AUTH MODAL (Strict Email + Password Verification)
        ===================================================================== -->
   <div id="auth-modal" class="modal-backdrop" role="dialog" aria-modal="true">
     <div class="modal-card max-w-lg">
@@ -924,10 +916,9 @@
       "use strict";
 
       const SUPER_ADMIN_EMAIL = "fernandozhiyu.zhu@gmail.com";
-      const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB
-      const STORAGE_KEY = "sculpture_lab_v3_state";
+      const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+      const STORAGE_KEY = "sculpture_lab_v4_state";
 
-      /* Category symbols inspired by portfolio/studio taxonomy */
       const CATEGORY_META = {
         gesso: { sym: "△", it: "Gesso", en: "Plaster" },
         filo: { sym: "◈", it: "Filo & Armatura", en: "Wire & Armature" },
@@ -935,16 +926,12 @@
         assemblaggio: { sym: "○", it: "Assemblaggio", en: "Assemblage" }
       };
 
-      /* Color palettes inspired by Bauhaus / Memphis / Portfolio presets */
       const PALETTE_PRESETS = [
         { id: "bauhaus-primary", name: "Bauhaus Rosso/Giallo", primary: "#e62e2d", secondary: "#ffd400", tertiary: "#1d4ed8" },
         { id: "memphis-cobalt", name: "Memphis Blu/Giallo", primary: "#1d4ed8", secondary: "#ffd400", tertiary: "#e62e2d" },
         { id: "atelier-ochre", name: "Atelier Ocra/Grafite", primary: "#c2410c", secondary: "#facc15", tertiary: "#0f766e" }
       ];
 
-      /* =====================================================================
-         BAUHAUS & MEMPHIS SVG ILLUSTRATIONS
-         ===================================================================== */
       function makeArtSvg(palette, mode, caption) {
         const [bg, a, b, ink] = palette;
         let geo = "";
@@ -972,9 +959,6 @@
         return "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg);
       }
 
-      /* =====================================================================
-         DICTIONARY (Default Italian + English Toggle)
-         ===================================================================== */
       const COPY = {
         it: {
           searchPlaceholder: "Cerca opera, tecnica, materiale...",
@@ -1096,9 +1080,6 @@
         }
       };
 
-      /* =====================================================================
-         INITIAL DATA STATE (With password hashes for real login)
-         ===================================================================== */
       function simpleHash(str) {
         let h = 2166136261;
         for (let i = 0; i < str.length; i++) {
@@ -1700,9 +1681,6 @@
         return false;
       }
 
-      /* =====================================================================
-         TOAST & CONFIRMATION MODAL
-         ===================================================================== */
       function showToast(msg) {
         const stack = document.getElementById("toast-stack");
         const el = document.createElement("div");
@@ -1736,9 +1714,6 @@
         confirmCallback = null;
       }
 
-      /* =====================================================================
-         PAGE & 10-VERSION SNAPSHOT HISTORY
-         ===================================================================== */
       function getCurrentPage() {
         return appState.pages.find((p) => p.id === appState.activePageId) || appState.pages[0];
       }
@@ -2769,7 +2744,7 @@
       }
 
       /* =====================================================================
-         ACCOUNT / AUTH MODAL (Enforces Email + Password)
+         ACCOUNT / AUTH MODAL (Strict Email + Password Verification)
          ===================================================================== */
       function openAuthModal() {
         const modal = document.getElementById("auth-modal");
@@ -2873,7 +2848,7 @@
               return;
             }
             if (!passVal || passVal.length < 6) {
-              showToast(isIt ? "Inserisci una password (almeno 6 caratteri)." : "Enter a password (at least 6 characters).");
+              showToast(isIt ? "Password obbligatoria (almeno 6 caratteri)." : "Password required (at least 6 characters).");
               return;
             }
 
@@ -2900,11 +2875,11 @@
 
             const passHash = simpleHash(passVal);
             const isSuper = emailRaw === SUPER_ADMIN_EMAIL.toLowerCase();
-            let existing = appState.users.find((u) => u.email.toLowerCase() === emailRaw);
+            const existing = appState.users.find((u) => u.email.toLowerCase() === emailRaw);
 
             if (mode === "register") {
               if (existing) {
-                showToast(isIt ? "Email già registrata: usa Accedi." : "Email already registered: use Sign In.");
+                showToast(isIt ? "Email già registrata: usa Accedi e inserisci la password." : "Email already registered: use Sign In with your password.");
                 return;
               }
               const newUser = {
@@ -2929,23 +2904,23 @@
             }
 
             if (!existing) {
-              showToast(isIt ? "Account non trovato. Registrati prima o verifica email/password." : "Account not found. Register first or check credentials.");
+              showToast(isIt ? "Account non trovato. Registrati prima con email e password." : "Account not found. Register first with email and password.");
               return;
             }
-            if (existing.passwordHash && existing.passwordHash !== passHash && !isSuper) {
-              showToast(isIt ? "Password non valida." : "Invalid password.");
+
+            /* Strict password check: reject if wrong password or missing hash */
+            if (!existing.passwordHash || existing.passwordHash !== passHash) {
+              showToast(isIt ? "Password errata: accesso negato." : "Incorrect password: sign-in denied.");
               return;
             }
-            if (!existing.passwordHash) {
-              existing.passwordHash = passHash;
-            }
+
             if (isSuper) {
               existing.role = "super_admin";
               existing.status = "approved";
             }
 
             appState.currentUser = existing;
-            appendLog("LOGIN_USER", `Signed in ${emailRaw} with password.`);
+            appendLog("LOGIN_USER", `Signed in ${emailRaw} with verified password.`);
             persistState(false);
             modal.classList.remove("open");
             renderAll();
@@ -2972,7 +2947,7 @@
       }
 
       /* =====================================================================
-         STUDIO MODAL TABS (Procreate-style Layer List + Gear Settings + Palettes)
+         STUDIO MODAL TABS (Single-column Procreate-style Layer List + Gear)
          ===================================================================== */
       let currentStudioTab = "layout";
       let activeLayerGearId = null;
@@ -3187,7 +3162,6 @@
             renderStudioTab();
           };
 
-          /* Single-column Procreate-style layer list with per-item gear settings */
           const blkList = document.getElementById("st-blocks-list");
           page.blocks.forEach((b, idx) => {
             const r = document.createElement("div");
@@ -3200,7 +3174,6 @@
             gearB.type = "button";
             gearB.className = "bh-btn bg-[var(--accent-secondary)] px-2 py-0.5 text-[11px] text-[#111111]";
             gearB.textContent = "⚙";
-            gearB.title = isIt ? "Impostazioni livello" : "Layer settings";
             gearB.onclick = () => {
               activeLayerGearId = activeLayerGearId === b.id ? null : b.id;
               renderLayerGearPanel(b);
@@ -3742,7 +3715,6 @@
         return card;
       }
 
-      /* Isolated pointer dragging on a single block: never scrolls or shifts the whole site */
       function enableBlockDrag(sectionEl, blk) {
         if (!appState.dragModeEnabled || !canEditArbitrarily() || blk.locked) return;
         sectionEl.style.cursor = "grab";
