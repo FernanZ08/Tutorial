@@ -2,15 +2,15 @@
    Strategia: network-first per la shell statica (mai versioni vecchie bloccate),
    cache solo come fallback offline. Le richieste a Supabase e a domini esterni
    NON vengono mai intercettate né salvate in cache. */
-const CACHE = "laboratorio-casorati-shell-v39";
+const CACHE = "laboratorio-casorati-shell-v40";
 const SHELL = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
   "./manifest.webmanifest",
-  "./icon.svg?v=20261224am",
-  "./logo-casorati.svg?v=20261224am"
+  "./icon.svg?v=20261224an",
+  "./logo-casorati.svg?v=20261224an"
 ];
 
 self.addEventListener("install", (event) => {

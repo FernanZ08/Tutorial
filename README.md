@@ -223,7 +223,8 @@ come un'app. 安装后点主屏幕上的 Laboratorio Casorati 图标即可全屏
   parallelo): due video insieme saturavano decoder/memoria e il
   secondo non partiva. Su desktop restano due corsie video. Le
   anteprime video in attesa non caricano decoder (icona + nome +
-  progresso; miniatura a upload finito). Un file fallito aspetta **Riprova / Elimina** nella sua
+  progresso; miniatura a upload finito); i video vanno su 2 corsie
+  anche su iPad. Un file fallito aspetta **Riprova / Elimina** nella sua
   scheda senza bloccare gli altri, e i risultati si inseriscono
   nell'ordine di scelta. **Una Fase può contenere più foto e più
   video insieme** (`passi[].media` è un array in ordine; i vecchi
@@ -233,49 +234,46 @@ come un'app. 安装后点主屏幕上的 Laboratorio Casorati 图标即可全屏
   può spostare prima/dopo o togliere; nel dettaglio i media della
   fase si vedono in ordine. Nell'editor sito solo le foto
   consecutive diventano galleria.
-- **Upload veloci**: le foto (PNG inclusi) vengono compresse nel browser
-  prima dell'invio (max 1280 px, WebP/JPEG qualità 0.8; la scheda mostra
-  es. "PNG 4.2 MB → WEBP 280 KB (−93%)"), i video oltre 6 MB usano
-  l'upload resumable TUS di Supabase
-  (pezzi da 6 MB in sequenza — misura fissa di Supabase, non
-  parallelizzabili sullo stesso file — con ripresa automatica), la
-  scheda mostra inviati/totale, velocità e tempo mancante stimato, e
-  ogni file ha cache lunga
-  (1 anno, nome unico) per ridurre traffico e consumo di quota.
-- **Compressione video (qualità e audio prima di tutto)**: i video
-  oltre 8 MB o con lato lungo oltre 1280 px vengono ricodificati nel
-  browser prima dell'invio (max 720p, circa 1,38 Mbps video, meno a
-  risoluzioni minori, audio 80 kbps; WebM/VP9 o MP4/H.264 su Safari;
-  un video da 40 s diventa circa 7,3 MB). **L'audio non si perde
-  mai**: il contesto audio viene sbloccato al tocco dell'utente
-  (su iPad Safari un contesto creato fuori dal gesto resta sospeso
-  ed era la causa dei video muti); se nessuna via garantisce una
-  traccia audio viva, la compressione viene saltata e si carica
-  **l'originale con il suono**, con avviso chiaro nella scheda
-  ("compressione saltata per conservare l'audio"). La scheda dice
-  sempre "audio conservato ✓" oppure che è stato caricato
-  l'originale. **I video già caricati senza audio restano muti:
-  vanno ricaricati** (l'audio perso in compressione non è
-  recuperabile dal file online).
+- **Upload a qualità intatta (predefinito)**: foto e video fino a
+  **50 MB** partono come **file originali, byte per byte** — niente
+  ricodifica, niente ridimensionamento: risoluzione, bitrate e
+  audio restano quelli di partenza, e non si aspetta più la
+  compressione in tempo reale prima dell'invio (un video da 40 s
+  non richiede più ~40 s di ricodifica). La scheda lo dichiara:
+  "originale, qualità intatta". La velocità si cerca solo sul
+  trasporto: upload resumable TUS oltre 6 MB (pezzi da 6 MB in
+  sequenza — misura fissa di Supabase, chunk più grandi o paralleli
+  sullo stesso file non sono supportati) con **ripresa anche dopo
+  Riprova** dall'ultimo byte confermato, più file in parallelo
+  (foto max 3, video 2 corsie anche su iPad, perché senza
+  ricodifica non c'è decoder da saturare), token di sessione
+  condiviso/deduplicato e connessione scaldata mentre si scelgono
+  i file, cache lunga (1 anno, nome unico) a upload finito.
+  **Limite onesto**: nessun trucco supera la banda in salita
+  dell'utente — un originale da 40 MB su linea lenta richiede il
+  suo tempo (la scheda mostra velocità e tempo mancante); e gli
+  originali consumano più spazio/quota (Storage gratuito circa
+  1 GB: ~25 video da 40 MB lo riempiono). Remux senza ricodifica
+  (.mov → .mp4 stessi codec) valutato: non riduce i byte, quindi
+  non accelera.
+- **Solo oltre 50 MB si comprime**: 50 MB è il tetto gratuito
+  Supabase per file (bucket e piano), oltre il quale il server
+  rifiuta l'upload. Solo lì foto/video vengono ricodificati nel
+  browser per rientrare nel limite (video max 720p, circa
+  1,38 Mbps + audio 80 kbps, **audio mai perso**: se non è
+  garantito si rinuncia e l'errore lo spiega; un sorgente fino a
+  200 MB può rientrare). La scheda dichiara sempre questa fase.
   *Perché non transcodifica in background / WebCodecs?* Il piano
-  gratuito Supabase non offre transcodifica server-side, e fingere
-  il contrario sarebbe scorretto. WebCodecs (VideoEncoder/
-  AudioEncoder) su iPad Safari ha supporto incompleto e richiederebbe
-  librerie di demux/mux MP4 aggiuntive: rischio concreto di file
-  muti o illeggibili, quindi non è la via scelta. La via affidabile
-  e gratuita è questa: originale intatto quando l'audio non è
-  garantito, altrimenti 720p con audio conservato.
-  Comprimere e caricare lo stesso file insieme non è affidabile:
-  la ricodifica produce pezzi senza dimensione finale nota, mentre
-  l'upload resumable vuole la lunghezza totale alla creazione, e in
-  caso di errore serve il ripiego sull'originale; la pipeline è tra
-  file diversi, vedi Caricamento in blocco),
-  uno alla volta, con progresso e annullamento nella scheda di anteprima
-  (es. "Video 42 MB → WEBM 6.5 MB (−85%)"). La ricodifica avviene in
-  tempo reale (un video da 1 minuto richiede circa 1 minuto, senza
-  chiudere la pagina); se il browser non la supporta o fallisce, viene
-  caricato l'originale con un avviso. Un video sorgente fino a 200 MB
-  può rientrare nel limite di 50 MB dopo la compressione.
+  gratuito Supabase non offre transcodifica server-side, e
+  WebCodecs su iPad Safari ha supporto incompleto con rischio di
+  file muti/illeggibili: non è la via scelta.
+  **I video già caricati senza audio restano muti: vanno
+  ricaricati** (ora partono originali, con il suono).
+- **Annulla che annulla davvero**: in qualunque fase — in attesa
+  nelle corsie, in coda di compressione, in compressione, in
+  attesa di rete o in invio — **Annulla** ferma subito (XHR
+  abortito, scheda rimossa, stato "annullato" nel riepilogo senza
+  contare come errore) e libera la corsia per i file dietro.
 
 - **Scheda informazioni opera**: nel dettaglio, una scheda unificata
   con icona + piccola etichetta + valore: Autore, Classe, Anno

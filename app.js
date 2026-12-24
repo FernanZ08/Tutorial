@@ -477,7 +477,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261224am";
+const APP_VERSION = "20261224an";
 async function checkForNewVersion() {
   if (!location.protocol.startsWith("http")) return;
   try {
@@ -1770,7 +1770,7 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261224am" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261224an" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? `<video class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" muted loop playsinline preload="metadata"></video>`
         : `<img class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" alt="${escapeHtml(sl.titolo || "")}" decoding="async" ${i ? 'loading="lazy" fetchpriority="low"' : 'fetchpriority="high"'} />`;
@@ -3187,13 +3187,23 @@ function openReviewQueue() {
 }
 
 /* ================= Upload con progresso reale ================= */
-/* Compressione aggressiva prima dell'upload (gratis, nel browser):
-   - PNG fotografici (anche <900 KB) NON partono più originali: diventano
-     WebP (trasparenza conservata) o JPEG se WebP non è codificabile.
-   - Lato massimo 1280 px, qualità 0.8: una foto da 4 MB scende in genere
-     a 150-350 KB, quindi l'upload è ~10x più veloce e consuma meno quota.
-   - JPEG/WebP già piccoli (<=250 KB e <=1280 px) non vengono ricodificati.
-   - GIF animate e PNG minuscoli (icone, <=60 KB) restano originali. */
+/* POLITICA PREDEFINITA: QUALITÀ INTATTA, NESSUNA RICODIFICA.
+   Foto e video fino a 50 MB partono come file ORIGINALI, byte per
+   byte: risoluzione, bitrate, audio e metadati restano quelli di
+   partenza. La velocità si cerca solo sul trasporto (upload
+   resumable TUS con ripresa anche dopo Riprova, più file in
+   parallelo, token/connessione scaldati in anticipo, niente
+   getSession() ripetuti), mai abbassando la qualità.
+   Limite onesto: nessun trucco supera la banda in salita
+   dell'utente: un originale da 40 MB su una linea lenta richiede
+   il suo tempo; in cambio non si aspetta più la ricodifica in
+   tempo reale prima dell'invio.
+   prepareImage/prepareVideo restano SOLO come ripiego per file
+   oltre 50 MB, il tetto gratuito Supabase (bucket e piano): lì
+   senza ridurre il file l'upload è proprio rifiutato, e la
+   scheda lo dice chiaramente. Remux senza ricodifica (es.
+   .mov -> .mp4 stessi codec) valutato e scartato: non riduce i
+   byte da inviare, quindi non accelera nulla. */
 const IMG_MAX_EDGE = 1280;
 const IMG_QUALITY = 0.8;
 async function decodeImage(file) {
@@ -3300,9 +3310,11 @@ async function prepareImageInner(file) {
   return info;
 }
 async function compressImage(file) { return (await prepareImage(file)).file; }
-/* Compressione video nel browser (gratis, prima dell'upload):
-   - Solo se serve: file >8 MB oppure lato lungo >1280 px (e solo se
-     il risparmio atteso supera il 20%).
+/* Compressione video nel browser: SOLO ripiego oltre 50 MB.
+   - Fino a 50 MB il video parte originale, senza ricodifica e
+     senza attesa di analisi/compressione: qualità e audio intatti.
+   - Oltre 50 MB (tetto gratuito Supabase) serve rientrare nel
+     limite: ricodifica come sotto, dichiarata nella scheda.
    - Ricodifica in tempo reale con canvas.captureStream + MediaRecorder:
      massimo 720p (lato lungo 1280, lato corto 720), circa 1,38 Mbps
      video (meno a risoluzioni minori) + 80 kbps audio: qualità buona
@@ -3333,10 +3345,8 @@ async function compressImage(file) { return (await prepareImage(file)).file; }
    "Comprimi e carica insieme" sullo stesso file non è affidabile
    qui: MediaRecorder produce pezzi senza dimensione finale nota,
    mentre l'upload resumable di Supabase vuole la lunghezza totale
-   alla creazione; e se la ricodifica fallisce si deve poter
-   ripiegare sull'originale. La pipeline si fa tra file diversi:
-   mentre un video si comprime, le foto e il video precedente
-   (già compresso) si caricano in parallelo (vedi uploadFiles). */
+   alla creazione. Per gli originali diretti il problema non
+   esiste: lunghezza nota subito, invio immediato e resumable. */
 const VIDEO_COMPRESS_MIN_BYTES = 8 * 1024 * 1024;
 const VIDEO_MAX_LONG_EDGE = 1280;
 const VIDEO_MAX_SHORT_EDGE = 720;
@@ -3359,6 +3369,9 @@ const prepareVideoCache = new WeakMap();
 let videoCompressChain = Promise.resolve();
 let videoCompressActive = 0;
 function queueVideoCompression(task, preview) {
+  if (preview?.cancelled) {
+    return Promise.reject(new Error("Caricamento annullato."));
+  }
   if (videoCompressActive > 0) {
     /* videoCompressActive conta chi comprime + chi aspetta: la
        posizione in coda è quel numero (1 = prossimo a partire). */
@@ -3366,9 +3379,24 @@ function queueVideoCompression(task, preview) {
       videoCompressActive + "): un video alla volta, le foto intanto partono…");
   }
   videoCompressActive++;
-  const run = videoCompressChain.then(task, task);
+  const guarded = () => {
+    if (preview?.cancelled) throw new Error("Caricamento annullato.");
+    return task();
+  };
+  const run = videoCompressChain.then(guarded, guarded);
   videoCompressChain = run.catch(() => {});
-  return run.finally(() => { videoCompressActive--; });
+  const dec = () => { videoCompressActive--; };
+  run.then(dec, dec);
+  if (!preview?.onCancel) return run;
+  /* Annulla anche mentre aspetta in coda: chi chiama si libera
+     subito (corsia/scheda), il task in coda quando arriva il suo
+     turno vede cancelled e esce senza comprimere. */
+  let unsub = null;
+  const raced = Promise.race([run, new Promise((_, reject) => {
+    unsub = preview.onCancel(() =>
+      reject(new Error("Caricamento annullato.")));
+  })]);
+  return raced.finally(() => unsub?.());
 }
 async function prepareVideo(file, preview, onProgress) {
   if (prepareVideoCache.has(file)) return prepareVideoCache.get(file);
@@ -3434,7 +3462,7 @@ function promiseWithTimeout(promise, ms, label) {
         Math.round(ms / 1000) + " s)")), ms))
   ]);
 }
-function loadVideoForTranscode(file) {
+function loadVideoForTranscode(file, preview) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const video = document.createElement("video");
@@ -3451,11 +3479,18 @@ function loadVideoForTranscode(file) {
       cleanup(); video.remove(); URL.revokeObjectURL(url);
       reject(new Error("metadati video non letti entro 20 s"));
     }, 20000);
+    let unsub = null;
     function cleanup() {
       clearTimeout(timer);
+      unsub?.(); unsub = null;
       video.onloadedmetadata = null;
       video.onerror = null;
     }
+    /* Annulla subito anche in attesa dei metadati (fino a 20 s). */
+    unsub = preview?.onCancel(() => {
+      cleanup(); video.remove(); URL.revokeObjectURL(url);
+      reject(new Error("Caricamento annullato."));
+    });
     video.onloadedmetadata = () => { cleanup(); resolve({ video, url }); };
     video.onerror = () => {
       cleanup(); video.remove(); URL.revokeObjectURL(url);
@@ -3484,7 +3519,7 @@ async function prepareVideoInner(file, preview, onProgress) {
       throw new Error("MediaRecorder/captureStream non disponibili " +
         "in questo browser");
     }
-    const loaded = await loadVideoForTranscode(file);
+    const loaded = await loadVideoForTranscode(file, preview);
     video = loaded.video; objectUrl = loaded.url;
     if (preview?.cancelled) throw new Error("Caricamento annullato.");
     const srcW = video.videoWidth || 0, srcH = video.videoHeight || 0;
@@ -3503,9 +3538,11 @@ async function prepareVideoInner(file, preview, onProgress) {
     const videoBitrate = videoTargetBitrate(width, height, duration, file.size);
     const estimated = duration > 0
       ? Math.round((videoBitrate + VIDEO_AUDIO_BITRATE) / 8 * duration) : 0;
-    /* La ricodifica è in tempo reale: se il risparmio atteso è sotto
-       il 20% non vale la pena far aspettare l'utente. */
-    if (estimated && estimated >= file.size * 0.8) {
+    /* Qui si arriva solo oltre 50 MB: se il risultato stimato
+       rientra nel limite si comprime comunque; si salta solo se
+       resterebbe oltre il limite (attesa inutile). */
+    if (estimated && estimated > MAX_UPLOAD_BYTES &&
+        estimated >= file.size * 0.8) {
       info.note = "Video " + formatFileSize(file.size) +
         " · già leggero, nessuna compressione";
       return info;
@@ -3903,7 +3940,7 @@ function createUploadPreview(file, batchInfo) {
       <span class="upload-card-name" title="${escapeHtml(file.name || "file")}">${escapeHtml(file.name || "file")}</span>
       <span class="upload-card-meta" data-up-meta>${batchTag}${formatFileSize(file.size)} · ${isVideo ? "Video" : isImage ? "Foto" : "File"}</span>
       <span class="progress-track"><span class="progress-bar" data-up-bar style="width:0%"></span></span>
-      <span class="upload-card-status" data-up-status>${batchInfo ? (isVideo && batchInfo.total > 1 ? "In attesa: i video si caricano uno alla volta…" : "In attesa di partire…") : "Preparazione…"}</span>
+      <span class="upload-card-status" data-up-status>${batchInfo ? (isVideo && batchInfo.total > 1 ? "In attesa di partire…" : "In attesa di partire…") : "Preparazione…"}</span>
       <span class="upload-card-actions">
         <button type="button" class="btn btn-sm btn-yellow hidden" data-up-retry>${icon("refresh")}<span>Riprova</span></button>
         <button type="button" class="btn btn-sm btn-alt" data-up-cancel>${icon("x")}<span>Annulla</span></button>
@@ -3920,7 +3957,7 @@ function createUploadPreview(file, batchInfo) {
   let startedAt = Date.now();
   let baseStatus = batchInfo
     ? (isVideo && batchInfo.total > 1
-        ? "In attesa: i video si caricano uno alla volta…"
+        ? "In attesa di partire…"
         : "In attesa di partire…")
     : "Preparazione…";
   let elapsedTimer = null;
@@ -3934,12 +3971,45 @@ function createUploadPreview(file, batchInfo) {
   };
   const stopElapsed = () => { clearInterval(elapsedTimer); elapsedTimer = null; };
   startElapsed();
+  const cancelListeners = [];
   const preview = {
     card,
     cancelled: false,
+    started: false,
     xhr: null,
+    /* Chi aspetta (coda compressione, metadati, invio) si sveglia
+       subito all'annullamento, senza polling né attese. */
+    onCancel(fn) {
+      if (preview.cancelled) { try { fn(); } catch (_) {} return () => {}; }
+      cancelListeners.push(fn);
+      return () => {
+        const i = cancelListeners.indexOf(fn);
+        if (i >= 0) cancelListeners.splice(i, 1);
+      };
+    },
+    requestCancel() {
+      if (preview.cancelled) return;
+      preview.cancelled = true;
+      stopElapsed();
+      card.dataset.state = "cancelled";
+      bar.classList.remove("progress-indeterminate");
+      status.textContent = "Annullato";
+      retryBtn.classList.add("hidden");
+      cancelBtn.classList.add("hidden");
+      closeBtn.classList.add("hidden");
+      try { preview.xhr?.abort(); } catch (_) {}
+      for (const fn of cancelListeners.splice(0)) {
+        try { fn(); } catch (_) {}
+      }
+      /* Mai partito (in coda nelle corsie): la scheda sparisce
+         subito; la corsia, quando arriva, lo salta. Se è in corso
+         ci pensa uploadMedia a rimuoverla appena si ferma. */
+      if (!preview.started) preview.remove();
+      refreshUploadTray();
+    },
     setMeta(text) { if (meta && text) meta.textContent = batchTag + text; },
     setStatus(text) {
+      if (preview.cancelled) return;
       card.dataset.state = "uploading";
       baseStatus = text;
       status.textContent = text;
@@ -3950,6 +4020,7 @@ function createUploadPreview(file, batchInfo) {
       refreshUploadTray();
     },
     setProgress(pct, label, extra) {
+      if (preview.cancelled) return;
       const p = Math.max(0, Math.min(100, Math.round(pct || 0)));
       card.dataset.state = "uploading";
       bar.classList.remove("progress-indeterminate");
@@ -3963,6 +4034,7 @@ function createUploadPreview(file, batchInfo) {
       refreshUploadTray();
     },
     setDone(media) {
+      if (preview.cancelled) return;
       stopElapsed();
       card.dataset.state = "done";
       bar.classList.remove("progress-indeterminate");
@@ -3986,6 +4058,7 @@ function createUploadPreview(file, batchInfo) {
       refreshUploadTray();
     },
     setError(err) {
+      if (preview.cancelled) return;
       stopElapsed();
       card.dataset.state = "error";
       bar.classList.remove("progress-indeterminate");
@@ -4007,32 +4080,61 @@ function createUploadPreview(file, batchInfo) {
       refreshUploadTray();
     }
   };
-  retryBtn.onclick = () => { choiceResolve?.("retry"); choiceResolve = null; };
+  retryBtn.onclick = () => {
+    preview.cancelled = false;
+    choiceResolve?.("retry"); choiceResolve = null;
+  };
   closeBtn.onclick = () => {
     if (choiceResolve) { choiceResolve("delete"); choiceResolve = null; }
     else preview.remove();
   };
-  cancelBtn.onclick = () => {
-    preview.cancelled = true;
-    status.textContent = "Annullamento…";
-    try { preview.xhr?.abort(); } catch (_) {}
-  };
+  cancelBtn.onclick = () => preview.requestCancel();
   box?.querySelector("[data-up-list]")?.appendChild(card);
   card.scrollIntoView({ block: "nearest" });
   refreshUploadTray();
   return preview;
 }
-/* Token di sessione in cache: niente getSession() ripetuto per ogni file. */
+/* Token di sessione in cache e deduplicato: file in parallelo
+   condividono UNA getSession(), poi il token si riusa fino a un
+   minuto dalla scadenza vera (niente richieste di sessione a ogni
+   file, niente attese tra un file e l'altro). */
 let cachedToken = { value: "", until: 0 };
+let tokenInFlight = null;
 async function authToken() {
   if (cachedToken.value && Date.now() < cachedToken.until) return cachedToken.value;
-  const { data } = await state.sb.auth.getSession();
-  const token = data.session?.access_token;
-  if (!token) throw new Error("Sessione scaduta: accedi di nuovo.");
-  const exp = (data.session.expires_at || 0) * 1000;
-  cachedToken = { value: token, until: Math.min(exp - 60000, Date.now() + 5 * 60000) };
-  return token;
+  if (tokenInFlight) return tokenInFlight;
+  tokenInFlight = (async () => {
+    const { data } = await state.sb.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) throw new Error("Sessione scaduta: accedi di nuovo.");
+    const exp = (data.session.expires_at || 0) * 1000;
+    cachedToken = { value: token,
+      until: exp > Date.now() + 120000 ? exp - 60000 : Date.now() + 5 * 60000 };
+    return token;
+  })().finally(() => { tokenInFlight = null; });
+  return tokenInFlight;
 }
+function invalidateAuthToken() { cachedToken = { value: "", until: 0 }; }
+/* Scalda token + connessione verso lo Storage mentre l'utente
+   sceglie/trascina i file: al primo byte non si paga handshake
+   TLS/HTTP2 né attesa di sessione. Throttle 30 s. */
+let uploadWarmedAt = 0;
+function warmUploadConnection() {
+  authToken().catch(() => {});
+  const now = Date.now();
+  if (now - uploadWarmedAt < 30000) return;
+  uploadWarmedAt = now;
+  try {
+    const ref = new URL(SUPABASE_URL).hostname.split(".")[0];
+    const link = document.createElement("link");
+    link.rel = "preconnect";
+    link.href = "https://" + ref + ".storage.supabase.co";
+    link.crossOrigin = "anonymous";
+    document.head.appendChild(link);
+    setTimeout(() => link.remove(), 10000);
+  } catch (_) {}
+}
+document.addEventListener("dragenter", warmUploadConnection, { passive: true });
 /* Velocità + tempo stimato dai byte reali inviati: finestra scorrevole
    degli ultimi ~5 s (la velocità in salita oscilla molto, la media da
    inizio file darebbe un ETA sbagliato). Mostra anche inviati/totale. */
@@ -4069,6 +4171,9 @@ function speedTracker(onProgress, total) {
 const STORAGE_CACHE = "public, max-age=31536000, immutable";
 function xhrSend(method, url, headers, body, preview, onBytes) {
   return new Promise((resolve, reject) => {
+    if (preview?.cancelled) {
+      return reject(new Error("Caricamento annullato."));
+    }
     const xhr = new XMLHttpRequest();
     if (preview) preview.xhr = xhr;
     xhr.open(method, url);
@@ -4093,17 +4198,25 @@ async function uploadRest(processed, path, token, preview, onProgress) {
     "Cache-Control": STORAGE_CACHE
   }, processed, preview, track);
   if (xhr.status < 200 || xhr.status >= 300) {
-    throw new Error("Upload fallito (" + xhr.status + "): " + xhr.responseText.slice(0, 160));
+    const err = new Error("Upload fallito (" + xhr.status + "): " + xhr.responseText.slice(0, 160));
+    err.status = xhr.status;
+    throw err;
   }
 }
 /* Upload resumable TUS per file grandi (>6 MB, quasi sempre video):
-   pezzi da 6 MB (misura fissa imposta da Supabase) inviati in sequenza:
-   il protocollo TUS conferma un offset alla volta, quindi i pezzi dello
-   stesso file NON possono andare in parallelo né essere più grandi.
-   Se la rete cade si riprende dall'ultimo byte confermato. La vera
-   leva sulla lentezza in salita è comprimere di più (vedi bitrate) e
-   far partire più file insieme (uploadFiles, max 3). */
+   pezzi da 6 MB (misura fissa imposta da Supabase: chunk più grandi
+   o paralleli sullo stesso file non sono supportati, la
+   concatenazione TUS non è offerta) inviati in sequenza con offset
+   confermato a ogni pezzo. Se la rete cade si riprende dall'ultimo
+   byte confermato; l'indirizzo di ripresa resta in memoria per
+   quel file, così anche Riprova dopo un errore continua da dove
+   si era arrivati invece di ricominciare da zero (su una linea
+   lenta è il risparmio più grande). File diversi vanno in
+   parallelo (uploadFiles). Nessun chunking supera la banda in
+   salita: rende solo l'attesa senza sprechi né riavvii. */
 const TUS_CHUNK = 6 * 1024 * 1024;
+const tusResumeCache = new WeakMap(); /* file -> { path, location } */
+const uploadPathCache = new WeakMap(); /* file -> path (stesso oggetto al Riprova) */
 function tusMetadata(obj) {
   return Object.entries(obj).map(([k, v]) => {
     const bytes = new TextEncoder().encode(String(v));
@@ -4111,7 +4224,7 @@ function tusMetadata(obj) {
     return k + " " + btoa(bin);
   }).join(",");
 }
-async function uploadTus(processed, path, token, preview, onProgress) {
+async function uploadTus(processed, path, token, preview, onProgress, file) {
   const ref = new URL(SUPABASE_URL).hostname.split(".")[0];
   const endpoint = "https://" + ref + ".storage.supabase.co/storage/v1/upload/resumable";
   const headers = {
@@ -4120,25 +4233,46 @@ async function uploadTus(processed, path, token, preview, onProgress) {
     "x-upsert": "true",
     "Tus-Resumable": "1.0.0"
   };
-  const create = await xhrSend("POST", endpoint, {
-    ...headers,
-    "Upload-Length": String(processed.size),
-    "Upload-Metadata": tusMetadata({
-      bucketName: "media", objectName: path,
-      contentType: mediaMime(processed),
-      cacheControl: "31536000"
-    })
-  }, null, preview, null);
-  if (create.status < 200 || create.status >= 300) {
-    throw new Error("Upload fallito (" + create.status + "): " + create.responseText.slice(0, 160));
-  }
-  let location = create.getResponseHeader("Location");
-  if (!location) throw new Error("Upload fallito: risposta senza indirizzo di ripresa.");
-  if (location.startsWith("/")) location = new URL(endpoint).origin + location;
   const track = speedTracker(onProgress, processed.size);
-  let offset = 0, failures = 0;
+  let location = "", offset = 0, failures = 0;
+  /* Ripresa da un tentativo precedente dello stesso file (Riprova):
+     chiedi al server l'offset confermato e continua da lì. */
+  const saved = file ? tusResumeCache.get(file) : null;
+  if (saved && saved.path === path && saved.location) {
+    location = saved.location;
+    try {
+      const head = await xhrSend("HEAD", location, headers, null, preview, null);
+      if (head.status === 404 || head.status === 410) { location = ""; offset = 0; }
+      else {
+        const confirmed = parseInt(head.getResponseHeader("Upload-Offset"), 10);
+        if (Number.isFinite(confirmed)) offset = Math.min(confirmed, processed.size);
+      }
+    } catch (_) { /* rete incerta: il loop sotto riprova/riprende */ }
+    if (offset > 0) track(offset);
+  }
+  if (!location) {
+    const create = await xhrSend("POST", endpoint, {
+      ...headers,
+      "Upload-Length": String(processed.size),
+      "Upload-Metadata": tusMetadata({
+        bucketName: "media", objectName: path,
+        contentType: mediaMime(processed),
+        cacheControl: "31536000"
+      })
+    }, null, preview, null);
+    if (create.status < 200 || create.status >= 300) {
+      const err = new Error("Upload fallito (" + create.status + "): " + create.responseText.slice(0, 160));
+      err.status = create.status;
+      throw err;
+    }
+    location = create.getResponseHeader("Location");
+    if (!location) throw new Error("Upload fallito: risposta senza indirizzo di ripresa.");
+    if (location.startsWith("/")) location = new URL(endpoint).origin + location;
+    if (file) tusResumeCache.set(file, { path, location });
+  }
   while (offset < processed.size) {
     if (preview?.cancelled) {
+      if (file) tusResumeCache.delete(file);
       xhrSend("DELETE", location, headers, null, null, null).catch(() => {});
       throw new Error("Caricamento annullato.");
     }
@@ -4151,7 +4285,9 @@ async function uploadTus(processed, path, token, preview, onProgress) {
       }, chunk, preview, (loaded) => track(offset + loaded));
       if (res.status === 409) throw new Error("offset");
       if (res.status < 200 || res.status >= 300) {
-        throw new Error("Upload fallito (" + res.status + "): " + res.responseText.slice(0, 160));
+        const err = new Error("Upload fallito (" + res.status + "): " + res.responseText.slice(0, 160));
+        err.status = res.status;
+        throw err;
       }
       const confirmed = parseInt(res.getResponseHeader("Upload-Offset"), 10);
       offset = Number.isFinite(confirmed) ? confirmed : offset + chunk.size;
@@ -4162,6 +4298,7 @@ async function uploadTus(processed, path, token, preview, onProgress) {
       if (++failures > 5) throw e;
       /* Chiedi al server quanti byte ha davvero e riprendi da lì. */
       await new Promise((r) => setTimeout(r, failures * 1500));
+      if (preview?.cancelled) throw new Error("Caricamento annullato.");
       try {
         const head = await xhrSend("HEAD", location, headers, null, preview, null);
         const confirmed = parseInt(head.getResponseHeader("Upload-Offset"), 10);
@@ -4169,6 +4306,7 @@ async function uploadTus(processed, path, token, preview, onProgress) {
       } catch (_) { /* riprova il pezzo */ }
     }
   }
+  if (file) tusResumeCache.delete(file);
   track(processed.size);
 }
 async function uploadMediaOnce(file, onProgress, preview) {
@@ -4180,76 +4318,123 @@ async function uploadMediaOnce(file, onProgress, preview) {
       (file.type ? ", " + file.type : ", tipo non dichiarato") +
       "): usa immagini o video.");
   }
-  /* Un video oltre 50 MB può ancora rientrare dopo la compressione:
-     il limite si applica al file effettivamente caricato. */
-  if (!isVideo && file.size > MAX_UPLOAD_BYTES) {
-    throw new Error("File oltre il limite di 50 MB.");
-  }
   if (isVideo && file.size > VIDEO_MAX_SOURCE_BYTES) {
     throw new Error("Video oltre 200 MB: riducilo prima di caricarlo.");
   }
-  let processed = file;
-  if (isVideo) {
-    preview?.setStatus("Fase 1 di 2 · Analisi video (durata e risoluzione)…");
+  /* QUALITÀ INTATTA: fino a 50 MB parte l'originale, byte per byte,
+     senza analisi né ricodifica (niente attesa di compressione in
+     tempo reale). Solo oltre 50 MB — tetto gratuito Supabase, oltre
+     il quale il server rifiuta il file — si ricodifica per
+     rientrare nel limite, e la scheda lo dichiara. */
+  let processed = file, fitNote = "";
+  if (preview) preview.twoPhase = false;
+  if (file.size > MAX_UPLOAD_BYTES && isVideo) {
+    if (preview) preview.twoPhase = true;
+    preview?.setStatus("Video oltre 50 MB (limite gratuito) · " +
+      "Fase 1 di 2 · Compressione per rientrare nel limite…");
     const prepared = await prepareVideo(file, preview, onProgress);
-    processed = prepared.file;
-    preview?.setMeta(prepared.note ||
-      formatFileSize(file.size) + " · Video" +
-      (processed.size > TUS_CHUNK ? " · ripresa automatica se cade la rete" : ""));
-  } else {
-    preview?.setStatus("Compressione foto…");
+    processed = prepared.file; fitNote = prepared.note || "";
+    preview?.setMeta(fitNote);
+  } else if (file.size > MAX_UPLOAD_BYTES) {
+    if (preview) preview.twoPhase = true;
+    preview?.setStatus("Foto oltre 50 MB (limite gratuito) · " +
+      "compressione per rientrare nel limite…");
     onProgress?.(2, "Compressione");
     const prepared = await prepareImage(file);
-    processed = prepared.file;
-    preview?.setMeta(prepared.note ||
-      formatFileSize(processed.size) + " · Foto già leggera, nessuna compressione");
+    processed = prepared.file; fitNote = prepared.note || "";
+    preview?.setMeta(fitNote);
+  } else {
+    preview?.setMeta((isVideo ? "Video " : "Foto ") +
+      formatFileSize(file.size) + " · originale, qualità intatta" +
+      (file.size > TUS_CHUNK ? " · ripresa automatica se cade la rete" : ""));
   }
   if (preview?.cancelled) throw new Error("Caricamento annullato.");
   if (processed.size > MAX_UPLOAD_BYTES) {
-    throw new Error(isVideo
-      ? "Video ancora oltre 50 MB dopo la compressione: accorcialo o riducilo."
-      : "File oltre il limite di 50 MB.");
+    throw new Error((isVideo
+      ? "Video ancora oltre 50 MB: è il limite gratuito per file; " +
+        "accorcialo o comprimilo prima di caricarlo."
+      : "File oltre il limite gratuito di 50 MB.") +
+      (fitNote ? " (" + fitNote + ")" : ""));
   }
-  const token = await authToken();
+  let token = await authToken();
   if (preview?.cancelled) throw new Error("Caricamento annullato.");
-  const safeName = Date.now() + "-" + Math.random().toString(36).slice(2, 8) + "-" +
-    processed.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-  const path = state.user.id + "/" + safeName;
-  /* Fase 2 subito visibile con la dimensione da inviare, anche prima
-     del primo byte (creazione TUS / handshake). */
+  /* Stesso path al Riprova: l'upload resumable può riprendere
+     dall'offset confermato invece di ripartire da zero. */
+  let path = uploadPathCache.get(file);
+  if (!path) {
+    const safeName = Date.now() + "-" + Math.random().toString(36).slice(2, 8) + "-" +
+      processed.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    path = state.user.id + "/" + safeName;
+    uploadPathCache.set(file, path);
+  }
+  /* Invio subito visibile con la dimensione, anche prima del
+     primo byte (creazione TUS / handshake). */
   onProgress?.(0, "Caricamento", "0 B / " + formatFileSize(processed.size));
-  if (processed.size > TUS_CHUNK) await uploadTus(processed, path, token, preview, onProgress);
-  else await uploadRest(processed, path, token, preview, onProgress);
+  const send = (tok) => processed.size > TUS_CHUNK
+    ? uploadTus(processed, path, tok, preview, onProgress, file)
+    : uploadRest(processed, path, tok, preview, onProgress);
+  try {
+    await send(token);
+  } catch (e) {
+    /* Token scaduto a metà: rinnova una volta e riprova (TUS
+       riprende dall'offset, REST riparte: stesso path, upsert). */
+    if (e?.status !== 401 || preview?.cancelled) throw e;
+    invalidateAuthToken();
+    token = await authToken();
+    await send(token);
+  }
   return { tipo: isVideo ? "video" : "image", nome: file.name,
            src: SUPABASE_URL + "/storage/v1/object/public/media/" + path };
 }
 async function uploadMedia(file, onProgress, existingPreview, opts) {
   const preview = existingPreview || createUploadPreview(file);
+  preview.started = true;
+  /* Annullato mentre era in coda nelle corsie: salta subito,
+     senza partire (prima il flag veniva azzerato e l'annullamento
+     in attesa non funzionava mai). */
+  if (preview.cancelled) {
+    preview.remove();
+    throw new Error("Caricamento annullato.");
+  }
   const isVideoFile = mediaKind(file) === "video";
   if (isVideoFile && !opts?.batch) {
     toast("Caricamento video iniziato: segui la scheda Caricamenti.");
   }
-  /* Scalda token/connessione mentre il video si comprime: alla fase
-     di invio non si aspetta la sessione. */
-  authToken().catch(() => {});
+  /* Scalda token/connessione: all'invio non si aspetta la sessione. */
+  warmUploadConnection();
   for (;;) {
-    preview.cancelled = false;
     preview.restartTimer?.();
     preview.setProgress(0, "Preparazione");
+    let unsubCancel = null;
     try {
-      const media = await uploadMediaOnce(file, (pct, label, extra) => {
-        const phase = label === "Compressione video"
-          ? "Fase 1 di 2 · Compressione video"
-          : label === "Caricamento" && isVideoFile
-            ? "Fase 2 di 2 · Caricamento video" : label;
-        preview.setProgress(pct, phase, extra);
-        onProgress?.(pct, phase || file.name, extra);
-      }, preview);
+      /* Gara con l'annullamento: in qualunque fase (coda,
+         compressione, attesa rete/backoff, invio) la scheda si
+         chiude e la corsia si libera subito; sotto, XHR abortito
+         e controlli cancelled fermano il lavoro vero. */
+      const media = await Promise.race([
+        uploadMediaOnce(file, (pct, label, extra) => {
+          const phase = label === "Compressione video"
+            ? "Fase 1 di 2 · Compressione video"
+            : label === "Caricamento" && isVideoFile
+              ? (preview.twoPhase
+                  ? "Fase 2 di 2 · Caricamento video"
+                  : "Caricamento video · originale")
+              : label;
+          preview.setProgress(pct, phase, extra);
+          onProgress?.(pct, phase || file.name, extra);
+        }, preview),
+        new Promise((_, reject) => {
+          unsubCancel = preview.onCancel(() =>
+            reject(new Error("Caricamento annullato.")));
+        })
+      ]);
+      unsubCancel?.();
       preview.setDone(media);
       if (isVideoFile && !opts?.batch) toast("Video caricato ✓");
       onProgress?.(100, file.name);
       return media;
     } catch (e) {
+      unsubCancel?.();
       if (preview.cancelled) { preview.remove(); throw e; }
       /* L'anteprima resta: l'utente riprova o elimina. In blocco, chi
          aspetta la scelta libera il posto: gli altri file partono
@@ -4296,6 +4481,7 @@ function openFilePicker(input, onFiles) {
 /* Un solo file: solo per la copertina, che è una foto sola.
    Tutti gli altri ingressi usano pickMultipleAndUpload. */
 function pickAndUpload(onProgress, kind) {
+  warmUploadConnection();
   return new Promise((resolve, reject) => {
     const input = document.createElement("input");
     input.type = "file";
@@ -4310,6 +4496,7 @@ function pickAndUpload(onProgress, kind) {
 }
 /* Scegli più foto/video insieme, misti (fasi, carosello, editor). */
 function pickMultipleAndUpload(onProgress, kind) {
+  warmUploadConnection();
   return new Promise((resolve, reject) => {
     const input = document.createElement("input");
     input.type = "file"; input.multiple = true;
@@ -4328,10 +4515,10 @@ function pickMultipleAndUpload(onProgress, kind) {
 }
 /* Caricamento in blocco, foto e video misti:
    - anteprime di TUTTI i file subito, ognuna con il suo progresso;
-   - foto in parallelo (max 3), video su 2 corsie: la compressione
-     resta in coda uno alla volta (coda globale), ma mentre un video
-     si comprime l'altro può già caricarsi e le foto non aspettano
-     dietro ai video (pipeline tra file);
+   - foto in parallelo (max 3), video su 2 corsie anche su iPad:
+     senza ricodifica non c'è decoder da saturare, è solo rete;
+     la compressione-ripiego (>50 MB) resta in coda uno alla volta
+     e le foto non aspettano dietro ai video;
    - progresso totale "completati n/totale" nella scheda e nel
      callback (barra dell'editor tutorial);
    - un file fallito aspetta Riprova/Elimina nella sua scheda senza
@@ -4350,9 +4537,9 @@ async function uploadFiles(files, onProgress) {
     createUploadPreview(f, { batchId, index: i, total: list.length }));
   const pcts = list.map(() => 0); /* % effettiva: compressione+invio */
   const extras = list.map(() => ""), labels = list.map(() => "");
-  const states = list.map(() => "attesa"); /* attesa|corso|errore|fatto|fallito */
+  const states = list.map(() => "attesa"); /* attesa|corso|errore|fatto|fallito|annullato */
   const report = () => {
-    batch.finished = states.filter((x) => x === "fatto" || x === "fallito").length;
+    batch.finished = states.filter((x) => x === "fatto" || x === "fallito" || x === "annullato").length;
     batch.failed = states.filter((x) => x === "fallito").length;
     batch.pct = Math.round(pcts.reduce((a, b) => a + b, 0) / list.length);
     renderUploadBatchSummary();
@@ -4366,11 +4553,20 @@ async function uploadFiles(files, onProgress) {
       (active >= 0 ? extras[active] : "") +
         (states.includes("errore") ? " · un file aspetta Riprova/Elimina" : ""));
   };
-  /* % di fase -> % del file: video compressione 0-50, invio 50-100;
-     foto compressione 0-10, invio 10-100. Così il totale non torna
-     indietro quando parte la fase 2. */
-  const effectivePct = (file, pct, label) => {
+  /* % di fase -> % del file. Originale diretto: la % è già quella
+     dell'invio. Solo il ripiego >50 MB ha due fasi (compressione
+     0-50, invio 50-100; foto 0-10 / 10-100), così il totale non
+     torna indietro quando parte la fase 2. */
+  /* Annullamento in attesa: riepilogo aggiornato subito, anche se
+     la corsia non è ancora arrivata a quel file. */
+  previews.forEach((pv, i) => pv.onCancel(() => {
+    if (states[i] === "attesa") {
+      states[i] = "annullato"; pcts[i] = 100; report();
+    }
+  }));
+  const effectivePct = (file, pct, label, preview) => {
     const p = Math.max(0, Math.min(100, pct || 0));
+    if (!preview?.twoPhase) return p;
     if (mediaKind(file) === "video") {
       return label && label.includes("Fase 1") ? p / 2 : 50 + p / 2;
     }
@@ -4380,13 +4576,21 @@ async function uploadFiles(files, onProgress) {
   const errors = [];
   const itemPromises = [];
   const startItem = (i) => {
+    /* Annullato mentre aspettava in corsia: salta e libera subito
+       il posto, gli altri file non restano bloccati dietro. */
+    if (previews[i].cancelled) {
+      states[i] = "annullato"; pcts[i] = 100; report();
+      const skipped = Promise.resolve();
+      itemPromises.push(skipped);
+      return skipped;
+    }
     states[i] = "corso"; report();
     let release;
     const gate = new Promise((r) => { release = r; });
     const promise = uploadMedia(list[i], (pct, label, extra) => {
       if (states[i] === "errore") states[i] = "corso"; /* Riprova premuto */
       pcts[i] = pct >= 100 && label === list[i].name ? 100
-        : effectivePct(list[i], pct, label);
+        : effectivePct(list[i], pct, label, previews[i]);
       extras[i] = extra || ""; labels[i] = label || ""; report();
     }, previews[i], {
       batch: list.length > 1,
@@ -4394,7 +4598,12 @@ async function uploadFiles(files, onProgress) {
     }).then((media) => {
       out[i] = media; states[i] = "fatto"; pcts[i] = 100; report();
     }, (e) => {
-      errors.push(e); states[i] = "fallito"; pcts[i] = 100; report();
+      if (previews[i].cancelled) {
+        states[i] = "annullato"; /* non è un errore, niente toast rosso */
+      } else {
+        errors.push(e); states[i] = "fallito";
+      }
+      pcts[i] = 100; report();
     });
     itemPromises.push(promise);
     /* Il posto si libera a fine file OPPURE quando il file fallito
@@ -4418,11 +4627,12 @@ async function uploadFiles(files, onProgress) {
   }
   report();
   /* Corsie separate: le foto non restano dietro ai video in coda.
-     Video: 2 corsie su desktop, ma su iPad/iPhone UNO alla volta
-     per intero (compressione + upload): due video insieme lì
-     saturano decoder/memoria e il secondo non parte proprio.
-     Le foto continuano in parallelo anche su iPad. */
-  const videoLanes = isAppleWebKit() ? 1 : 2;
+     Video: 2 corsie ovunque, iPad incluso — l'originale diretto
+     non decodifica nulla, due invii in parallelo riempiono meglio
+     la banda ed evitano tempi morti tra un file e l'altro (la
+     banda totale resta quella della linea: non si supera).
+     Le anteprime in attesa non creano decoder, come prima. */
+  const videoLanes = 2;
   await Promise.all([lane(imageIdx, 3), lane(videoIdx, videoLanes)]);
   await Promise.all(itemPromises); /* include eventuali Riprova */
   batch.running = false;
