@@ -1,0 +1,183 @@
+-- 1. 超级管理员自动赋权触发器增强
+create or replace function public.nuovo_utente()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  is_super boolean := (lower(coalesce(new.email, '')) = 'fernandozhiyu.zhu@gmail.com');
+begin
+  insert into public.profiles (id, email, ruolo, approvato)
+  values (
+    new.id,
+    new.email,
+    case when is_super then 'super' else 'utente' end,
+    is_super
+  )
+  on conflict (id) do update
+  set email = excluded.email,
+      ruolo = case when lower(coalesce(excluded.email, '')) = 'fernandozhiyu.zhu@gmail.com' then 'super' else profiles.ruolo end,
+      approvato = case when lower(coalesce(excluded.email, '')) = 'fernandozhiyu.zhu@gmail.com' then true else profiles.approvato end;
+  return new;
+end;
+$$;
+
+-- 2. 评论、点赞、收藏、通知、站点配置、版本历史、操作日志、编辑占用
+create table if not exists public.tutorial_comments (
+  id uuid primary key default gen_random_uuid(),
+  tutorial_id uuid not null references public.tutorials(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  autore_nome text not null default 'Utente',
+  corpo text not null,
+  creato timestamptz default now()
+);
+
+create table if not exists public.tutorial_likes (
+  tutorial_id uuid not null references public.tutorials(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  creato timestamptz default now(),
+  primary key (tutorial_id, user_id)
+);
+
+create table if not exists public.tutorial_bookmarks (
+  tutorial_id uuid not null references public.tutorials(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  creato timestamptz default now(),
+  primary key (tutorial_id, user_id)
+);
+
+create table if not exists public.notifications (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  messaggio text not null,
+  letto boolean not null default false,
+  creato timestamptz default now()
+);
+
+create table if not exists public.site_config (
+  id text primary key,
+  config jsonb not null default '{}'::jsonb,
+  aggiornato timestamptz default now()
+);
+
+create table if not exists public.site_versions (
+  id uuid primary key default gen_random_uuid(),
+  config jsonb not null,
+  autore_email text,
+  creato timestamptz default now()
+);
+
+create table if not exists public.audit_logs (
+  id uuid primary key default gen_random_uuid(),
+  attore_email text,
+  azione text not null,
+  dettaglio text,
+  creato timestamptz default now()
+);
+
+create table if not exists public.edit_locks (
+  scope text primary key,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  user_email text,
+  aggiornato timestamptz default now()
+);
+
+-- 3. 公开统计视图（不暴露敏感字段）
+create or replace view public.tutorial_stats as
+select
+  t.id as tutorial_id,
+  count(distinct l.user_id)::int as likes_count,
+  count(distinct c.id)::int as comments_count
+from public.tutorials t
+left join public.tutorial_likes l on l.tutorial_id = t.id
+left join public.tutorial_comments c on c.tutorial_id = t.id
+where t.pubblico is not null
+group by t.id;
+
+grant select on public.tutorial_stats to anon, authenticated;
+grant select on public.site_config to anon, authenticated;
+grant select, insert, delete on public.tutorial_comments to authenticated;
+grant select on public.tutorial_comments to anon;
+grant select, insert, delete on public.tutorial_likes to authenticated;
+grant select on public.tutorial_likes to anon;
+grant select, insert, delete on public.tutorial_bookmarks to authenticated;
+grant select, update on public.notifications to authenticated;
+grant insert on public.notifications to authenticated;
+grant select, insert, delete on public.site_versions to authenticated;
+grant select, insert on public.audit_logs to authenticated;
+grant select, insert, update, delete on public.edit_locks to authenticated;
+grant insert, update on public.site_config to authenticated;
+
+alter table public.tutorial_comments enable row level security;
+alter table public.tutorial_likes enable row level security;
+alter table public.tutorial_bookmarks enable row level security;
+alter table public.notifications enable row level security;
+alter table public.site_config enable row level security;
+alter table public.site_versions enable row level security;
+alter table public.audit_logs enable row level security;
+alter table public.edit_locks enable row level security;
+
+-- 策略示例
+create policy if not exists c_sel on public.tutorial_comments for select using (true);
+create policy if not exists c_ins on public.tutorial_comments for insert with check (auth.uid() = user_id and public.mio_ruolo() is not null);
+create policy c_del on public.tutorial_comments for delete using (auth.uid() = user_id or public.mio_ruolo() in ('revisore','super'));
+
+create policy if not exists l_sel on public.tutorial_likes for select using (true);
+create policy if not exists l_all on public.tutorial_likes for all using (auth.uid() = user_id and public.mio_ruolo() is not null) with check (auth.uid() = user_id and public.mio_ruolo() is not null);
+
+create policy if not exists b_all on public.tutorial_bookmarks for all using (auth.uid() = user_id and public.mio_ruolo() is not null) with check (auth.uid() = user_id and public.mio_ruolo() is not null);
+
+create policy if not exists n_sel on public.notifications for select using (auth.uid() = user_id);
+create policy if not exists n_upd on public.notifications for update using (auth.uid() = user_id);
+create policy if not exists n_ins on public.notifications for insert with check (public.mio_ruolo() in ('revisore','super'));
+
+create policy if not exists sc_sel on public.site_config for select using (true);
+create policy if not exists sc_mod on public.site_config for all using (public.mio_ruolo() in ('revisore','super')) with check (public.mio_ruolo() in ('revisore','super'));
+
+create policy if not exists sv_all on public.site_versions for all using (public.mio_ruolo() in ('revisore','super')) with check (public.mio_ruolo() in ('revisore','super'));
+create policy if not exists al_sel on public.audit_logs for select using (public.mio_ruolo() in ('revisore','super'));
+create policy if not exists al_ins on public.audit_logs for insert with check (public.mio_ruolo() is not null);
+create policy if not exists el_all on public.edit_locks for all using (public.mio_ruolo() is not null) with check (public.mio_ruolo() is not null);
+
+-- 4. 审核函数更新：通过后写入 pubblico 并通知作者；拒绝时记录理由并通知作者
+create or replace function public.modera(tid uuid, ok boolean, motivo text, contenuto jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  a text;
+  au uuid;
+  tit text;
+begin
+  if coalesce(public.mio_ruolo(), '') not in ('revisore', 'super') then
+    raise exception 'Non autorizzato';
+  end if;
+
+  select t.author_id,
+         coalesce(contenuto->>'titolo', t.bozza->>'titolo', 'Tutorial'),
+         case contenuto->>'firma'
+           when 'completo' then coalesce(nullif(p.nome, ''), p.email, 'Autore')
+           when 'nome' then coalesce(nullif(split_part(p.nome, ' ', 1), ''), 'Autore')
+           else 'Anonimo'
+         end
+    into au, tit, a
+  from public.tutorials t
+  join public.profiles p on p.id = t.author_id
+  where t.id = tid;
+
+  if ok then
+    update public.tutorials
+       set bozza = contenuto,
+           pubblico = contenuto || jsonb_build_object('autore', a),
+           stato = 'approvato',
+           nota = null
+     where id = tid;
+    insert into public.notifications (user_id, messaggio)
+    values (au, 'Il tutorial "' || tit || '" è stato approvato e pubblicato.');
+  else
+    update public.tutorials
+       set stato = 'rifiutato',
+           nota = nullif(trim(coalesce(motivo, '')), '')
+     where id = tid;
+    insert into public.notifications (user_id, messaggio)
+    values (au, 'Il tutorial "' || tit || '" è stato rifiutato.' ||
+      case when nullif(trim(coalesce(motivo, '')), '') is not null
+           then ' Motivo: ' || trim(motivo) else '' end);
+  end if;
+end;
+$$;
