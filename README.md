@@ -14,6 +14,19 @@ account approvati, revisione dei contenuti, editor visuale del sito,
 annunci programmati, opere in evidenza e guida espositiva con QR code.
 Interfaccia in italiano.
 
+## Interfaccia semplificata
+
+- Prima schermata essenziale: logo piccolo, ricerca, opere. I filtri si
+  aprono con l'icona a cursori; le azioni in alto sono icone con tooltip.
+- Il pulsante circolare **+** in basso a destra crea un nuovo tutorial
+  (solo account approvati).
+- In modalità modifica, il **pannello laterale** (sinistra/destra, larghezza
+  trascinabile, su mobile foglio inferiore) raccoglie: aggiunta elementi a
+  griglia di icone, colori sfondo/testo, icona dell'elemento, livelli con
+  mostra/nascondi e blocca/sblocca.
+- Editor tutorial: titolo, descrizione, copertina e fasi subito visibili;
+  il resto sta in **Altre opzioni**.
+
 ## Struttura
 
 - `index.html` — pagina principale

@@ -38,33 +38,25 @@
         <nav id="main-nav" class="main-nav" aria-label="Pagine"></nav>
       </div>
       <div class="header-tools">
-        <input id="search-input" type="search" placeholder="Cerca opera, tecnica, materiale…" aria-label="Cerca" />
+        <span class="search-wrap">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+          <input id="search-input" type="search" placeholder="Cerca…" aria-label="Cerca opera, tecnica, materiale" />
+        </span>
         <select id="category-filter" aria-label="Categoria"></select>
-        <select id="status-filter" class="hidden" aria-label="Stato">
-          <option value="tutti">Tutti gli stati</option>
-          <option value="approvato">Pubblicati</option>
-          <option value="attesa">In revisione</option>
-          <option value="bozza">Bozze</option>
-          <option value="rifiutato">Rifiutati</option>
-          <option value="evidenza">In evidenza</option>
-        </select>
-        <label id="mine-wrap" class="mine-wrap hidden">
-          <input id="mine-filter" type="checkbox" /> I miei
-        </label>
-        <button id="undo-btn" type="button" class="btn btn-alt hidden" title="Annulla (Ctrl+Z)">↶</button>
-        <button id="new-tutorial-btn" type="button" class="btn btn-primary hidden">+ Nuovo tutorial</button>
-        <button id="review-btn" type="button" class="btn btn-alt hidden">Revisione <span id="review-count" class="badge hidden">0</span></button>
-        <button id="users-btn" type="button" class="btn btn-alt hidden">Utenti</button>
-        <button id="studio-btn" type="button" class="btn btn-blue hidden">⚙ Studio</button>
-        <button id="notifications-btn" type="button" class="btn btn-alt hidden" aria-label="Notifiche">🔔 <span id="notifications-count" class="badge hidden">0</span></button>
-        <button id="auth-btn" type="button" class="btn btn-yellow">Accedi / Registrati</button>
-      </div>
+        <button id="filter-toggle" type="button" class="icon-btn" aria-expanded="false"
+          aria-controls="filter-bar" title="Filtri" aria-label="Filtri"></button>
+        <button id="undo-btn" type="button" class="icon-btn hidden" title="Annulla (Ctrl+Z)" aria-label="Annulla"></button>
+        <button id="review-btn" type="button" class="icon-btn hidden" title="Revisione" aria-label="Revisione"></button>
+        <button id="users-btn" type="button" class="icon-btn hidden" title="Utenti" aria-label="Utenti"></button>
+        <button id="studio-btn" type="button" class="icon-btn icon-btn-accent hidden" title="Studio" aria-label="Studio"></button>
+        <button id="notifications-btn" type="button" class="icon-btn hidden" title="Notifiche" aria-label="Notifiche"></button>
+        <button id="auth-btn" type="button" class="btn btn-yellow btn-auth" title="Accedi / Registrati" aria-label="Accedi o registrati"></button>
     </div>
-    <div class="filter-bar" aria-label="Filtri opere">
+    <div id="filter-bar" class="filter-bar collapsed" aria-label="Filtri opere">
       <label>Materiale <select id="filter-materiale"><option value="">Tutti</option></select></label>
       <label>Tecnica <select id="filter-tecnica"><option value="">Tutte</option></select></label>
       <label>Classe <select id="filter-classe"><option value="">Tutte</option></select></label>
-      <label>Anno scolastico <select id="filter-anno"><option value="">Tutti</option></select></label>
+      <label>Anno <select id="filter-anno"><option value="">Tutti</option></select></label>
       <label>Difficoltà <select id="filter-difficolta">
         <option value="">Tutte</option>
         <option value="principiante">Principiante</option>
@@ -76,7 +68,18 @@
         <option value="apprezzati">Più apprezzati</option>
         <option value="titolo">Titolo A–Z</option>
       </select></label>
-      <button id="filter-reset" type="button" class="btn btn-sm btn-alt hidden">✕ Azzera filtri</button>
+      <select id="status-filter" class="hidden" aria-label="Stato">
+          <option value="tutti">Tutti gli stati</option>
+          <option value="approvato">Pubblicati</option>
+          <option value="attesa">In revisione</option>
+          <option value="bozza">Bozze</option>
+          <option value="rifiutato">Rifiutati</option>
+          <option value="evidenza">In evidenza</option>
+        </select>
+        <label id="mine-wrap" class="mine-wrap hidden">
+          <input id="mine-filter" type="checkbox" /> I miei
+        </label>
+        <button id="filter-reset" type="button" class="btn btn-sm btn-alt hidden" title="Azzera filtri" aria-label="Azzera filtri">Azzera</button>
     </div>
   </header>
 
@@ -99,20 +102,36 @@
 
 <div id="quick-bar" class="quick-bar no-print hidden" role="toolbar" aria-label="Editor rapido elemento"></div>
 
-<aside id="layers-panel" class="layers-panel no-print hidden" aria-label="Pannello livelli">
-  <div class="layers-head">
-    <strong data-layers-title>Livelli</strong>
+<aside id="layers-panel" class="editor-panel no-print hidden" aria-label="Pannello di modifica">
+  <div class="panel-resize" data-panel-resize role="separator" aria-orientation="vertical"
+       aria-label="Trascina per ridimensionare il pannello" title="Trascina per ridimensionare"></div>
+  <div class="panel-head">
+    <strong data-layers-title>Modifica</strong>
     <span class="row">
-      <button type="button" class="btn btn-sm btn-alt" id="layers-collapse" title="Comprimi / espandi" aria-label="Comprimi o espandi pannello livelli">▾</button>
-      <button type="button" class="btn btn-sm btn-alt" id="layers-close" title="Chiudi" aria-label="Chiudi pannello livelli">✕</button>
+      <button type="button" class="icon-btn icon-btn-sm" id="panel-side" title="Sposta pannello a sinistra / destra" aria-label="Sposta pannello a sinistra o destra"></button>
+      <button type="button" class="icon-btn icon-btn-sm" id="layers-collapse" title="Comprimi / espandi" aria-label="Comprimi o espandi pannello"></button>
+      <button type="button" class="icon-btn icon-btn-sm" id="layers-close" title="Chiudi" aria-label="Chiudi pannello"></button>
     </span>
   </div>
-  <p class="layers-hint">Dal primo piano (sopra) al fondo. Tocca un elemento per selezionarlo.</p>
-  <div class="layers-list" data-layers-list></div>
+  <div class="panel-body">
+    <section class="panel-section" aria-label="Aggiungi elemento">
+      <h4 class="panel-section-title">Aggiungi</h4>
+      <div class="add-grid" data-add-blocks></div>
+      <p class="panel-note hidden" data-add-note>Solo il super amministratore aggiunge nuovi elementi.</p>
+    </section>
+    <section class="panel-section" aria-label="Elemento selezionato">
+      <h4 class="panel-section-title">Elemento</h4>
+      <div data-selection></div>
+    </section>
+    <section class="panel-section" aria-label="Livelli">
+      <h4 class="panel-section-title">Livelli</h4>
+      <div class="layers-list" data-layers-list></div>
+    </section>
+  </div>
 </aside>
 
 <div id="drop-overlay" class="drop-overlay no-print hidden" aria-hidden="true">
-  <div class="drop-overlay-box">⬇ Rilascia per aggiungere foto / video<br />
+  <div class="drop-overlay-box">Rilascia foto / video<br />
   <span>sul blocco evidenziato, oppure in fondo alla pagina</span></div>
 </div>
 <div id="upload-progress" class="upload-progress no-print hidden" role="status">
@@ -121,12 +140,12 @@
 </div>
 
 <nav id="bottom-nav" class="bottom-nav no-print" aria-label="Navigazione principale">
-  <button type="button" data-bottom-tab="home" class="active"><span aria-hidden="true">⌂</span>Home</button>
-  <button type="button" data-bottom-tab="tutorial"><span aria-hidden="true">▦</span>Tutorial</button>
-  <button type="button" data-bottom-tab="preferiti"><span aria-hidden="true">★</span>Preferiti</button>
-  <button type="button" data-bottom-tab="notifiche"><span aria-hidden="true">🔔</span>Notifiche
+  <button type="button" data-bottom-tab="home" class="active"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 11 8-7 8 7"/><path d="M6 9.5V20h12V9.5"/></svg>Home</button>
+  <button type="button" data-bottom-tab="tutorial"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>Tutorial</button>
+  <button type="button" data-bottom-tab="preferiti"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5h12V21l-6-4-6 4Z"/></svg>Salvati</button>
+  <button type="button" data-bottom-tab="notifiche"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 3h-15Z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/></svg>Notifiche
     <span id="bottom-notifications-count" class="badge hidden">0</span></button>
-  <button type="button" data-bottom-tab="profilo"><span aria-hidden="true">◉</span>Profilo</button>
+  <button type="button" data-bottom-tab="profilo"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.8-3.8 3.8-5.5 7.5-5.5s6.7 1.7 7.5 5.5"/></svg>Profilo</button>
 </nav>
 
 <div id="modal-root"></div>
@@ -147,7 +166,9 @@
 </div>
 <div id="toast-stack" class="toast-stack no-print" aria-live="polite"></div>
 <div id="reading-progress" class="reading-progress no-print" aria-hidden="true"><span></span></div>
-<button id="back-to-top" type="button" class="back-to-top no-print hidden" aria-label="Torna su" title="Torna su">↑</button>
+<button id="new-tutorial-btn" type="button" class="fab no-print hidden"
+  title="Nuovo tutorial" aria-label="Nuovo tutorial"></button>
+<button id="back-to-top" type="button" class="back-to-top no-print hidden" aria-label="Torna su" title="Torna su"></button>
 <section id="print-area" class="print-area" aria-hidden="true"></section>
 
 <script src="app.js"></script>
