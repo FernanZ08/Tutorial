@@ -1104,6 +1104,31 @@ body.resizing{cursor:nwse-resize;user-select:none}
   max-height:none}
 .cover-preview img,.cover-preview video{max-height:210px}
 .cover-caption{padding:.45rem .7rem;background:color-mix(in srgb,#1a9e54 10%,var(--surface))}
+/* Copertina: una foto, da nuova / dalle foto / fotogramma video */
+.cover-actions{margin-top:.55rem}
+.cover-actions .btn{flex:1 1 auto;justify-content:center}
+.cover-action-active{outline:2.5px solid var(--tertiary);outline-offset:1px}
+.cover-picker{margin-top:.55rem;border:1.5px solid var(--line);border-radius:16px;
+  background:var(--alt);padding:.8rem;display:flex;flex-direction:column;gap:.7rem}
+.cover-picker-head{display:flex;gap:.55rem;align-items:flex-start}
+.cover-picker-head .ic{width:24px;height:24px;flex:0 0 auto;margin-top:.1rem}
+.cover-picker-head strong{display:block;font-size:.92rem}
+.cover-picker-head small{color:var(--muted);font-size:.76rem}
+.cover-pick-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:.55rem}
+.cover-pick-btn{border:2px solid var(--line);border-radius:14px;background:var(--surface);
+  padding:.3rem;cursor:pointer;display:flex;flex-direction:column;gap:.3rem;
+  font:inherit;color:var(--ink);text-align:center}
+.cover-pick-btn img,.cover-pick-btn video{width:100%;aspect-ratio:4/3;object-fit:cover;
+  border-radius:10px;display:block;background:#17171c}
+.cover-pick-btn span{display:inline-flex;align-items:center;justify-content:center;gap:.3rem;
+  font-size:.72rem;font-weight:700}
+.cover-pick-btn span .ic{width:14px;height:14px}
+.cover-pick-btn.selected{border-color:var(--tertiary);
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--tertiary) 35%,transparent)}
+.cover-frame-video{width:100%;max-height:320px;border-radius:14px;background:#000;display:block}
+.cover-frame-controls{flex-wrap:nowrap}
+.cover-scrub{flex:1 1 auto;min-width:80px;height:44px;accent-color:var(--tertiary);cursor:pointer}
+.cover-time{font-family:var(--font-mono);font-size:.74rem;font-weight:700;white-space:nowrap}
 
 /* FAB sopra pannello editor (83) e quick-bar (82), sotto modali (85) */
 .fab{z-index:84}

@@ -61,6 +61,9 @@ const ICON_PATHS = {
   pencil: '<path d="M16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1 1-4Z"/>',
   image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.6"/><path d="m4 17 5-5 3.5 3.5L16 12l4 4"/>',
   video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10.5 5-3v9l-5-3"/>',
+  play: '<path d="m7 4.5 12 7.5-12 7.5Z"/>',
+  pause: '<path d="M7 4.5v15M17 4.5v15"/>',
+  camera: '<path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13.5" r="3.5"/>',
   layers: '<path d="m12 3 9 5-9 5-9-5Z"/><path d="m3 13 9 5 9-5"/>',
   chevUp: '<path d="m5 15 7-7 7 7"/>',
   chevDown: '<path d="m5 9 7 7 7-7"/>',
@@ -241,12 +244,17 @@ function contentSteps(c) {
       media: normalizeMedia(s.media || s.immagine || s.image || s.video || s.src || s.url) };
   });
 }
-/* Copertina con fallback: senza copertina usa la prima foto/video delle fasi,
+/* Copertina: una sola foto. Senza foto di copertina usa la prima foto delle
+   fasi; un vecchio video di copertina/fase resta solo come ultimo fallback,
    così un'opera pubblicata non resta mai senza immagine in home/dettaglio. */
 function coverMedia(c) {
   const cover = normalizeMedia(c?.copertina || c?.cover || c?.immagine || c?.image);
+  if (cover.src && cover.tipo === "image") return cover;
+  const steps = contentSteps(c);
+  const firstImage = steps.find((s) => s.media.src && s.media.tipo === "image");
+  if (firstImage) return firstImage.media;
   if (cover.src) return cover;
-  const first = contentSteps(c).find((s) => s.media.src);
+  const first = steps.find((s) => s.media.src);
   return first ? first.media : cover;
 }
 
@@ -417,7 +425,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261224af";
+const APP_VERSION = "20261224ah";
 async function checkForNewVersion() {
   if (!location.protocol.startsWith("http")) return;
   try {
@@ -1663,7 +1671,7 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261224af" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261224ah" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? `<video class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" muted loop playsinline preload="metadata"></video>`
         : `<img class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" alt="${escapeHtml(sl.titolo || "")}" decoding="async" ${i ? 'loading="lazy" fetchpriority="low"' : 'fetchpriority="high"'} />`;
@@ -3158,8 +3166,11 @@ async function compressImage(file) { return (await prepareImage(file)).file; }
 /* Compressione video nel browser (gratis, prima dell'upload):
    - Solo se serve: file >8 MB oppure lato lungo >1280 px.
    - Ricodifica in tempo reale con canvas.captureStream + MediaRecorder:
-     massimo 720p (lato lungo 1280, lato corto 720), circa 2,5 Mbps video
-     + 128 kbps audio. WebM/VP9 dove supportato, MP4/H.264 su Safari.
+     massimo 720p (lato lungo 1280, lato corto 720), circa 1,4 Mbps video
+     a 720p (meno a risoluzioni minori) + 80 kbps audio: qualità ancora
+     buona per opere/tutorial, ma file circa 45% più leggeri di prima e
+     quindi upload molto più breve su connessioni lente in salita.
+     WebM/VP9 dove supportato, MP4/H.264 su Safari.
    - L'audio passa da WebAudio (MediaStreamDestination) e resta nel file;
      il video sorgente NON si sente durante la compressione. Su iPad
      Safari, se l'audio non è catturabile (AudioContext sospeso, play()
@@ -3171,12 +3182,24 @@ async function compressImage(file) { return (await prepareImage(file)).file; }
      non è più leggero, si carica l'originale e la scheda lo segnala.
    Nota: MediaRecorder registra in tempo reale, quindi comprimere un
    video da 1 minuto richiede circa 1 minuto; in cambio l'upload dopo
-   è molto più leggero (es. 40 MB 1080p -> circa 10 MB per 30 s). */
+   è molto più leggero (es. 40 s a 720p -> circa 7 MB). */
 const VIDEO_COMPRESS_MIN_BYTES = 8 * 1024 * 1024;
 const VIDEO_MAX_LONG_EDGE = 1280;
 const VIDEO_MAX_SHORT_EDGE = 720;
-const VIDEO_BITRATE = 2500000;
-const VIDEO_AUDIO_BITRATE = 128000;
+const VIDEO_BITRATE = 1400000; /* tetto a 720p */
+const VIDEO_AUDIO_BITRATE = 80000;
+/* Bitrate video in base ai pixel reali (circa 0,05 bit/pixel a 30 fps):
+   1280x720 -> circa 1,4 Mbps, 854x480 -> circa 0,62 Mbps. Mai sopra il
+   75% dell'originale, così un video già leggero non ingrassa. */
+function videoTargetBitrate(width, height, duration, fileSize) {
+  const byPixels = Math.round(width * height * 30 * 0.05);
+  let target = Math.min(VIDEO_BITRATE, Math.max(450000, byPixels));
+  if (duration > 0 && fileSize > 0) {
+    const originalBitrate = fileSize * 8 / duration;
+    target = Math.min(target, Math.max(400000, Math.round(originalBitrate * 0.75)));
+  }
+  return target;
+}
 const VIDEO_MAX_SOURCE_BYTES = 200 * 1024 * 1024;
 const prepareVideoCache = new WeakMap();
 let videoCompressChain = Promise.resolve();
@@ -3315,14 +3338,12 @@ async function prepareVideoInner(file, preview, onProgress) {
     if (!srcW || !srcH) {
       throw new Error("dimensioni video non lette (codec non supportato?)");
     }
-    /* Bitrate bersaglio: circa 2,5 Mbps, ma mai sopra il 75% di quello
-       originale (un video già leggero non deve ingrassare). */
-    let videoBitrate = VIDEO_BITRATE;
-    if (duration > 0) {
-      const originalBitrate = file.size * 8 / duration;
-      videoBitrate = Math.round(Math.min(VIDEO_BITRATE,
-        Math.max(600000, originalBitrate * 0.75)));
-    }
+    const scale = Math.min(1, VIDEO_MAX_LONG_EDGE / Math.max(srcW, srcH),
+      VIDEO_MAX_SHORT_EDGE / Math.min(srcW, srcH));
+    const width = Math.max(2, Math.round(srcW * scale / 2) * 2);
+    const height = Math.max(2, Math.round(srcH * scale / 2) * 2);
+    /* Bitrate bersaglio dai pixel reali: circa 1,4 Mbps a 720p. */
+    const videoBitrate = videoTargetBitrate(width, height, duration, file.size);
     const estimated = duration > 0
       ? Math.round((videoBitrate + VIDEO_AUDIO_BITRATE) / 8 * duration) : 0;
     /* La ricodifica è in tempo reale: se il risparmio atteso è sotto
@@ -3337,15 +3358,12 @@ async function prepareVideoInner(file, preview, onProgress) {
       throw new Error("MediaRecorder/captureStream non disponibili " +
         "in questo browser");
     }
-    const scale = Math.min(1, VIDEO_MAX_LONG_EDGE / Math.max(srcW, srcH),
-      VIDEO_MAX_SHORT_EDGE / Math.min(srcW, srcH));
-    const width = Math.max(2, Math.round(srcW * scale / 2) * 2);
-    const height = Math.max(2, Math.round(srcH * scale / 2) * 2);
     /* Ferma l'anteprima nella scheda: due decodifiche insieme su iPad
        rallentano la ricodifica e consumano memoria. */
     preview?.card?.querySelector("video")?.pause();
-    preview?.setMeta("Video " + formatFileSize(file.size) + " · compressione a " +
-      height + "p in corso" +
+    preview?.setMeta("Video " + formatFileSize(file.size) + " · compressione " +
+      width + "×" + height + " · circa " +
+      (videoBitrate / 1000000).toFixed(1).replace(".", ",") + " Mbps" +
       (estimated ? ", atteso circa " + formatFileSize(estimated) : ""));
     report(0, formatFileSize(file.size) +
       (estimated ? " → circa " + formatFileSize(estimated) : "") +
@@ -3796,18 +3814,35 @@ async function authToken() {
   cachedToken = { value: token, until: Math.min(exp - 60000, Date.now() + 5 * 60000) };
   return token;
 }
-/* Velocità + tempo stimato dai byte reali inviati. */
+/* Velocità + tempo stimato dai byte reali inviati: finestra scorrevole
+   degli ultimi ~5 s (la velocità in salita oscilla molto, la media da
+   inizio file darebbe un ETA sbagliato). Mostra anche inviati/totale. */
+function formatEta(secs) {
+  secs = Math.max(1, Math.round(secs));
+  if (secs < 60) return "circa " + secs + " s";
+  const m = Math.floor(secs / 60), s = secs % 60;
+  return "circa " + m + " min" + (s ? " " + s + " s" : "");
+}
 function speedTracker(onProgress, total) {
-  let start = 0, startBytes = 0;
+  let samples = []; /* {t, loaded} */
   return (loaded) => {
     const now = Date.now();
-    if (!start) { start = now; startBytes = loaded; }
-    const secs = (now - start) / 1000;
-    let extra = "";
-    if (secs > 0.8 && loaded > startBytes) {
-      const bps = (loaded - startBytes) / secs;
-      const eta = Math.max(1, Math.round((total - loaded) / bps));
-      extra = formatFileSize(bps) + "/s · ~" + eta + " s";
+    loaded = Math.max(0, Math.min(loaded, total || loaded));
+    if (samples.length && loaded < samples[samples.length - 1].loaded) {
+      samples = []; /* ripresa da un offset minore: ricomincia la stima */
+    }
+    if (!samples.length || now - samples[samples.length - 1].t >= 250 ||
+        loaded >= total) {
+      samples.push({ t: now, loaded });
+    }
+    while (samples.length > 2 && now - samples[1].t > 5000) samples.shift();
+    let extra = formatFileSize(loaded) + " / " + formatFileSize(total);
+    const first = samples[0];
+    const secs = (now - first.t) / 1000;
+    if (secs > 0.8 && loaded > first.loaded && loaded < total) {
+      const bps = (loaded - first.loaded) / secs;
+      extra += " · " + formatFileSize(bps) + "/s · mancano " +
+        formatEta((total - loaded) / bps);
     }
     onProgress?.(total ? Math.round(loaded / total * 100) : 0, "Caricamento", extra);
   };
@@ -3843,8 +3878,12 @@ async function uploadRest(processed, path, token, preview, onProgress) {
   }
 }
 /* Upload resumable TUS per file grandi (>6 MB, quasi sempre video):
-   pezzi da 6 MB (misura obbligatoria Supabase), se la rete cade si
-   riprende dall'ultimo byte confermato invece di ricominciare. */
+   pezzi da 6 MB (misura fissa imposta da Supabase) inviati in sequenza:
+   il protocollo TUS conferma un offset alla volta, quindi i pezzi dello
+   stesso file NON possono andare in parallelo né essere più grandi.
+   Se la rete cade si riprende dall'ultimo byte confermato. La vera
+   leva sulla lentezza in salita è comprimere di più (vedi bitrate) e
+   far partire più file insieme (uploadFiles, max 3). */
 const TUS_CHUNK = 6 * 1024 * 1024;
 function tusMetadata(obj) {
   return Object.entries(obj).map(([k, v]) => {
@@ -3954,6 +3993,9 @@ async function uploadMediaOnce(file, onProgress, preview) {
   const safeName = Date.now() + "-" + Math.random().toString(36).slice(2, 8) + "-" +
     processed.name.replace(/[^a-zA-Z0-9._-]/g, "_");
   const path = state.user.id + "/" + safeName;
+  /* Fase 2 subito visibile con la dimensione da inviare, anche prima
+     del primo byte (creazione TUS / handshake). */
+  onProgress?.(0, "Caricamento", "0 B / " + formatFileSize(processed.size));
   if (processed.size > TUS_CHUNK) await uploadTus(processed, path, token, preview, onProgress);
   else await uploadRest(processed, path, token, preview, onProgress);
   return { tipo: isVideo ? "video" : "image", nome: file.name,
@@ -4036,9 +4078,18 @@ async function uploadFiles(files, onProgress) {
   /* Anteprime di TUTTI i file subito, prima che parta il primo upload. */
   const previews = list.map((f) => createUploadPreview(f));
   const pcts = list.map(() => 0);
-  const report = () => onProgress?.(
-    Math.round(pcts.reduce((a, b) => a + b, 0) / list.length),
-    list.length > 1 ? "Caricamento " + list.length + " file" : "Caricamento");
+  const labels = list.map(() => ""), extras = list.map(() => "");
+  const report = () => {
+    if (list.length === 1) {
+      onProgress?.(pcts[0], labels[0] || "Caricamento", extras[0]);
+      return;
+    }
+    const active = pcts.findIndex((p) => p > 0 && p < 100);
+    onProgress?.(
+      Math.round(pcts.reduce((a, b) => a + b, 0) / list.length),
+      "Caricamento " + list.length + " file",
+      active >= 0 ? extras[active] : "");
+  };
   const out = new Array(list.length);
   const errors = [];
   let next = 0;
@@ -4046,7 +4097,9 @@ async function uploadFiles(files, onProgress) {
     while (next < list.length) {
       const i = next++;
       try {
-        out[i] = await uploadMedia(list[i], (pct) => { pcts[i] = pct; report(); }, previews[i]);
+        out[i] = await uploadMedia(list[i], (pct, label, extra) => {
+          pcts[i] = pct; labels[i] = label || ""; extras[i] = extra || ""; report();
+        }, previews[i]);
         pcts[i] = 100;
       } catch (e) { errors.push(e); pcts[i] = 100; }
       report();
@@ -4100,6 +4153,7 @@ function openTutorialEditor(id, restoredContent) {
   }
   const base = restoredContent ? clone(restoredContent)
     : existing ? clone(existing.bozza || existing.pubblico || {}) : {};
+  const baseSteps = contentSteps(base);
   draftTutorial = {
     id: existing?.id || null,
     stato: existing?.stato || "bozza",
@@ -4107,7 +4161,9 @@ function openTutorialEditor(id, restoredContent) {
     content: {
       titolo: base.titolo || "", descrizione: base.descrizione || "",
       categoria: base.categoria || "gesso", firma: base.firma || "completo",
-      copertina: base.copertina || { tipo: "image", src: "" },
+      /* Una sola foto: un eventuale vecchio video resta come sorgente
+         per scegliere un fotogramma, non viene mostrato come copertina. */
+      copertina: normalizeMedia(base.copertina || base.cover || base.immagine || base.image),
       nota_esposizione: base.nota_esposizione || "",
       difficolta: base.difficolta || "",
       tempo_minuti: base.tempo_minuti || "",
@@ -4116,8 +4172,8 @@ function openTutorialEditor(id, restoredContent) {
       sicurezza: base.sicurezza || "",
       classe: base.classe || state.profile?.classe || "",
       anno_scolastico: base.anno_scolastico || base.anno || currentSchoolYear(),
-      passi: (base.passi?.length ? base.passi : [{ testo: "", media: { tipo: "image", src: "" } }])
-        .map((s) => ({ testo: s.testo || "", media: s.media || { tipo: "image", src: "" } }))
+      passi: (baseSteps.length ? baseSteps : [{ testo: "", media: { tipo: "image", src: "" } }])
+        .map((s) => ({ testo: s.testo || "", media: normalizeMedia(s.media) }))
     }
   };
   const { body, card } = openModal(existing ? "Modifica opera / tutorial" : "Nuova opera / tutorial", "");
@@ -4135,12 +4191,14 @@ function openTutorialEditor(id, restoredContent) {
     <label class="field"><span>Descrizione</span>
       <textarea data-descrizione rows="2" placeholder="In breve: cosa hai fatto?">${escapeHtml(c.descrizione)}</textarea></label>
     <div>
-      <div class="row between"><strong class="mono small">COPERTINA</strong>
-      <span class="row">
-        <button type="button" class="btn btn-sm btn-yellow" data-cover-image>${icon("image")}<span>Foto</span></button>
-        <button type="button" class="btn btn-sm btn-alt" data-cover-video>${icon("video")}<span>Video</span></button>
-      </span></div>
-      <div class="cover-preview upload-zone" data-cover-preview title="Tocca per caricare, oppure trascina qui un file"></div>
+      <div class="row between"><strong class="mono small">COPERTINA · 1 FOTO</strong></div>
+      <div class="cover-preview upload-zone" data-cover-preview title="Tocca per caricare una foto, oppure trascinala qui"></div>
+      <div class="row cover-actions">
+        <button type="button" class="btn btn-sm btn-yellow" data-cover-image>${icon("upload")}<span>Nuova foto</span></button>
+        <button type="button" class="btn btn-sm btn-alt" data-cover-pick="image" aria-expanded="false">${icon("gallery")}<span>Dalle foto</span></button>
+        <button type="button" class="btn btn-sm btn-alt" data-cover-pick="video" aria-expanded="false">${icon("video")}<span>Da video</span></button>
+      </div>
+      <div class="cover-picker hidden" data-cover-picker></div>
     </div>
     <div class="progress-wrap hidden" data-progress-wrap>
       <div class="row between mono small"><span data-upload-label>Caricamento…</span>
@@ -4202,12 +4260,13 @@ function openTutorialEditor(id, restoredContent) {
       <button type="button" class="btn btn-primary" data-submit-review>${icon("send")}<span>Invia</span></button>
     </span>`;
   card.appendChild(foot);
-  const progress = (pct, label) => {
+  const progress = (pct, label, extra) => {
     body.querySelector("[data-progress-wrap]")?.classList.remove("hidden");
     body.querySelector("[data-upload-bar]").style.width = pct + "%";
     body.querySelector("[data-upload-pct]").textContent = Math.round(pct) + "%";
     if (label) body.querySelector("[data-upload-label]").textContent =
-      pct >= 100 ? "Caricato ✓ · " + label : label;
+      (pct >= 100 ? "Caricato ✓ · " + label : label) +
+      (extra && pct < 100 ? " · " + extra : "");
   };
   const syncInputs = () => {
     c.titolo = body.querySelector("[data-titolo]").value.trim();
@@ -4225,38 +4284,237 @@ function openTutorialEditor(id, restoredContent) {
   };
   const renderCover = () => {
     const box = body.querySelector("[data-cover-preview]");
-    box.innerHTML = c.copertina?.src
-      ? mediaHtml(c.copertina, c.titolo) +
-        `<span class="media-caption cover-caption">${icon("check")} Caricato ✓${c.copertina.nome ? " · " + escapeHtml(c.copertina.nome) : ""}</span>`
-      : `<span class="upload-empty">${icon("image")}<strong>Foto o video</strong>
-         <small>Tocca, trascina qui o incolla (Ctrl+V)</small></span>`;
-    const v = box.querySelector("video");
-    if (v) { v.muted = true; v.playsInline = true; }
+    const cover = normalizeMedia(c.copertina);
+    if (cover.src && cover.tipo === "image") {
+      box.innerHTML = mediaHtml(cover, c.titolo) +
+        `<span class="media-caption cover-caption">${icon("check")} Foto di copertina${cover.nome ? " · " + escapeHtml(cover.nome) : ""}</span>`;
+    } else if (cover.src) {
+      /* Vecchia copertina video: la copertina ora è una foto sola. */
+      box.innerHTML = `<span class="upload-empty">${icon("video")}<strong>La copertina deve essere una foto</strong>
+         <small>Tocca qui e scegli un fotogramma da questo video</small></span>`;
+    } else {
+      box.innerHTML = `<span class="upload-empty">${icon("image")}<strong>Foto di copertina</strong>
+         <small>Nuova foto, dalle foto o da un video · trascina o incolla (Ctrl+V)</small></span>`;
+    }
+  };
+  /* --- Scegli copertina: foto già nel tutorial, o fotogramma da un video --- */
+  let coverPickerMode = null; /* "image" | "video" | null */
+  let coverVideoSrc = "", coverVideoTime = 0, coverScrubbing = false;
+  const fmtCoverTime = (sec) => {
+    if (!Number.isFinite(sec) || sec < 0) sec = 0;
+    const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+    return m + ":" + String(s).padStart(2, "0");
+  };
+  const coverSources = (tipo) => {
+    const seen = new Set(), out = [];
+    const add = (media, label) => {
+      const m = normalizeMedia(media);
+      if (!m.src || m.tipo !== tipo || seen.has(m.src)) return;
+      seen.add(m.src); out.push({ media: m, label });
+    };
+    c.passi.forEach((s, i) => add(s.media, "Fase " + (i + 1)));
+    add(c.copertina, "Copertina attuale");
+    return out;
+  };
+  const syncCoverPickButtons = () => {
+    body.querySelectorAll("[data-cover-pick]").forEach((b) => {
+      const on = b.dataset.coverPick === coverPickerMode;
+      b.classList.toggle("cover-action-active", on);
+      b.setAttribute("aria-expanded", on ? "true" : "false");
+    });
+  };
+  const closeCoverPicker = () => {
+    coverPickerMode = null; coverScrubbing = false;
+    const panel = body.querySelector("[data-cover-picker]");
+    panel.querySelector("video")?.pause();
+    panel.classList.add("hidden"); panel.innerHTML = "";
+    syncCoverPickButtons();
+  };
+  const captureCoverFrame = async (video, btn) => {
+    if (!video || video.readyState < 2 || !video.videoWidth) {
+      toast("Aspetta che il fotogramma sia caricato, poi riprova."); return;
+    }
+    const old = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = icon("refresh") + "<span>Creo la foto…</span>";
+    try {
+      video.pause();
+      const scale = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+      canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+      canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise((resolve, reject) => {
+        try { canvas.toBlob(resolve, "image/jpeg", 0.88); }
+        catch (e) { reject(e); }
+      });
+      if (!blob) throw new Error("fotogramma vuoto");
+      const file = new File([blob], "copertina-fotogramma.jpg",
+        { type: "image/jpeg", lastModified: Date.now() });
+      const media = await uploadMedia(file, progress);
+      c.copertina = { ...media, tipo: "image" };
+      renderCover(); closeCoverPicker();
+      toast("Copertina creata dal video ✓");
+    } catch (e) {
+      toast(e?.name === "SecurityError"
+        ? "Il browser blocca la cattura da questo video: usa «Nuova foto»."
+        : "Fotogramma non riuscito: " + (e?.message || e));
+    } finally {
+      if (btn.isConnected) { btn.disabled = false; btn.innerHTML = old; }
+    }
+  };
+  const renderCoverPicker = () => {
+    const panel = body.querySelector("[data-cover-picker]");
+    syncCoverPickButtons();
+    if (!coverPickerMode) { panel.classList.add("hidden"); panel.innerHTML = ""; return; }
+    panel.classList.remove("hidden");
+    if (coverPickerMode === "image") {
+      const photos = coverSources("image");
+      panel.innerHTML = `<div class="cover-picker-head">${icon("gallery")}
+          <span><strong>Scegli una foto</strong><small>Tocca una foto del tutorial: diventa la copertina.</small></span></div>` +
+        (photos.length
+          ? `<div class="cover-pick-grid">${photos.map((p, i) => `
+              <button type="button" class="cover-pick-btn${normalizeMedia(c.copertina).src === p.media.src ? " selected" : ""}"
+                data-cover-photo="${i}" title="Usa come copertina">
+                <img src="${escapeHtml(safeUrl(p.media.src))}" alt="" loading="lazy" decoding="async" />
+                <span>${icon("image")} ${escapeHtml(p.label)}</span></button>`).join("")}</div>`
+          : `<p class="muted small">Nessuna foto nelle fasi. Aggiungi prima una foto a una fase, oppure usa «Nuova foto».</p>`);
+      panel.querySelectorAll("[data-cover-photo]").forEach((btn) => {
+        btn.onclick = () => {
+          c.copertina = { ...photos[Number(btn.dataset.coverPhoto)].media, tipo: "image" };
+          renderCover(); closeCoverPicker(); toast("Copertina scelta ✓");
+        };
+      });
+      return;
+    }
+    const videos = coverSources("video");
+    if (!videos.length) {
+      panel.innerHTML = `<div class="cover-picker-head">${icon("video")}
+          <span><strong>Da un video</strong><small>Nessun video nelle fasi: aggiungine uno a una fase, poi torna qui.</small></span></div>`;
+      return;
+    }
+    if (!videos.some((v) => v.media.src === coverVideoSrc)) {
+      coverVideoSrc = videos[0].media.src; coverVideoTime = 0;
+    }
+    panel.innerHTML = `<div class="cover-picker-head">${icon("video")}
+        <span><strong>Scegli un fotogramma</strong><small>Trascina la barra, poi tocca «Usa fotogramma».</small></span></div>
+      <div class="cover-pick-grid">${videos.map((v, i) => `
+        <button type="button" class="cover-pick-btn${v.media.src === coverVideoSrc ? " selected" : ""}"
+          data-cover-video-pick="${i}" title="Scegli questo video">
+          <video src="${escapeHtml(safeUrl(v.media.src))}" muted playsinline preload="metadata"></video>
+          <span>${icon("video")} ${escapeHtml(v.label)}</span></button>`).join("")}</div>
+      <video class="cover-frame-video" data-cover-frame crossorigin="anonymous"
+        src="${escapeHtml(safeUrl(coverVideoSrc))}" muted playsinline preload="auto"
+        title="Tocca per riprodurre o mettere in pausa"></video>
+      <div class="row cover-frame-controls">
+        <button type="button" class="btn btn-sm btn-alt" data-cover-play>${icon("play")}<span>Play</span></button>
+        <input type="range" class="cover-scrub" data-cover-scrub min="0" max="1000" value="0"
+          aria-label="Posizione nel video" />
+        <span class="cover-time" data-cover-time>0:00 / 0:00</span>
+      </div>
+      <div class="row" style="justify-content:flex-end">
+        <button type="button" class="btn btn-yellow" data-cover-use-frame disabled>${icon("camera")}<span>Usa fotogramma</span></button>
+      </div>`;
+    panel.querySelectorAll("[data-cover-video-pick]").forEach((btn) => {
+      btn.onclick = () => {
+        coverVideoSrc = videos[Number(btn.dataset.coverVideoPick)].media.src;
+        coverVideoTime = 0; renderCoverPicker();
+      };
+    });
+    const video = panel.querySelector("[data-cover-frame]");
+    const scrub = panel.querySelector("[data-cover-scrub]");
+    const timeLabel = panel.querySelector("[data-cover-time]");
+    const playBtn = panel.querySelector("[data-cover-play]");
+    const useBtn = panel.querySelector("[data-cover-use-frame]");
+    const syncTime = () => {
+      timeLabel.textContent = fmtCoverTime(video.currentTime) + " / " + fmtCoverTime(video.duration);
+      if (!coverScrubbing && Number.isFinite(video.duration) && video.duration > 0) {
+        scrub.value = String(Math.round(video.currentTime / video.duration * 1000));
+      }
+    };
+    const syncPlayBtn = () => {
+      playBtn.innerHTML = video.paused
+        ? icon("play") + "<span>Play</span>" : icon("pause") + "<span>Pausa</span>";
+    };
+    video.addEventListener("loadedmetadata", () => {
+      /* Evita il primo fotogramma nero: parti un po' avanti. */
+      const start = coverVideoTime > 0 && coverVideoTime < video.duration
+        ? coverVideoTime : Math.min(1, video.duration * 0.1);
+      if (start > 0) video.currentTime = start; else { useBtn.disabled = false; syncTime(); }
+    });
+    video.addEventListener("seeked", () => {
+      coverVideoTime = video.currentTime; useBtn.disabled = false; syncTime();
+    });
+    video.addEventListener("timeupdate", () => { coverVideoTime = video.currentTime; syncTime(); });
+    video.addEventListener("play", syncPlayBtn);
+    video.addEventListener("pause", syncPlayBtn);
+    video.addEventListener("error", () => {
+      /* Senza CORS il video non parte con crossorigin: riprova per
+         mostrarlo; la cattura, se bloccata, lo dirà con un messaggio. */
+      if (video.hasAttribute("crossorigin")) {
+        video.removeAttribute("crossorigin");
+        video.src = safeUrl(coverVideoSrc); video.load();
+      } else toast("Video non caricabile per il fotogramma.");
+    });
+    const togglePlay = () => {
+      if (video.paused) video.play().catch(() => toast("Riproduzione negata dal browser."));
+      else video.pause();
+    };
+    playBtn.onclick = togglePlay;
+    video.onclick = togglePlay;
+    scrub.addEventListener("input", () => {
+      coverScrubbing = true; video.pause(); useBtn.disabled = true;
+      if (Number.isFinite(video.duration) && video.duration > 0) {
+        video.currentTime = Number(scrub.value) / 1000 * video.duration;
+        coverVideoTime = video.currentTime; syncTime();
+      }
+    });
+    scrub.addEventListener("change", () => { coverScrubbing = false; syncTime(); });
+    useBtn.onclick = () => captureCoverFrame(video, useBtn);
+  };
+  const toggleCoverPicker = (mode) => {
+    if (coverPickerMode === mode) { closeCoverPicker(); return; }
+    coverPickerMode = mode; renderCoverPicker();
+    body.querySelector("[data-cover-picker]")
+      .scrollIntoView({ behavior: "smooth", block: "nearest" });
   };
   const setCoverFiles = async (files) => {
     try {
       const medias = await uploadFiles(files, progress);
-      c.copertina = medias[0]; renderCover();
-      if (medias.length > 1) {
-        for (const m of medias.slice(1)) {
-          c.passi.push({ testo: "", media: m });
-        }
-        renderSteps();
+      const imgIdx = medias.findIndex((m) => m.tipo === "image");
+      if (imgIdx >= 0) {
+        c.copertina = { ...medias.splice(imgIdx, 1)[0], tipo: "image" };
+        renderCover();
       }
-      toast("Copertina caricata.");
+      if (medias.length) {
+        medias.forEach((m) => c.passi.push({ testo: "", media: m }));
+        renderSteps();
+      } else if (coverPickerMode) renderCoverPicker();
+      toast(imgIdx >= 0 ? "Copertina caricata."
+        : "La copertina è una foto: file aggiunto alle fasi. Usa «Da video» per un fotogramma.");
     } catch (e) { toast("Errore: " + e.message); }
   };
-  const uploadCover = async (kind) => {
+  const uploadCover = async () => {
     try {
-      const media = await pickAndUpload(progress, kind);
-      if (media) { c.copertina = media; renderCover(); toast("Copertina caricata."); }
+      const media = await pickAndUpload(progress, "image");
+      if (media) {
+        c.copertina = { ...media, tipo: "image" };
+        renderCover(); closeCoverPicker(); toast("Copertina caricata.");
+      }
     } catch (e) { toast("Errore: " + e.message); }
   };
-  body.querySelector("[data-cover-image]").onclick = () => uploadCover("image");
-  body.querySelector("[data-cover-video]").onclick = () => uploadCover("video");
-  body.querySelector("[data-cover-preview]").onclick = (e) => {
-    if (e.target.closest("video")) return; /* controlli video: niente selettore file */
-    uploadCover();
+  body.querySelector("[data-cover-image]").onclick = uploadCover;
+  body.querySelectorAll("[data-cover-pick]").forEach((b) => {
+    b.onclick = () => toggleCoverPicker(b.dataset.coverPick);
+  });
+  body.querySelector("[data-cover-preview]").onclick = () => {
+    const cover = normalizeMedia(c.copertina);
+    if (cover.src && cover.tipo === "video") {
+      coverVideoSrc = cover.src; coverVideoTime = 0;
+      coverPickerMode = "video"; renderCoverPicker();
+      body.querySelector("[data-cover-picker]")
+        .scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } else uploadCover();
   };
   makeDropZone(body.querySelector("[data-cover-preview]"), setCoverFiles);
   const renderSteps = () => {
@@ -4321,6 +4579,8 @@ function openTutorialEditor(id, restoredContent) {
       makeDropZone(row, setStepFiles);
       wrap.appendChild(row);
     });
+    /* Le sorgenti copertina (foto/video delle fasi) restano aggiornate. */
+    if (coverPickerMode) renderCoverPicker();
   };
   body.querySelector("[data-split]").onclick = () => {
     const lines = body.querySelector("[data-multiline]").value
@@ -4328,17 +4588,30 @@ function openTutorialEditor(id, restoredContent) {
     if (!lines.length) return toast("Scrivi almeno una riga.");
     const oldMedia = c.passi.map((s) => s.media);
     c.passi = lines.map((testo, i) => ({
-      testo, media: oldMedia[i] || clone(c.copertina || { tipo: "image", src: "" })
+      testo, media: oldMedia[i] ||
+        (normalizeMedia(c.copertina).tipo === "image"
+          ? clone(c.copertina) : { tipo: "image", src: "" })
     }));
     renderSteps(); toast("Fasi create: ora puoi sostituire le foto.");
   };
   body.querySelector("[data-add-step]").onclick = () => {
-    c.passi.push({ testo: "", media: clone(c.copertina || { tipo: "image", src: "" }) });
+    c.passi.push({ testo: "", media: normalizeMedia(c.copertina).tipo === "image"
+      ? clone(c.copertina) : { tipo: "image", src: "" } });
     renderSteps();
   };
   const save = async (stato) => {
     syncInputs();
     if (!c.titolo) { toast("Il titolo è obbligatorio."); return null; }
+    /* Copertina = una foto: un vecchio video non scelto come fotogramma
+       viene conservato come fase, non salvato come copertina. */
+    const coverNow = normalizeMedia(c.copertina);
+    if (coverNow.src && coverNow.tipo === "video") {
+      if (!c.passi.some((s) => normalizeMedia(s.media).src === coverNow.src)) {
+        c.passi.unshift({ testo: "", media: clone(coverNow) });
+      }
+      c.copertina = { tipo: "image", src: "" };
+      renderCover(); renderSteps();
+    }
     c.passi = c.passi.filter((s) => s.testo.trim() || s.media?.src);
     if (!c.passi.length) c.passi = [{ testo: "", media: { tipo: "image", src: "" } }];
     let res;
@@ -4405,10 +4678,16 @@ function openTutorialEditor(id, restoredContent) {
         medias.slice(1).forEach((m, k) =>
           c.passi.splice(i + 1 + k, 0, { testo: "", media: m }));
         renderSteps();
-      } else if (!c.copertina?.src) {
-        c.copertina = medias[0]; renderCover();
-        medias.slice(1).forEach((m) => c.passi.push({ testo: "", media: m }));
-        if (medias.length > 1) renderSteps();
+      } else if (normalizeMedia(c.copertina).tipo !== "image" || !c.copertina?.src) {
+        /* In copertina solo una foto: il resto va nelle fasi. */
+        const imgIdx = medias.findIndex((m) => m.tipo === "image");
+        if (imgIdx >= 0) {
+          c.copertina = { ...medias.splice(imgIdx, 1)[0], tipo: "image" };
+          renderCover();
+        }
+        medias.forEach((m) => c.passi.push({ testo: "", media: m }));
+        if (medias.length) renderSteps();
+        else if (coverPickerMode) renderCoverPicker();
       } else {
         medias.forEach((m) => c.passi.push({ testo: "", media: m }));
         renderSteps();

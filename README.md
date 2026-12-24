@@ -25,7 +25,10 @@ Interfaccia in italiano.
   griglia di icone, colori sfondo/testo, icona dell'elemento, livelli con
   mostra/nascondi e blocca/sblocca.
 - Editor tutorial: titolo, descrizione, copertina e fasi subito visibili;
-  il resto sta in **Altre opzioni**.
+  il resto sta in **Altre opzioni**. La **copertina è una sola foto**:
+  **Nuova foto** (carica), **Dalle foto** (scegli una foto già nelle fasi)
+  o **Da video** (trascina la barra su un video delle fasi e tocca
+  **Usa fotogramma**: il fotogramma viene caricato come foto di copertina).
 
 ## Struttura
 
@@ -217,13 +220,18 @@ come un'app. 安装后点主屏幕上的 Laboratorio Casorati 图标即可全屏
   prima dell'invio (max 1280 px, WebP/JPEG qualità 0.8; la scheda mostra
   es. "PNG 4.2 MB → WEBP 280 KB (−93%)"), più file partono in parallelo
   (max 3), i video oltre 6 MB usano l'upload resumable TUS di Supabase
-  (pezzi da 6 MB, ripresa automatica) e ogni file ha cache lunga
+  (pezzi da 6 MB in sequenza — misura fissa di Supabase, non
+  parallelizzabili sullo stesso file — con ripresa automatica), la
+  scheda mostra inviati/totale, velocità e tempo mancante stimato, e
+  ogni file ha cache lunga
   (1 anno, nome unico) per ridurre traffico e consumo di quota.
 - **Compressione video**: i video oltre 8 MB o con lato lungo oltre
   1280 px vengono ricodificati nel browser prima dell'invio (max 720p,
-  circa 2,5 Mbps, audio conservato; WebM/VP9 o MP4/H.264 su Safari),
+  circa 1,4 Mbps video a 720p, meno a risoluzioni minori, audio 80 kbps
+  conservato; WebM/VP9 o MP4/H.264 su Safari; un video da 40 s diventa
+  circa 7 MB),
   uno alla volta, con progresso e annullamento nella scheda di anteprima
-  (es. "Video 42 MB → WEBM 9.8 MB (−77%)"). La ricodifica avviene in
+  (es. "Video 42 MB → WEBM 6.5 MB (−85%)"). La ricodifica avviene in
   tempo reale (un video da 1 minuto richiede circa 1 minuto, senza
   chiudere la pagina); se il browser non la supporta o fallisce, viene
   caricato l'originale con un avviso. Un video sorgente fino a 200 MB
