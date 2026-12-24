@@ -359,7 +359,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261224n";
+const APP_VERSION = "20261224o";
 async function checkForNewVersion() {
   if (!location.protocol.startsWith("http")) return;
   try {

@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Space+Grotesk:wght@400;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=20261224n" />
+<link rel="stylesheet" href="styles.css?v=20261224o" />
 <link rel="manifest" href="manifest.webmanifest" />
 <meta name="theme-color" content="#17171c" />
 <meta name="mobile-web-app-capable" content="yes" />
@@ -48,9 +48,8 @@
         <button id="undo-btn" type="button" class="icon-btn undo-redo hidden" data-undo-btn title="Annulla (Ctrl+Z)" aria-label="Annulla"></button>
         <button id="redo-btn" type="button" class="icon-btn undo-redo hidden" data-redo-btn title="Ripeti (Ctrl+Shift+Z)" aria-label="Ripeti"></button>
         <button id="studio-btn" type="button" class="icon-btn icon-btn-accent hidden" title="Studio" aria-label="Studio"></button>
-        <!-- Tablet: le icone secondarie stanno nel menu Altro, la barra resta
-             leggera. Su desktop/telefono il contenitore e' display:contents
-             e le icone tornano in linea come prima. -->
+        <!-- Da 641px le icone secondarie stanno nel menu Altro;
+             su telefono il contenitore e' display:contents e tornano in linea. -->
         <button id="more-btn" type="button" class="icon-btn hidden" aria-haspopup="true"
           aria-expanded="false" aria-controls="more-menu" title="Altro" aria-label="Altro"></button>
         <div id="more-menu" class="more-menu" role="menu" aria-label="Altre azioni">
@@ -59,8 +58,8 @@
           <button id="notifications-btn" type="button" class="icon-btn hidden" role="menuitem" title="Notifiche" aria-label="Notifiche"></button>
         </div>
         <button id="auth-btn" type="button" class="btn btn-yellow btn-auth" title="Accedi / Registrati" aria-label="Accedi o registrati"></button>
-    </div>
-    <div id="filter-bar" class="filter-bar collapsed" aria-label="Filtri opere">
+      </div>
+      <div id="filter-bar" class="filter-bar collapsed" aria-label="Filtri opere">
       <label>Materiale <select id="filter-materiale"><option value="">Tutti</option></select></label>
       <label>Tecnica <select id="filter-tecnica"><option value="">Tutte</option></select></label>
       <label>Classe <select id="filter-classe"><option value="">Tutte</option></select></label>
@@ -88,8 +87,8 @@
           <input id="mine-filter" type="checkbox" /> I miei
         </label>
         <button id="filter-reset" type="button" class="btn btn-sm btn-alt hidden" title="Azzera filtri" aria-label="Azzera filtri">Azzera</button>
+      </div>
     </div>
-  </div>
   </header>
 
   <main id="page-canvas" class="page-canvas"></main>
@@ -185,6 +184,6 @@
 <button id="back-to-top" type="button" class="back-to-top no-print hidden" aria-label="Torna su" title="Torna su"></button>
 <section id="print-area" class="print-area" aria-hidden="true"></section>
 
-<script src="app.js?v=20261224n"></script>
+<script src="app.js?v=20261224o"></script>
 </body>
 </html>
