@@ -133,7 +133,9 @@ function escapeHtml(s) {
 }
 function safeUrl(u) {
   const s = String(u || "").trim();
-  if (/^https?:\/\//i.test(s) || s.startsWith("#") || s.startsWith("data:image/")) return s;
+  if (/^https?:\/\//i.test(s) || s.startsWith("#") || s.startsWith("data:image/") ||
+      s.startsWith("data:video/") || s.startsWith("blob:") || s.startsWith("//") ||
+      /^\.?\/[\w./%~-]+$/.test(s) || /^[\w][\w./%~-]*\.(?:png|jpe?g|webp|gif|svg|mp4|webm|mov|m4v)(?:\?.*)?$/i.test(s)) return s;
   return "#";
 }
 function toast(msg) {
@@ -192,6 +194,37 @@ function tutorialMeta(c) {
     anno: String(c.anno_scolastico || c.anno || "").trim()
   };
 }
+
+/* Media tutorial: tollera strutture vecchie/alternative (stringa URL,
+   {url}, cover/steps) e normalizza sempre in {tipo,src}. */
+function normalizeMedia(m) {
+  if (!m) return { tipo: "image", src: "" };
+  if (typeof m === "string") m = { src: m };
+  const src = String(m.src || m.url || m.href || m.path || "").trim();
+  const rawTipo = String(m.tipo || m.type || "").toLowerCase();
+  const tipo = rawTipo === "video" || /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(src)
+    ? "video" : "image";
+  return { ...m, tipo, src };
+}
+function contentSteps(c) {
+  const raw = Array.isArray(c?.passi) ? c.passi
+    : Array.isArray(c?.steps) ? c.steps
+    : Array.isArray(c?.fasi) ? c.fasi : [];
+  return raw.map((s) => {
+    if (typeof s === "string") return { testo: s, media: normalizeMedia(null) };
+    return { ...s, testo: s.testo || s.text || s.descrizione || "",
+      media: normalizeMedia(s.media || s.immagine || s.image || s.video || s.src || s.url) };
+  });
+}
+/* Copertina con fallback: senza copertina usa la prima foto/video delle fasi,
+   così un'opera pubblicata non resta mai senza immagine in home/dettaglio. */
+function coverMedia(c) {
+  const cover = normalizeMedia(c?.copertina || c?.cover || c?.immagine || c?.image);
+  if (cover.src) return cover;
+  const first = contentSteps(c).find((s) => s.media.src);
+  return first ? first.media : cover;
+}
+
 function formatTempo(min) {
   if (!min) return "";
   if (min < 60) return min + " min";
@@ -359,7 +392,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261224o";
+const APP_VERSION = "20261224s";
 async function checkForNewVersion() {
   if (!location.protocol.startsWith("http")) return;
   try {
@@ -385,6 +418,7 @@ async function init() {
     navigator.serviceWorker.register("sw.js").then((reg) => reg.update()).catch(() => {});
   }
   checkForNewVersion();
+  applyCachedSiteConfig(); /* config in cache: home subito, refresh in background */
   state.pageId = activeConfig().pagine[0]?.id;
   renderAll(); /* scheletro di caricamento finché i dati non arrivano */
   if (CONFIGURED && window.supabase) {
@@ -402,7 +436,9 @@ async function init() {
     await loadAll();
     state.sb.auth.onAuthStateChange(async (_ev, session) => {
       const newId = session?.user?.id || null;
-      if (newId !== (state.user?.id || null)) { await loadAll(); renderAll(); }
+      /* Passa la sessione dell'evento: niente getSession() in più, e loadAll
+         deduplica con l'eventuale chiamata esplicita del login. */
+      if (newId !== (state.user?.id || null)) { await loadAll(session); renderAll(); }
     });
   }
   state.loading = false;
@@ -420,23 +456,88 @@ function showConfigBanner() {
     (state.configError ? " (" + state.configError + ")" : "") +
     ". Stai vedendo contenuti di esempio in sola lettura; configura URL e publishable key in app.js ed esegui supabase/schema.sql per attivare account e pubblicazione.";
 }
-async function loadAll() {
+/* Cache locale (solo per rendere subito; il server resta la fonte vera):
+   config del sito e profilo dell'ultimo utente su questo dispositivo. */
+function applyCachedSiteConfig() {
   try {
-    const { data: sessionData } = await state.sb.auth.getSession();
-    state.user = sessionData.session?.user || null;
-    state.accessToken = sessionData.session?.access_token || null;
-    state.profile = null;
+    const raw = localStorage.getItem("sl-site-config-cache");
+    if (!raw) return;
+    const cfg = JSON.parse(raw);
+    if (cfg?.pagine?.length) state.sitePublic = normalizeConfig(cfg);
+  } catch (_) { /* cache corrotta: si usa il default */ }
+}
+function cachedProfile(userId) {
+  try {
+    const raw = localStorage.getItem("sl-profile-cache");
+    const c = raw ? JSON.parse(raw) : null;
+    return c && c.id === userId ? c : null;
+  } catch (_) { return null; }
+}
+function cacheProfile() {
+  try {
+    if (state.profile) localStorage.setItem("sl-profile-cache", JSON.stringify(state.profile));
+    else localStorage.removeItem("sl-profile-cache");
+  } catch (_) {}
+}
+/* Deduplica: login esplicito + evento auth chiedono lo stesso loadAll quasi
+   insieme; prima partivano DUE giri completi di richieste in parallelo. */
+let loadAllInFlight = null; /* {key, promise} */
+function loadAll(sessionHint) {
+  const key = sessionHint === undefined ? "?" : (sessionHint?.user?.id || "guest");
+  if (loadAllInFlight) {
+    if (loadAllInFlight.key === key || loadAllInFlight.key === "?")
+      return loadAllInFlight.promise;
+    return loadAllInFlight.promise.then(() => loadAll(sessionHint));
+  }
+  const promise = doLoadAll(sessionHint)
+    .finally(() => { if (loadAllInFlight?.promise === promise) loadAllInFlight = null; });
+  loadAllInFlight = { key, promise };
+  return promise;
+}
+async function doLoadAll(sessionHint) {
+  try {
+    const session = sessionHint !== undefined ? sessionHint
+      : (await state.sb.auth.getSession()).data.session;
+    state.user = session?.user || null;
+    state.accessToken = session?.access_token || null;
+    /* Profilo in cache: UI da loggato subito, poi il refresh lo conferma. */
+    state.profile = state.user ? cachedProfile(state.user.id) : null;
+    /* In parallelo: profilo + config sito + opere pubbliche/statistiche.
+       Prima erano 4-5 attese in fila. */
+    const profileP = state.user
+      ? state.sb.from("profiles").select("*").eq("id", state.user.id).maybeSingle()
+      : Promise.resolve({ data: null });
+    const cfgP = state.sb.from("site_config").select("config")
+      .eq("id", "pubblico").maybeSingle();
+    const pubsP = Promise.all([
+      state.sb.from("pubblicati").select("*").order("aggiornato", { ascending: false }),
+      state.sb.from("tutorial_stats").select("*")
+    ]);
+    const { data: profileData } = await profileP;
     if (state.user) {
-      const { data } = await state.sb.from("profiles").select("*").eq("id", state.user.id).maybeSingle();
-      state.profile = data || null;
-      await completePendingProfile();
+      state.profile = profileData || null;
+      cacheProfile();
+      if (localStorage.getItem("sculpture_pending_profile")) {
+        await completePendingProfile(); cacheProfile();
+      }
     }
-    const { data: cfgRow, error: cfgErr } = await state.sb
-      .from("site_config").select("config").eq("id", "pubblico").maybeSingle();
+    /* Appena noto il profilo: le mie opere + like/salvati/notifiche in parallelo
+       mentre config e opere pubbliche stanno ancora arrivando. */
+    const mineP = isApproved()
+      ? state.sb.from("tutorials").select("*").order("aggiornato", { ascending: false })
+      : Promise.resolve({ data: [] });
+    const personalP = loadPersonal();
+    const [{ data: cfgRow, error: cfgErr }, [pubsRes, statsRes], mineRes] =
+      await Promise.all([cfgP, pubsP, mineP]);
     if (cfgErr) throw cfgErr;
-    if (cfgRow?.config?.pagine?.length) state.sitePublic = normalizeConfig(cfgRow.config);
-    await loadTutorials();
-    await loadPersonal();
+    if (cfgRow?.config?.pagine?.length) {
+      state.sitePublic = normalizeConfig(cfgRow.config);
+      try { localStorage.setItem("sl-site-config-cache", JSON.stringify(cfgRow.config)); }
+      catch (_) {}
+    }
+    if (pubsRes.error) throw pubsRes.error;
+    applyTutorials(pubsRes.data, statsRes.data, mineRes.data);
+    await personalP;
   } catch (e) {
     console.warn("Caricamento Supabase fallito:", e);
     state.demo = true;
@@ -467,12 +568,7 @@ function normalizeConfig(cfg) {
   }
   return out;
 }
-async function loadTutorials() {
-  const [{ data: pubs, error }, { data: stats }] = await Promise.all([
-    state.sb.from("pubblicati").select("*").order("aggiornato", { ascending: false }),
-    state.sb.from("tutorial_stats").select("*")
-  ]);
-  if (error) throw error;
+function applyTutorials(pubs, stats, mine) {
   const statMap = new Map((stats || []).map((s) => [s.tutorial_id, s]));
   const byId = new Map();
   for (const p of pubs || []) {
@@ -483,18 +579,25 @@ async function loadTutorials() {
       bookmarks_count: statMap.get(p.id)?.bookmarks_count || 0,
       aggiornato: p.aggiornato || null });
   }
-  if (isApproved()) {
-    const { data: mine } = await state.sb.from("tutorials").select("*")
-      .order("aggiornato", { ascending: false });
-    for (const t of mine || []) {
-      const prev = byId.get(t.id);
-      byId.set(t.id, { ...t,
-        likes_count: prev?.likes_count ?? statMap.get(t.id)?.likes_count ?? 0,
-        comments_count: prev?.comments_count ?? statMap.get(t.id)?.comments_count ?? 0,
-        bookmarks_count: prev?.bookmarks_count ?? statMap.get(t.id)?.bookmarks_count ?? 0 });
-    }
+  for (const t of mine || []) {
+    const prev = byId.get(t.id);
+    byId.set(t.id, { ...t,
+      likes_count: prev?.likes_count ?? statMap.get(t.id)?.likes_count ?? 0,
+      comments_count: prev?.comments_count ?? statMap.get(t.id)?.comments_count ?? 0,
+      bookmarks_count: prev?.bookmarks_count ?? statMap.get(t.id)?.bookmarks_count ?? 0 });
   }
   state.tutorials = [...byId.values()];
+}
+async function loadTutorials() {
+  const [pubsRes, statsRes, mineRes] = await Promise.all([
+    state.sb.from("pubblicati").select("*").order("aggiornato", { ascending: false }),
+    state.sb.from("tutorial_stats").select("*"),
+    isApproved()
+      ? state.sb.from("tutorials").select("*").order("aggiornato", { ascending: false })
+      : Promise.resolve({ data: [] })
+  ]);
+  if (pubsRes.error) throw pubsRes.error;
+  applyTutorials(pubsRes.data, statsRes.data, mineRes.data);
 }
 async function loadPersonal() {
   state.myLikes = new Set(); state.myBookmarks = new Set(); state.notifications = [];
@@ -1104,12 +1207,15 @@ function openAuthorPage(name) {
     grid.appendChild(card);
   });
 }
-function mediaHtml(media, alt, cls) {
-  if (!media?.src) return "";
+function mediaHtml(media, alt, cls, eager) {
+  media = normalizeMedia(media);
+  if (!media.src) return "";
   if (media.tipo === "video") {
-    return `<video src="${escapeHtml(safeUrl(media.src))}" class="${cls || ""}" controls preload="metadata"></video>`;
+    return `<video src="${escapeHtml(safeUrl(media.src))}" class="${cls || ""}" controls preload="${eager ? "auto" : "metadata"}" playsinline></video>`;
   }
-  return `<img src="${escapeHtml(safeUrl(media.src))}" alt="${escapeHtml(alt || "")}" class="${cls || ""}" loading="lazy" decoding="async" />`;
+  /* Nel dettaglio (eager) niente lazy: su iPad/Safari le immagini lazy dentro
+     un cassetto appena aperto possono restare vuote finché non si scorre. */
+  return `<img src="${escapeHtml(safeUrl(media.src))}" alt="${escapeHtml(alt || "")}" class="${cls || ""}" loading="${eager ? "eager" : "lazy"}" ${eager ? 'fetchpriority="high"' : ""} decoding="async" />`;
 }
 function statusTag(t) {
   const map = { approvato: ["Pubblicato", "tag-blue"], attesa: ["In revisione", "tag-yellow"],
@@ -1133,11 +1239,11 @@ function workCard(t) {
   const c = contentOf(t);
   const m = tutorialMeta(c);
   const progress = loadProgress(t.id);
-  const totalSteps = (c.passi || []).length;
+  const totalSteps = contentSteps(c).length;
   const cat = CATEGORIES[c.categoria] || { sym: "■", label: c.categoria || "" };
   const card = document.createElement("article");
   card.className = "work-card";
-  const cover = c.copertina || {};
+  const cover = coverMedia(c);
   card.innerHTML = `
     <div class="work-media" data-open>
       ${cover.tipo === "video"
@@ -1271,33 +1377,49 @@ function observeReveal(el) {
   revealObserver.observe(el);
 }
 /* ================= Carosello home: sempre visibile =================
-   Priorità: 1) foto caricate dall'admin (config.carosello)
-             2) copertine opere in evidenza / più recenti
-             3) segnaposto elegante scuola/scultura (mai vuoto). */
+   Opere pubblicate (in evidenza prima, poi più recenti, fallback foto fasi)
+   alternate con le foto caricate dall'admin; segnaposto se non c'è nulla. */
 let heroTimer = null;
 function heroSlides() {
-  const admin = (activeConfig().carosello || []).filter((x) => x?.src);
-  if (admin.length) {
-    return admin.slice(0, 8).map((x) => ({
+  const adminSlides = (activeConfig().carosello || []).filter((x) => x?.src)
+    .map((x) => ({
       kind: "admin", src: x.src, tipo: x.tipo === "video" ? "video" : "image",
       titolo: x.titolo || "Laboratorio di Scultura",
       testo: x.testo || "Opere e tutorial degli studenti del Liceo Casorati di Novara.",
       tag: "In evidenza", tutorialId: null
     }));
-  }
-  const withCover = state.tutorials.filter((t) => t.pubblico?.copertina?.src);
-  const featured = withCover.filter((t) => t.in_evidenza);
-  const works = (featured.length ? featured : withCover).slice(0, 6);
-  if (works.length) {
-    return works.map((t) => ({
-      kind: "opera", src: t.pubblico.copertina.src,
-      tipo: t.pubblico.copertina.tipo === "video" ? "video" : "image",
+  /* Tutte le opere pubblicate entrano nel giro (non solo le in evidenza):
+     prima le in evidenza, poi le altre dalla più recente. Senza copertina
+     si usa la prima foto/video delle fasi. */
+  const stamp = (t) => {
+    const n = Date.parse(t.aggiornato || t.pubblico?.aggiornato || "");
+    return Number.isFinite(n) ? n : 0;
+  };
+  const workSlides = state.tutorials
+    .filter((t) => t.pubblico)
+    .map((t) => ({ t, cover: coverMedia(t.pubblico) }))
+    .filter((x) => x.cover.src)
+    .sort((a, b) => (Number(Boolean(b.t.in_evidenza)) - Number(Boolean(a.t.in_evidenza))) ||
+      stamp(b.t) - stamp(a.t))
+    .map(({ t, cover }) => ({
+      kind: "opera", src: cover.src, tipo: cover.tipo,
       titolo: t.pubblico.titolo || "Senza titolo",
       testo: t.pubblico.descrizione || "",
       tag: t.in_evidenza ? "In evidenza"
         : (CATEGORIES[t.pubblico.categoria]?.label || t.pubblico.categoria || "Opera"),
       tutorialId: t.id
     }));
+  if (adminSlides.length || workSlides.length) {
+    /* Foto admin e opere si alternano (opera, admin, opera…), così le opere
+       pubblicate scorrono in home anche se l'admin ha caricato foto proprie.
+       Totale massimo 12 slide. */
+    const MAX = 12, merged = [];
+    let ai = 0, wi = 0;
+    while (merged.length < MAX && (wi < workSlides.length || ai < adminSlides.length)) {
+      if (wi < workSlides.length) merged.push(workSlides[wi++]);
+      if (merged.length < MAX && ai < adminSlides.length) merged.push(adminSlides[ai++]);
+    }
+    return merged;
   }
   /* Nessuna opera pubblicata: segnaposto con logo e gradienti della scuola. */
   return [
@@ -1338,10 +1460,14 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg" alt="" aria-hidden="true" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261224s" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? `<video class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" muted loop playsinline preload="metadata"></video>`
         : `<img class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" alt="${escapeHtml(sl.titolo || "")}" ${i ? 'loading="lazy"' : ""} />`;
+    const hint = sl.kind === "opera" ? "Tocca per aprire l'opera"
+      : sl.kind === "admin" ? (sl.tipo === "video" ? "Tocca per guardare il video" : "Tocca per ingrandire")
+      : "Tocca per vedere i tutorial";
+    slide.title = hint;
     slide.innerHTML = `
       ${media}
       <div class="hero-shade"></div>
@@ -1349,10 +1475,11 @@ function renderHeroCarousel() {
         <span class="tag tag-yellow">${escapeHtml(sl.tag || "In evidenza")}</span>
         <h2>${escapeHtml(sl.titolo || "Senza titolo")}</h2>
         ${sl.testo ? `<p>${escapeHtml(sl.testo)}</p>` : ""}
+        <span class="hero-open-hint" aria-hidden="true">${sl.tipo === "video" && sl.kind === "admin" ? "▶" : "↗"} ${hint}</span>
         ${sl.tutorialId ? `<button type="button" class="btn btn-yellow" data-open ${clone ? 'tabindex="-1"' : ""}>Apri opera →</button>` : ""}
       </div>`;
     const open = slide.querySelector("[data-open]");
-    if (open && !clone) open.onclick = () => openDrawer(sl.tutorialId);
+    if (open) open.onclick = () => openSlide(sl);
     return slide;
   };
   const multi = slides.length > 1;
@@ -1375,6 +1502,10 @@ function renderHeroCarousel() {
     });
     dots.querySelectorAll("button").forEach((d, i) =>
       d.classList.toggle("active", i === index));
+    const cur = slides[index];
+    if (cur) root.setAttribute("aria-label",
+      "Foto e opere in evidenza: " + (cur.titolo || "") +
+      ". Premi Invio per aprirla, frecce per cambiare foto.");
   };
   /* Se siamo su un clone (fine transizione), salta senza animazione alla
      slide vera equivalente: stessa immagine, nessun movimento visibile. */
@@ -1432,17 +1563,52 @@ function renderHeroCarousel() {
   root.addEventListener("pointerleave", () => { paused = false; });
   root.addEventListener("focusin", () => { paused = true; });
   root.addEventListener("focusout", () => { paused = false; });
+  /* Ogni slide si apre con un tocco/click (o Invio/Spazio):
+     opera → dettaglio; foto admin → lightbox; video admin → lettore;
+     segnaposto → elenco tutorial. L'autoplay si ferma finché è aperto. */
+  const overlayOpen = () =>
+    !$("lightbox").classList.contains("hidden") ||
+    !$("detail-drawer").classList.contains("hidden") ||
+    $("modal-root").childElementCount > 0;
+  const openSlide = (sl) => {
+    if (!sl) return;
+    paused = true;
+    clearInterval(heroTimer); heroTimer = null;
+    if (sl.kind === "placeholder") { goToWorksPage(); return; }
+    if (sl.kind === "opera" && sl.tutorialId) openDrawer(sl.tutorialId);
+    else if (sl.tipo === "video") {
+      const { body } = openModal(sl.titolo || "Video");
+      body.innerHTML = `<video class="hero-video-player" src="${escapeHtml(safeUrl(sl.src))}"
+        controls autoplay playsinline preload="metadata"></video>
+        ${sl.testo ? `<p>${escapeHtml(sl.testo)}</p>` : ""}`;
+      body.querySelector("video")?.play().catch(() => {});
+    } else {
+      const group = slides.filter((x) => x.kind === "admin" && x.tipo !== "video")
+        .map((x) => ({ src: x.src, caption: x.titolo || "" }));
+      openLightbox(sl.src, sl.titolo || "", group.length ? group : undefined);
+    }
+    /* Riprendi l'autoplay solo dopo la chiusura di lightbox/dettaglio/lettore. */
+    const resume = setInterval(() => {
+      if (!root.isConnected) { clearInterval(resume); return; }
+      if (!overlayOpen()) { clearInterval(resume); paused = false; restart(); }
+    }, 500);
+  };
   root.addEventListener("keydown", (e) => {
     if (e.key === "ArrowLeft") { go(index - 1, -1); restart(); }
     if (e.key === "ArrowRight") { go(index + 1, 1); restart(); }
+    if ((e.key === "Enter" || e.key === " ") && !e.target.closest("button")) {
+      e.preventDefault(); openSlide(slides[index]);
+    }
   });
   /* Swipe/drag: la pista segue il dito SOLO in orizzontale (y sempre 0);
      trascina a sinistra = foto successiva, a destra = precedente. */
   let drag = null;
   root.addEventListener("pointerdown", (e) => {
-    if (!multi || e.target.closest("button")) return;
+    if (e.target.closest("button")) return;
     settle();
-    drag = { x: e.clientX, y: e.clientY, dx: 0, horizontal: false };
+    const slideEl = e.target.closest(".hero-slide");
+    drag = { x: e.clientX, y: e.clientY, dx: 0, dy: 0, horizontal: false,
+             t: Date.now(), slide: slideEl ? Number(slideEl.dataset.index) : index };
     paused = true;
   });
   root.addEventListener("pointermove", (e) => {
@@ -1452,18 +1618,26 @@ function renderHeroCarousel() {
       drag.horizontal = true;
       try { root.setPointerCapture(e.pointerId); } catch (_) {}
     }
+    drag.dy = dy;
     if (!drag.horizontal) return;
     drag.dx = dx;
     track.style.transition = "none";
     track.style.transform = `translate3d(calc(${-pos * 100}% + ${dx}px), 0, 0)`;
   });
-  const endDrag = () => {
+  const endDrag = (e) => {
     if (!drag) return;
-    const { dx, horizontal } = drag;
-    drag = null; paused = false;
-    if (horizontal && Math.abs(dx) > 48) {
-      go(index + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1); restart();
-    } else paint(true); /* torna alla foto corrente, sempre in orizzontale */
+    const d = drag;
+    drag = null;
+    const totalX = e.clientX - d.x, totalY = e.clientY - d.y;
+    /* Tap (quasi fermo e breve) = apri; swipe/drag = cambia foto o torna
+       indietro, senza mai aprire per sbaglio. */
+    const isTap = e.type === "pointerup" && !d.horizontal &&
+      Math.hypot(totalX, totalY) < 10 && Date.now() - d.t < 700;
+    if (isTap) { openSlide(slides[d.slide] || slides[index]); return; }
+    paused = false;
+    if (d.horizontal && Math.abs(d.dx) > 48) {
+      go(index + (d.dx < 0 ? 1 : -1), d.dx < 0 ? 1 : -1); restart();
+    } else if (multi) paint(true); /* torna alla foto corrente, in orizzontale */
   };
   root.addEventListener("pointerup", endDrag);
   root.addEventListener("pointercancel", endDrag);
@@ -1773,7 +1947,9 @@ function renderDrawer(t, previewContent) {
   const m = tutorialMeta(c);
   const siteSafety = activeConfig().sicurezza_default || "";
   const progress = loadProgress(t.id);
-  const totalSteps = (c.passi || []).length;
+  const cover = coverMedia(c); /* fallback: prima foto delle fasi */
+  const passi = contentSteps(c);
+  const totalSteps = passi.length;
   const doneSteps = [...progress].filter((i) => i < totalSteps).length;
   drawer.innerHTML = `
     <div class="drawer-head">
@@ -1802,7 +1978,7 @@ function renderDrawer(t, previewContent) {
       ${t.stato === "rifiutato" && t.nota && canEditTutorial(t)
         ? `<div class="warn">Motivo del rifiuto: ${escapeHtml(t.nota)}</div>` : ""}
       <p class="drawer-desc">${escapeHtml(c.descrizione || "")}</p>
-      ${c.copertina?.src ? `<div class="drawer-cover">${mediaHtml(c.copertina, c.titolo)}</div>` : ""}
+      ${cover.src ? `<div class="drawer-cover">${mediaHtml(cover, c.titolo, "", true)}</div>` : ""}
       <div class="drawer-actions">
         <button type="button" class="btn btn-sm ${liked ? "btn-primary" : "btn-alt"}" data-like title="Mi piace" aria-label="Mi piace">${icon("heart")}<span>${t.likes_count || 0}</span></button>
         <button type="button" class="btn btn-sm ${saved ? "btn-yellow" : "btn-alt"}" data-bookmark>${icon("bookmark")}<span>${saved ? "Salvato" : "Salva"}</span></button>
@@ -1834,16 +2010,17 @@ function renderDrawer(t, previewContent) {
         : `<p class="muted small">${t.pubblico ? "Accedi con un account approvato per commentare, mettere like o salvare." : "I commenti sono attivi dopo la pubblicazione."}</p>`}
     </div>`;
   const imageGroup = [];
-  if (c.copertina?.src && c.copertina.tipo !== "video") {
-    imageGroup.push({ src: c.copertina.src, caption: c.titolo || "" });
+  if (cover.src && cover.tipo !== "video") {
+    imageGroup.push({ src: cover.src, caption: c.titolo || "" });
   }
-  (c.passi || []).forEach((s, i) => {
-    if (s.media?.src && s.media.tipo !== "video") {
+  passi.forEach((s, i) => {
+    if (s.media?.src && s.media.tipo !== "video" &&
+        !imageGroup.some((x) => x.src === s.media.src)) {
       imageGroup.push({ src: s.media.src, caption: (c.titolo || "") + " · Fase " + (i + 1) });
     }
   });
   const steps = drawer.querySelector("[data-steps]");
-  (c.passi || []).forEach((s, i) => {
+  passi.forEach((s, i) => {
     const box = document.createElement("div");
     box.className = "step-box" + (progress.has(i) ? " step-done" : "");
     box.innerHTML = `<div class="row between">
@@ -1852,7 +2029,7 @@ function renderDrawer(t, previewContent) {
           ${progress.has(i) ? "checked" : ""} /> Fatta ✓</label>
       </div>
       <p>${escapeHtml(s.testo || "")}</p>
-      ${s.media?.src ? mediaHtml(s.media, (c.titolo || "") + " fase " + (i + 1)) : ""}`;
+      ${s.media?.src ? mediaHtml(s.media, (c.titolo || "") + " fase " + (i + 1), "", true) : ""}`;
     box.querySelector("[data-step-done]").onchange = (e) => {
       if (e.target.checked) progress.add(i); else progress.delete(i);
       saveProgress(t.id, progress);
@@ -1871,7 +2048,7 @@ function renderDrawer(t, previewContent) {
     steps.appendChild(box);
   });
   const coverImg = drawer.querySelector(".drawer-cover img");
-  if (coverImg) coverImg.onclick = () => openLightbox(c.copertina.src, c.titolo || "", imageGroup);
+  if (coverImg) coverImg.onclick = () => openLightbox(cover.src, c.titolo || "", imageGroup);
   const delBtn = drawer.querySelector("[data-delete]");
   if (delBtn) delBtn.onclick = () => deleteTutorial(t);
   drawer.querySelector("[data-close]").onclick = closeDrawer;
@@ -1953,8 +2130,8 @@ function printTutorial(t, c) {
       ${m.tempo_minuti ? " · Tempo stimato: " + escapeHtml(formatTempo(m.tempo_minuti)) : ""}
       ${m.classe ? " · Classe " + escapeHtml(m.classe) : ""}${m.anno ? " · " + escapeHtml(m.anno) : ""}</p>
     <p>${escapeHtml(c.descrizione || "")}</p>
-    ${c.copertina?.src && c.copertina.tipo !== "video"
-      ? `<img class="print-cover" src="${escapeHtml(safeUrl(c.copertina.src))}" alt="" />` : ""}
+    ${coverMedia(c).src && coverMedia(c).tipo !== "video"
+      ? `<img class="print-cover" src="${escapeHtml(safeUrl(coverMedia(c).src))}" alt="" />` : ""}
     ${(m.sicurezza || siteSafety) ? `<div class="print-safety"><strong>Sicurezza</strong>
       ${m.sicurezza ? `<p>${escapeHtml(m.sicurezza)}</p>` : ""}
       ${siteSafety && siteSafety !== m.sicurezza ? `<p>${escapeHtml(siteSafety)}</p>` : ""}</div>` : ""}
@@ -1962,7 +2139,7 @@ function printTutorial(t, c) {
       `<li>${escapeHtml(x)}</li>`).join("")}</ul>` : ""}
     ${m.tecniche.length ? `<p><strong>Tecniche:</strong> ${escapeHtml(m.tecniche.join(", "))}</p>` : ""}
     <h2>Fasi di lavorazione</h2>
-    ${(c.passi || []).map((s, i) => `<section class="print-step">
+    ${contentSteps(c).map((s, i) => `<section class="print-step">
       <h3>${progress.has(i) ? "☑" : "☐"} Fase ${i + 1}</h3>
       <p>${escapeHtml(s.testo || "")}</p>
       ${s.media?.src && s.media.tipo !== "video"
@@ -2098,8 +2275,12 @@ function openExhibition(id) {
   $("main-shell").classList.add("hidden");
   view.classList.remove("hidden");
   const media = [];
-  if (c.copertina?.src) media.push({ ...c.copertina, label: c.titolo || "" });
-  (c.passi || []).forEach((s, i) => { if (s.media?.src) media.push({ ...s.media, label: "Fase " + (i + 1) }); });
+  const exhCover = coverMedia(c);
+  if (exhCover.src) media.push({ ...exhCover, label: c.titolo || "" });
+  contentSteps(c).forEach((s, i) => {
+    if (s.media?.src && !media.some((m) => m.src === s.media.src))
+      media.push({ ...s.media, label: "Fase " + (i + 1) });
+  });
   view.innerHTML = `<div class="exhibition-inner">
     <div class="row between no-print">
       <span class="tag tag-red">Guida espositiva // Exhibition</span>
@@ -2123,7 +2304,7 @@ function openExhibition(id) {
         <figcaption>${escapeHtml(m.label)}</figcaption></figure>`).join("")}
     </div>
     <div style="display:flex;flex-direction:column;gap:.8rem;margin-top:1rem">
-      ${(c.passi || []).map((s, i) => `<div class="step-box">
+      ${contentSteps(c).map((s, i) => `<div class="step-box">
         <span class="tag tag-blue">Fase ${String(i + 1).padStart(2, "0")}</span>
         <p>${escapeHtml(s.testo || "")}</p></div>`).join("")}
     </div></article></div>`;
@@ -2402,6 +2583,10 @@ function openAuth() {
     if (!email.includes("@")) return toast("Inserisci un indirizzo email valido.");
     if (password.length < 6) return toast("Password obbligatoria (almeno 6 caratteri).");
     submit.disabled = true;
+    const submitLabel = submit.textContent;
+    submit.textContent = mode === "register" ? "Registrazione…" : "Accesso in corso…";
+    const googleBtn = body.querySelector("[data-google]");
+    if (googleBtn) googleBtn.disabled = true;
     try {
       if (mode === "register") {
         const nome = body.querySelector("[data-nome]").value.trim();
@@ -2415,20 +2600,31 @@ function openAuth() {
         });
         if (error) throw error;
         if (data.session) {
-          await loadAll(); closeModal(); renderAll();
+          /* Chiudi subito: i dati arrivano in background (con cache istantanea). */
+          state.user = data.session.user;
+          state.profile = state.profile || cachedProfile(state.user.id);
+          closeModal(); renderAll();
+          await loadAll(data.session); renderAll();
           toast(state.profile?.approvato ? "Benvenuto!" : "Registrazione completata: in attesa di approvazione.");
         } else {
           closeModal();
           toast("Controlla la tua email per confermare l'account, poi accedi.");
         }
       } else {
-        const { error } = await state.sb.auth.signInWithPassword({ email, password });
+        const { data, error } = await state.sb.auth.signInWithPassword({ email, password });
         if (error) throw error;
-        await loadAll(); closeModal(); renderAll();
+        /* Appena autenticato: chiudi il modale e mostra subito l'UI da loggato
+           (profilo in cache), il resto si aggiorna in background. */
+        state.user = data.session?.user || null;
+        state.profile = state.profile || (state.user ? cachedProfile(state.user.id) : null);
+        closeModal(); renderAll();
         toast("Accesso effettuato: " + email);
+        await loadAll(data.session); renderAll();
       }
     } catch (e) { toast("Errore: " + e.message); }
     submit.disabled = false;
+    submit.textContent = submitLabel;
+    if (googleBtn) googleBtn.disabled = false;
   };
   body.querySelector("[data-google]").onclick = async () => {
     const { error } = await state.sb.auth.signInWithOAuth({
@@ -2464,6 +2660,7 @@ async function performLogout(btn) {
     if (error) console.warn("signOut:", error.message);
   } catch (e) { console.warn("signOut non completato:", e); }
   clearAuthStorage();
+  try { localStorage.removeItem("sl-profile-cache"); } catch (_) {}
   state.user = null; state.profile = null; state.accessToken = null;
   state.myLikes = new Set(); state.myBookmarks = new Set(); state.notifications = [];
   state.editing = false; state.previewDraft = false; state.selectedBlockId = null;
@@ -2477,7 +2674,7 @@ async function performLogout(btn) {
   } catch (_) { /* ignora */ }
   loggingOut = false;
   if (stillIn) { clearAuthStorage(); location.reload(); return; }
-  try { await loadAll(); } catch (_) { /* loadAll gestisce già gli errori */ }
+  try { await loadAll(null); } catch (_) { /* loadAll gestisce già gli errori */ }
   renderAll();
 }
 function openAccount() {
@@ -4558,7 +4755,7 @@ function renderStudioSite(body) {
     <section class="carousel-admin" aria-label="Foto carosello home">
       <h3 class="section-title">Carosello home</h3>
       <p class="muted small">Foto grandi in cima alla home. Se carichi foto qui,
-      il carosello mostra queste; altrimenti usa le copertine delle opere in
+      il carosello le alterna con le copertine delle opere pubblicate (in evidenza prima); senza foto admin usa solo le opere in
       evidenza. Ordina con Su/Giù, poi Pubblica sito.</p>
       <div data-carousel-list class="carousel-admin-list"></div>
       <div class="row">

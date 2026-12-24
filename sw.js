@@ -2,16 +2,15 @@
    Strategia: network-first per la shell statica (mai versioni vecchie bloccate),
    cache solo come fallback offline. Le richieste a Supabase e a domini esterni
    NON vengono mai intercettate né salvate in cache. */
-const CACHE = "sculpture-lab-shell-v15";
+const CACHE = "sculpture-lab-shell-v19";
 const SHELL = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
   "./manifest.webmanifest",
-  "./icon.svg",
-  "./icon.svg",
-  "./logo-casorati.svg"
+  "./icon.svg?v=20261224s",
+  "./logo-casorati.svg?v=20261224s"
 ];
 
 self.addEventListener("install", (event) => {

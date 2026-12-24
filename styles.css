@@ -67,8 +67,12 @@ body[data-theme="scuro"] .banner-edit{background:#000}
   grid-template-columns:minmax(0,1fr);
   grid-template-areas:"brand" "tools" "filters";row-gap:10px}
 .brand{grid-area:brand;display:flex;align-items:center;gap:12px;min-width:0}
-.brand-logo{flex:0 0 auto;height:34px;width:auto;max-width:72px;object-fit:contain;
-  background:#fff;border-radius:8px;padding:2px 4px}
+.brand-logo{flex:0 0 auto;display:block;height:34px;width:49px;min-width:49px;
+  object-fit:contain;background:#fff;border-radius:8px;padding:2px 4px}
+.logo-fallback{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
+  width:49px;height:34px;border-radius:8px;background:var(--secondary);color:#111;
+  font-family:var(--font-display);font-weight:800;font-size:.95rem;letter-spacing:.02em}
+.logo-fallback-hero{width:min(300px,38%);height:auto;aspect-ratio:420/294;font-size:3rem}
 .site-name{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;
   white-space:nowrap;font-family:var(--font-display);font-weight:800;font-size:1.15rem}
 .main-nav{margin-left:auto;display:flex;flex-wrap:wrap;justify-content:flex-end;
@@ -128,7 +132,8 @@ body[data-theme="scuro"] .banner-edit{background:#000}
    strumenti a capo con ordine fisso, ricerca e Accedi sempre in prima riga. */
 @media (max-width:640px){
   .site-header{padding:8px 12px}
-  .brand-logo{height:30px;max-width:64px}
+  .brand-logo{height:30px;width:43px;min-width:43px}
+  .logo-fallback{width:43px;height:30px;font-size:.85rem}
   .site-name{font-size:1rem}
   .main-nav{display:none}
   .header-tools{flex-wrap:wrap}
@@ -690,7 +695,7 @@ img{background:var(--alt)}
 .drag-handle .ic{width:17px;height:17px}
 .block-add-media .icon-btn{background:color-mix(in srgb,var(--surface) 92%,transparent);
   border-color:var(--line);box-shadow:var(--shadow-sm)}
-.footer-logo{height:34px;max-width:88px;padding:2px 4px;box-shadow:none}
+.footer-logo{height:34px;width:49px;min-width:49px;padding:2px 4px;box-shadow:none}
 .site-footer{padding:1rem .9rem}
 
 /* FAB: unico gesto evidente per creare */
@@ -1051,3 +1056,13 @@ body.resizing{cursor:nwse-resize;user-select:none}
   .fab{bottom:calc(var(--nav-h,66px) + 14px)}
 }
 
+
+/* Carosello cliccabile: ogni slide si apre (opera/lightbox/video/tutorial) */
+.hero-slide{cursor:pointer;user-select:none;-webkit-user-select:none}
+.hero-slide .hero-media{-webkit-user-drag:none}
+.hero-carousel:focus-visible{outline:3px solid var(--secondary);outline-offset:3px}
+.hero-open-hint{display:inline-flex;align-items:center;gap:.35rem;width:fit-content;
+  padding:.28rem .65rem;border-radius:999px;background:rgba(0,0,0,.45);
+  border:1px solid rgba(255,255,255,.35);color:#fff;font-size:.72rem;font-weight:700;
+  backdrop-filter:blur(4px)}
+.hero-video-player{width:100%;max-height:70vh;border-radius:14px;background:#000}
