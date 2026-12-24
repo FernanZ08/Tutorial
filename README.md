@@ -210,29 +210,83 @@ come un'app. 安装后点主屏幕上的 Laboratorio Casorati 图标即可全屏
   da annullare/ripetere. Fino a 50 passi, Ctrl+Z / Ctrl+Shift+Z
   (o Ctrl+Y), coprono spostamenti, ridimensionamenti, livelli, colori,
   testi, aggiunta/eliminazione blocchi e pagine.
-- **Anteprima caricamenti**: appena scegli/trascini/incolli foto o video
-  (copertina, fasi, blocchi, galleria, carosello) compare subito
-  l'anteprima locale con nome, dimensione e progresso; a fine
-  caricamento resta con "Caricato ✓" e l'indirizzo online, se fallisce
-  resta con l'errore e pulsanti Riprova / Elimina. Nelle fasi il video
-  caricato si vede e si riproduce direttamente nell'editor.
+- **Caricamento in blocco**: in fasi tutorial, carosello ed editor
+  (blocco, barra rapida, pannello) il pulsante **Foto/Video** /
+  **Media** apre la selezione multipla: foto e video misti in una
+  volta sola, come trascinamento e incolla (Ctrl+V) di più file.
+  Solo la copertina resta una foto singola. Ogni file ha la sua
+  scheda con anteprima e progresso ("File 2 di 5"), in cima alla
+  scheda Caricamenti c'è il totale "In blocco: n/totale completati"
+  con barra. Le foto partono in parallelo (max 3) senza aspettare i
+  video; i video si comprimono uno alla volta in coda (posizione
+  mostrata) ma su due corsie, così mentre uno si comprime l'altro
+  si carica. Un file fallito aspetta **Riprova / Elimina** nella sua
+  scheda senza bloccare gli altri, e i risultati si inseriscono
+  nell'ordine di scelta (nelle fasi il primo va nella fase, gli
+  altri creano nuove fasi; nell'editor solo le foto consecutive
+  diventano galleria).
 - **Upload veloci**: le foto (PNG inclusi) vengono compresse nel browser
   prima dell'invio (max 1280 px, WebP/JPEG qualità 0.8; la scheda mostra
-  es. "PNG 4.2 MB → WEBP 280 KB (−93%)"), più file partono in parallelo
-  (max 3), i video oltre 6 MB usano l'upload resumable TUS di Supabase
+  es. "PNG 4.2 MB → WEBP 280 KB (−93%)"), i video oltre 6 MB usano
+  l'upload resumable TUS di Supabase
   (pezzi da 6 MB in sequenza — misura fissa di Supabase, non
   parallelizzabili sullo stesso file — con ripresa automatica), la
   scheda mostra inviati/totale, velocità e tempo mancante stimato, e
   ogni file ha cache lunga
   (1 anno, nome unico) per ridurre traffico e consumo di quota.
-- **Compressione video**: i video oltre 8 MB o con lato lungo oltre
-  1280 px vengono ricodificati nel browser prima dell'invio (max 720p,
-  circa 1,4 Mbps video a 720p, meno a risoluzioni minori, audio 80 kbps
-  conservato; WebM/VP9 o MP4/H.264 su Safari; un video da 40 s diventa
-  circa 7 MB),
+- **Compressione video (qualità e audio prima di tutto)**: i video
+  oltre 8 MB o con lato lungo oltre 1280 px vengono ricodificati nel
+  browser prima dell'invio (max 720p, circa 1,38 Mbps video, meno a
+  risoluzioni minori, audio 80 kbps; WebM/VP9 o MP4/H.264 su Safari;
+  un video da 40 s diventa circa 7,3 MB). **L'audio non si perde
+  mai**: il contesto audio viene sbloccato al tocco dell'utente
+  (su iPad Safari un contesto creato fuori dal gesto resta sospeso
+  ed era la causa dei video muti); se nessuna via garantisce una
+  traccia audio viva, la compressione viene saltata e si carica
+  **l'originale con il suono**, con avviso chiaro nella scheda
+  ("compressione saltata per conservare l'audio"). La scheda dice
+  sempre "audio conservato ✓" oppure che è stato caricato
+  l'originale. **I video già caricati senza audio restano muti:
+  vanno ricaricati** (l'audio perso in compressione non è
+  recuperabile dal file online).
+  *Perché non transcodifica in background / WebCodecs?* Il piano
+  gratuito Supabase non offre transcodifica server-side, e fingere
+  il contrario sarebbe scorretto. WebCodecs (VideoEncoder/
+  AudioEncoder) su iPad Safari ha supporto incompleto e richiederebbe
+  librerie di demux/mux MP4 aggiuntive: rischio concreto di file
+  muti o illeggibili, quindi non è la via scelta. La via affidabile
+  e gratuita è questa: originale intatto quando l'audio non è
+  garantito, altrimenti 720p con audio conservato.
+  Comprimere e caricare lo stesso file insieme non è affidabile:
+  la ricodifica produce pezzi senza dimensione finale nota, mentre
+  l'upload resumable vuole la lunghezza totale alla creazione, e in
+  caso di errore serve il ripiego sull'originale; la pipeline è tra
+  file diversi, vedi Caricamento in blocco),
   uno alla volta, con progresso e annullamento nella scheda di anteprima
   (es. "Video 42 MB → WEBM 6.5 MB (−85%)"). La ricodifica avviene in
   tempo reale (un video da 1 minuto richiede circa 1 minuto, senza
   chiudere la pagina); se il browser non la supporta o fallisce, viene
   caricato l'originale con un avviso. Un video sorgente fino a 200 MB
   può rientrare nel limite di 50 MB dopo la compressione.
+
+- **Scheda informazioni opera**: nel dettaglio, una scheda unificata
+  con icona + piccola etichetta + valore: Autore, Classe, Anno
+  scolastico, Categoria, Materiali, Tecniche, Difficoltà, Tempo
+  stimato (solo campi compilati), comoda per docenti e revisione.
+- **Backup e Cestino (Studio → Backup · Cestino)**: un clic esporta
+  un JSON con configurazione sito (pubblica e bozza), tutte le opere
+  visibili (pubblicate e bozze) e il Cestino; la pagina ricorda
+  l'ultimo backup e segnala se è più vecchio di 30 giorni.
+  Conservare il file fuori dal browser. Prima di eliminare opera,
+  elemento, pagina, evento o foto del carosello (sempre con conferma)
+  una copia va nel **Cestino locale di quel browser** (max 50):
+  da lì si ripristina — le opere tornano come bozza da ripubblicare
+  (commenti/like non recuperabili), elementi/pagine/eventi tornano
+  nella bozza del sito. Limite onesto: è locale, da un altro
+  dispositivo il Cestino è vuoto; in modifica resta anche
+  Annulla/Ripeti (Ctrl+Z). Nessun costo, nessun servizio nuovo.
+
+- **Modifica a interruttore**: il pulsante **Modifica** entra in
+  modifica pagina e, toccato di nuovo (come **Fine modifica**),
+  ne esce. Se la bozza ha modifiche non ancora salvate chiede
+  **Salva e chiudi / Chiudi senza salvare / Resta in modifica**.

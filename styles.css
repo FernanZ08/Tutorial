@@ -1065,6 +1065,11 @@ body.resizing{cursor:nwse-resize;user-select:none}
 .upload-progress{width:min(390px,calc(100vw - 1.2rem));padding:.65rem;gap:.5rem}
 .upload-tray-head{display:flex;align-items:center;justify-content:space-between;gap:.6rem;
   padding:.1rem .2rem;font-size:.8rem}
+.upload-tray-summary{display:flex;flex-direction:column;gap:.3rem;padding:.45rem .6rem;
+  border:1.5px solid var(--secondary);border-radius:12px;background:var(--alt);
+  font-size:.78rem;font-weight:800}
+.upload-tray-summary .progress-track{display:block;height:10px;background:var(--surface)}
+.upload-tray-summary .progress-bar{display:block}
 .upload-tray-list{display:flex;flex-direction:column;gap:.5rem;overflow-y:auto;
   max-height:min(58dvh,520px);overscroll-behavior:contain}
 .upload-card{display:flex;gap:.65rem;align-items:stretch;border:1.5px solid var(--line);
@@ -1196,3 +1201,12 @@ body.resizing{cursor:nwse-resize;user-select:none}
 @media (max-width:820px){
   .upload-progress{left:50%;transform:translateX(-50%);width:min(430px,calc(100vw - 1rem))}
 }
+
+/* Scheda informazioni unificata (dettaglio opera): icona + etichetta piccola + valore */
+.info-card{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem;
+  border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--alt);padding:.8rem}
+.info-item{display:flex;gap:.55rem;align-items:flex-start;min-width:0}
+.info-item .ic{flex:0 0 auto;width:20px;height:20px;margin-top:.1rem}
+.info-text{display:flex;flex-direction:column;min-width:0}
+.info-text small{font-size:.68rem;letter-spacing:.06em;text-transform:uppercase;opacity:.75}
+.info-text strong{font-size:.92rem;font-weight:600;overflow-wrap:anywhere}
