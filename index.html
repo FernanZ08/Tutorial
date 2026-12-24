@@ -3,12 +3,21 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Sculpture Lab — Laboratorio di Scultura</title>
-<meta name="description" content="Tutorial e opere del laboratorio di scultura: gesso, filo, terracotta, assemblaggio." />
+<title>Sculpture Lab — Liceo Artistico "Felice Casorati", Novara</title>
+<meta name="description" content="Tutorial e opere del laboratorio di scultura del Liceo Artistico, Musicale e Coreutico Felice Casorati di Novara." />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Space+Grotesk:wght@400;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="styles.css" />
+<link rel="manifest" href="manifest.webmanifest" />
+<meta name="theme-color" content="#17171c" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="Sculpture Lab" />
+<link rel="icon" href="icon.svg" type="image/svg+xml" sizes="192x192" />
+<link rel="icon" href="logo-casorati.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="icon.svg" />
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 </head>
@@ -24,7 +33,7 @@
   <header class="site-header no-print">
     <div class="header-inner">
       <div class="brand">
-        <span class="brand-mark" aria-hidden="true">SL</span>
+        <img class="brand-logo" src="logo-casorati.svg" alt="Liceo Artistico Felice Casorati" />
         <span id="site-name" class="site-name">Sculpture Lab</span>
         <nav id="main-nav" class="main-nav" aria-label="Pagine"></nav>
       </div>
@@ -51,12 +60,36 @@
         <button id="auth-btn" type="button" class="btn btn-yellow">Accedi / Registrati</button>
       </div>
     </div>
+    <div class="filter-bar" aria-label="Filtri opere">
+      <label>Materiale <select id="filter-materiale"><option value="">Tutti</option></select></label>
+      <label>Tecnica <select id="filter-tecnica"><option value="">Tutte</option></select></label>
+      <label>Classe <select id="filter-classe"><option value="">Tutte</option></select></label>
+      <label>Anno scolastico <select id="filter-anno"><option value="">Tutti</option></select></label>
+      <label>Difficoltà <select id="filter-difficolta">
+        <option value="">Tutte</option>
+        <option value="principiante">Principiante</option>
+        <option value="intermedio">Intermedio</option>
+        <option value="avanzato">Avanzato</option>
+      </select></label>
+      <label>Ordina <select id="sort-select">
+        <option value="recenti">Più recenti</option>
+        <option value="apprezzati">Più apprezzati</option>
+        <option value="titolo">Titolo A–Z</option>
+      </select></label>
+      <button id="filter-reset" type="button" class="btn btn-sm btn-alt hidden">✕ Azzera filtri</button>
+    </div>
   </header>
 
   <main id="page-canvas" class="page-canvas"></main>
 
   <footer id="site-footer" class="site-footer no-print">
-    <p id="footer-text"></p>
+    <span class="footer-brand">
+      <a href="https://www.liceodellearticasorati.edu.it/" target="_blank" rel="noopener"
+         title="Sito ufficiale della scuola">
+        <img class="footer-logo" src="logo-casorati.svg" alt="Liceo Artistico Felice Casorati" loading="lazy" />
+      </a>
+      <p id="footer-text"></p>
+    </span>
     <nav id="footer-links" class="footer-links" aria-label="Collegamenti piè di pagina"></nav>
   </footer>
 </div>
@@ -65,20 +98,57 @@
 <aside id="detail-drawer" class="drawer hidden" role="dialog" aria-modal="true" aria-label="Dettaglio tutorial"></aside>
 
 <div id="quick-bar" class="quick-bar no-print hidden" role="toolbar" aria-label="Editor rapido elemento"></div>
+
+<aside id="layers-panel" class="layers-panel no-print hidden" aria-label="Pannello livelli">
+  <div class="layers-head">
+    <strong data-layers-title>Livelli</strong>
+    <span class="row">
+      <button type="button" class="btn btn-sm btn-alt" id="layers-collapse" title="Comprimi / espandi" aria-label="Comprimi o espandi pannello livelli">▾</button>
+      <button type="button" class="btn btn-sm btn-alt" id="layers-close" title="Chiudi" aria-label="Chiudi pannello livelli">✕</button>
+    </span>
+  </div>
+  <p class="layers-hint">Dal primo piano (sopra) al fondo. Tocca un elemento per selezionarlo.</p>
+  <div class="layers-list" data-layers-list></div>
+</aside>
+
+<div id="drop-overlay" class="drop-overlay no-print hidden" aria-hidden="true">
+  <div class="drop-overlay-box">⬇ Rilascia per aggiungere foto / video<br />
+  <span>sul blocco evidenziato, oppure in fondo alla pagina</span></div>
+</div>
+<div id="upload-progress" class="upload-progress no-print hidden" role="status">
+  <span data-up-label>Caricamento…</span>
+  <div class="progress-track"><div class="progress-bar" data-up-bar></div></div>
+</div>
+
+<nav id="bottom-nav" class="bottom-nav no-print" aria-label="Navigazione principale">
+  <button type="button" data-bottom-tab="home" class="active"><span aria-hidden="true">⌂</span>Home</button>
+  <button type="button" data-bottom-tab="tutorial"><span aria-hidden="true">▦</span>Tutorial</button>
+  <button type="button" data-bottom-tab="preferiti"><span aria-hidden="true">★</span>Preferiti</button>
+  <button type="button" data-bottom-tab="notifiche"><span aria-hidden="true">🔔</span>Notifiche
+    <span id="bottom-notifications-count" class="badge hidden">0</span></button>
+  <button type="button" data-bottom-tab="profilo"><span aria-hidden="true">◉</span>Profilo</button>
+</nav>
+
 <div id="modal-root"></div>
 <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="Immagine ingrandita">
   <div class="lightbox-bar">
-    <span id="lightbox-caption"></span>
+    <span><span id="lightbox-caption"></span> <span id="lightbox-counter" class="lb-counter"></span></span>
     <span>
       <button type="button" class="btn btn-yellow lb-zoom" data-zoom="1">1×</button>
       <button type="button" class="btn btn-dark lb-zoom" data-zoom="2">2×</button>
       <button type="button" class="btn btn-dark lb-zoom" data-zoom="4">4×</button>
-      <button id="lightbox-close" type="button" class="btn btn-primary">✕</button>
+      <button id="lightbox-close" type="button" class="btn btn-primary" aria-label="Chiudi">✕</button>
     </span>
   </div>
-  <div id="lightbox-viewport" class="lightbox-viewport"><img id="lightbox-img" alt="" /></div>
+  <div id="lightbox-viewport" class="lightbox-viewport"><img id="lightbox-img" alt="" draggable="false" /></div>
+  <button id="lightbox-prev" type="button" class="lb-nav lb-prev hidden" aria-label="Immagine precedente">‹</button>
+  <button id="lightbox-next" type="button" class="lb-nav lb-next hidden" aria-label="Immagine successiva">›</button>
+  <p class="lb-hint">Doppio tocco o rotella per zoomare · trascina per spostarti · scorri per cambiare immagine</p>
 </div>
 <div id="toast-stack" class="toast-stack no-print" aria-live="polite"></div>
+<div id="reading-progress" class="reading-progress no-print" aria-hidden="true"><span></span></div>
+<button id="back-to-top" type="button" class="back-to-top no-print hidden" aria-label="Torna su" title="Torna su">↑</button>
+<section id="print-area" class="print-area" aria-hidden="true"></section>
 
 <script src="app.js"></script>
 </body>

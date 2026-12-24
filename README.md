@@ -1,4 +1,13 @@
-# Sculpture Lab — Laboratorio di Scultura
+# Sculpture Lab — Liceo Artistico "Felice Casorati", Novara
+
+Sito del laboratorio di scultura del **Liceo Artistico, Musicale e
+Coreutico "Felice Casorati"** di Novara (Via Mario Greppi 18, 28100 Novara
+NO; sede di Romagnano Sesia per Design) —
+[sito ufficiale](https://www.liceodellearticasorati.edu.it/).
+Indirizzi: Arti Figurative, Scenografia, Architettura e Ambiente, Design,
+Musicale, Coreutico (biennio comune + triennio di indirizzo).
+Il logo della scuola (`logo-casorati.svg`) è usato in testata, piè di
+pagina, favicon e icone PWA.
 
 Sito statico (GitHub Pages) + Supabase gratuito: tutorial di scultura con
 account approvati, revisione dei contenuti, editor visuale del sito,
@@ -8,11 +17,18 @@ Interfaccia in italiano.
 ## Struttura
 
 - `index.html` — pagina principale
-- `styles.css` — stile Bauhaus/Memphis scritto a mano (niente Tailwind)
+- `styles.css` — stile scritto a mano (niente Tailwind): galleria
+  contemporanea pulita con colori Bauhaus/Memphis, animazioni e layout mobile
 - `app.js` — tutta la logica frontend; in alto trovi `SUPABASE_URL` e
   `SUPABASE_PUBLISHABLE_KEY` (già compilati per il progetto attuale)
+- `manifest.webmanifest`, `sw.js`, `logo-casorati.svg`, `icon.svg`,
+  `icon.svg` — logo della scuola e PWA installabile (vedi sotto)
 - `supabase/schema.sql` — schema unico e rieseguibile: tabelle, RLS, RPC,
   bucket Storage. Sostituisce i vecchi `setup.sql` e `media` (da eliminare).
+  In fondo trovi la **sezione 8**: migrazione idempotente che aggiunge
+  `bookmarks_count` alla vista `tutorial_stats` (ordinamento "Più
+  apprezzati"). Puoi rieseguire solo quella sezione; senza, il sito
+  funziona uguale usando like + commenti.
 
 > La publishable key è pubblica per design e può stare nel frontend:
 > la sicurezza è nelle policy Row Level Security. **Non inserire mai**
@@ -52,7 +68,9 @@ disponibile l'accesso con email e password.
 ## 2. Pubblicare su GitHub Pages
 
 1. Carica i file nella root del repository `FernanZ08/Tutorial`
-   (`index.html`, `styles.css`, `app.js`, `README.md`, `supabase/schema.sql`).
+   (`index.html`, `styles.css`, `app.js`, `README.md`, `manifest.webmanifest`,
+   `sw.js`, `logo-casorati.svg`, `icon.svg`, `icon.svg`,
+   `supabase/schema.sql`).
 2. Nel repository: **Settings → Pages → Build and deployment**:
    Source = "Deploy from a branch", Branch = `main`, cartella = `/ (root)`.
 3. Dopo qualche minuto il sito è su `https://fernanz08.github.io/Tutorial/`.
@@ -72,12 +90,47 @@ disponibile l'accesso con email e password.
 - **Super amministratore**: approva account, assegna ruoli e permessi,
   marca i laureati (account e opere restano), modifica tutto il sito.
 - **Modifica sito** (Studio): blocchi testo/immagine/galleria/video/
-  pulsante/opere/timeline/contatti/annunci/esposizione, clic per modificare,
-  trascinamento con griglia da 24px, blocco elementi, colori liberi,
-  Google Fonts, avviso di contrasto, pagine e menu, piè di pagina,
-  anteprima della bozza, pubblicazione con storico di 10 versioni,
-  ripristino default, registro operazioni, avviso di modifica simultanea
-  ed esportazione backup JSON.
+  pulsante/opere/timeline/contatti/annunci/esposizione/calendario eventi,
+  clic per modificare, maniglia ✥ per trascinare qualsiasi elemento
+  (griglia 24px, anche da telefono), **livelli** sopra/sotto
+  (Porta avanti/indietro, In primo piano/In fondo, pannello **Livelli**),
+  blocco elementi, colori liberi, Google Fonts, avviso di contrasto,
+  pagine e menu, piè di pagina, anteprima della bozza, pubblicazione con
+  storico di 10 versioni, ripristino default, registro operazioni, avviso
+  di modifica simultanea ed esportazione backup JSON.
+- **Media facili**: in modifica puoi trascinare foto/video sulla pagina o su
+  un blocco, incollarli con Ctrl+V, o usare i pulsanti **+ Immagine /
+  + Video** vicino a ogni blocco. Stesso sistema in copertina e nelle fasi
+  del tutorial (trascina, incolla, pulsanti). Upload con progresso e
+  compressione automatica delle immagini, max 50 MB.
+- **Home**: carosello a tutto schermo con le opere in evidenza (o le più
+  recenti), scorrimento automatico, frecce, puntini e swipe; calendario
+  attività/mostre; scheletri di caricamento e animazioni di filtro.
+- **Tutorial ricchi**: difficoltà, tempo stimato, lista materiali, tecniche,
+  classe e anno scolastico, indicazioni di sicurezza (più un testo di
+  sicurezza predefinito del sito in Studio → Sito). Filtri per materiale,
+  tecnica, classe, anno e difficoltà; ordinamento recenti / più apprezzati /
+  titolo. Nelle fasi puoi spuntare "Fatta ✓" (progresso salvato sul
+  dispositivo), stampare o salvare in PDF, condividere (sistema, copia link,
+  WhatsApp), vedere tutorial correlati e la pagina dell'autore toccando il
+  suo nome (gli anonimi restano anonimi).
+- **Eventi**: Studio → **Eventi** per aggiungere/modificare/eliminare
+  attività e mostre (titolo, data, ora, luogo, descrizione, opera collegata
+  con QR). Compaiono in home e nel blocco "Calendario eventi" dopo la
+  pubblicazione della bozza.
+- **Dati**: Studio → **Dati** mostra totali tutorial, in attesa, like,
+  commenti, salvataggi, categorie, opere più apprezzate e (solo super
+  amministratore) i conteggi utenti.
+- **Bozze locali**: mentre scrivi un tutorial, una copia viene salvata
+  automaticamente sul dispositivo; riaprendo l'editor puoi ripristinarla.
+- **Mobile**: barra inferiore Home / Tutorial / Preferiti / Notifiche /
+  Profilo, lightbox con pinch, doppio tocco, trascinamento e scorrimento
+  tra le immagini dello stesso gruppo, pulsante torna-su e barra di
+  progresso di lettura.
+- **Admin sul posto**: sulle schede opera, nel dettaglio e nella guida
+  espositiva, revisori e super amministratore trovano subito
+  Modifica / Evidenza / Elimina, senza passare dal pannello. Le modifiche
+  seguono le solite regole di revisione.
 - Le modifiche a un tutorial già pubblicato **non** toccano la versione
   online finché un revisore non le approva.
 
@@ -89,3 +142,28 @@ disponibile l'accesso con email e password.
   dashboard Supabase.
 - Il backup JSON esportato dal sito contiene configurazione e opere
   pubblicate, non i file media né gli account.
+
+## 4. App sul telefono (PWA) / 添加到主屏幕
+
+Il sito è una PWA: si può installare come un'app, gratis, da GitHub Pages.
+Il service worker (`sw.js`) mette in cache **solo** la shell statica
+(index/styles/app/manifest/icone) con strategia network-first: gli
+aggiornamenti arrivano subito e le risposte di Supabase non vengono mai
+salvate in cache.
+
+**Per gli studenti — Aggiungi alla schermata Home:**
+
+- **iPhone/iPad (Safari)**: apri il sito → pulsante **Condividi** (quadrato
+  con freccia) → **Aggiungi a Home** → **Aggiungi**.
+- **Android (Chrome)**: apri il sito → menu **⋮** → **Installa app** oppure
+  **Aggiungi a schermata Home** → conferma.
+
+**学生如何添加到主屏幕：**
+
+- **iPhone/iPad（Safari）**：打开网站 → 点**分享**按钮 → **添加到主屏幕**
+  → **添加**。
+- **Android（Chrome）**：打开网站 → 点右上角 **⋮** 菜单 → **安装应用**
+  或**添加到主屏幕** → 确认。
+
+Dopo l'installazione l'icona "Sculpture Lab" apre il sito a tutto schermo,
+come un'app. 安装后点主屏幕上的 Sculpture Lab 图标即可全屏打开，像 App 一样使用。

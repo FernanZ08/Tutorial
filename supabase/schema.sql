@@ -234,10 +234,12 @@ create or replace view public.pubblicati as
 create or replace view public.tutorial_stats as
   select t.id as tutorial_id,
          count(distinct l.user_id)::int as likes_count,
-         count(distinct c.id)::int as comments_count
+         count(distinct c.id)::int as comments_count,
+         count(distinct b.user_id)::int as bookmarks_count
   from public.tutorials t
   left join public.tutorial_likes l on l.tutorial_id = t.id
   left join public.tutorial_comments c on c.tutorial_id = t.id
+  left join public.tutorial_bookmarks b on b.tutorial_id = t.id
   where t.pubblico is not null
   group by t.id;
 
@@ -531,3 +533,24 @@ create policy media_update on storage.objects for update to authenticated
 drop policy if exists media_delete on storage.objects;
 create policy media_delete on storage.objects for delete to authenticated
   using (bucket_id = 'media' and (storage.foldername(name))[1] = auth.uid()::text);
+
+
+-- ============================================================
+-- 8. Migrazione 2026-12-24 (idempotente, rieseguibile da sola)
+--    Aggiunge bookmarks_count a tutorial_stats per l'ordinamento
+--    "Più apprezzati" (like + salvataggi). Solo conteggi aggregati,
+--    nessun dato personale esposto. Se non viene eseguita, il sito
+--    funziona uguale usando like + commenti.
+-- ============================================================
+create or replace view public.tutorial_stats as
+  select t.id as tutorial_id,
+         count(distinct l.user_id)::int as likes_count,
+         count(distinct c.id)::int as comments_count,
+         count(distinct b.user_id)::int as bookmarks_count
+  from public.tutorials t
+  left join public.tutorial_likes l on l.tutorial_id = t.id
+  left join public.tutorial_comments c on c.tutorial_id = t.id
+  left join public.tutorial_bookmarks b on b.tutorial_id = t.id
+  where t.pubblico is not null
+  group by t.id;
+grant select on public.tutorial_stats to anon, authenticated;

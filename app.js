@@ -5,7 +5,20 @@
 const SUPABASE_URL = "https://dzusojwmstgcjkczjlpk.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_Sixz65P9OJqDy6Pg5_oXMQ_Js1fr8fb";
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+/* Categorie: indirizzi del Liceo Casorati + tecniche del laboratorio.
+   Le chiavi storiche (gesso/filo/…) restano per compatibilità coi dati. */
+const SCHOOL = {
+  nome: 'Liceo Artistico, Musicale e Coreutico "Felice Casorati"',
+  citta: "Novara",
+  indirizzo: "Via Mario Greppi 18, 28100 Novara (NO)",
+  sito: "https://www.liceodellearticasorati.edu.it/"
+};
 const CATEGORIES = {
+  scultura: { sym: "⬢", label: "Scultura" },
+  "arti-figurative": { sym: "✎", label: "Arti Figurative" },
+  scenografia: { sym: "▣", label: "Scenografia" },
+  architettura: { sym: "⌂", label: "Architettura e Ambiente" },
+  design: { sym: "◆", label: "Design" },
   gesso: { sym: "△", label: "Gesso" },
   filo: { sym: "◈", label: "Filo & Armatura" },
   terracotta: { sym: "▢", label: "Terracotta" },
@@ -14,8 +27,14 @@ const CATEGORIES = {
 const BLOCK_TYPES = {
   testo: "Testo", immagine: "Immagine", galleria: "Galleria", video: "Video",
   pulsante: "Pulsante", opere: "Lista opere", timeline: "Timeline",
-  contatti: "Contatti", annuncio: "Annunci", esposizione: "Esposizione"
+  contatti: "Contatti", annuncio: "Annunci", esposizione: "Esposizione",
+  eventi: "Calendario eventi"
 };
+const DIFFICULTIES = {
+  principiante: "Principiante", intermedio: "Intermedio", avanzato: "Avanzato"
+};
+const DEFAULT_SAFETY = "Lavora con guanti e occhiali quando tagli, limi o versi materiali. " +
+  "Tieni il banco pulito, riponi gli attrezzi taglienti e chiedi al docente prima di usare forno, seghe o solventi.";
 const GOOGLE_FONTS = ["Syne", "Space Grotesk", "JetBrains Mono", "Inter",
   "Playfair Display", "Archivo", "DM Sans", "Libre Baskerville", "Montserrat", "Lora"];
 const CONFIGURED = /^https:\/\/.+\.supabase\.co$/.test(SUPABASE_URL) &&
@@ -52,9 +71,62 @@ function artSvg(bg, a, b, caption, mode) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500">${geo}<rect x="28" y="426" width="744" height="46" fill="#111"/><text x="44" y="456" fill="#ffd400" font-family="monospace" font-size="21" font-weight="bold">${cap}</text></svg>`;
   return "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg);
 }
+/* Livelli (z-index): ogni blocco ha `livello` (1 = fondo, valori alti = sopra).
+   Config vecchie senza il campo: l'ordine nell'array fa da ordine di livello. */
+function blockLayerValue(blk, idx) {
+  const v = Number(blk?.livello);
+  return Number.isFinite(v) && v > 0 ? v : idx + 1;
+}
+function ensureLayers(page) {
+  if (!page || !Array.isArray(page.blocchi)) return page;
+  page.blocchi
+    .map((blk, i) => ({ blk, i, v: blockLayerValue(blk, i) }))
+    .sort((a, b) => a.v - b.v || a.i - b.i)
+    .forEach((e, pos) => { e.blk.livello = pos + 1; });
+  return page;
+}
+/* Blocchi dal più alto (in primo piano) al più basso, per il pannello Livelli. */
+function blocksByLayer(page) {
+  ensureLayers(page);
+  return [...(page?.blocchi || [])].sort((a, b) => b.livello - a.livello);
+}
+/* Metadati tutorial (nel JSON contenuto: nessuna colonna nuova nel DB).
+   Retrocompatibile: i tutorial vecchi senza questi campi danno valori vuoti. */
+function asList(v) {
+  if (Array.isArray(v)) return v.map((x) => String(x).trim()).filter(Boolean);
+  return String(v || "").split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean);
+}
+function tutorialMeta(c) {
+  c = c || {};
+  return {
+    difficolta: DIFFICULTIES[c.difficolta] ? c.difficolta : "",
+    tempo_minuti: Number(c.tempo_minuti) > 0 ? Math.round(Number(c.tempo_minuti)) : 0,
+    materiali: asList(c.materiali),
+    tecniche: asList(c.tecniche),
+    sicurezza: String(c.sicurezza || "").trim(),
+    classe: String(c.classe || "").trim(),
+    anno: String(c.anno_scolastico || c.anno || "").trim()
+  };
+}
+function formatTempo(min) {
+  if (!min) return "";
+  if (min < 60) return min + " min";
+  const h = Math.floor(min / 60), m = min % 60;
+  return h + " h" + (m ? " " + m + " min" : "");
+}
+function currentSchoolYear() {
+  const now = new Date();
+  const y = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
+  return y + "/" + String(y + 1).slice(2);
+}
+function blockShortTitle(blk) {
+  const c = blk.contenuto || {};
+  const t = String(c.titolo || c.etichetta || c.testo || "").trim();
+  return t || BLOCK_TYPES[blk.tipo] || blk.tipo;
+}
 function emptyBlock(tipo) {
   return {
-    id: uid("blk"), tipo, visibile: true, bloccato: false, x: 0, y: 0,
+    id: uid("blk"), tipo, visibile: true, bloccato: false, x: 0, y: 0, livello: 0,
     stile: { bg: "", colore: "", fontSize: "", padding: "", fontFamily: "", css: "" },
     contenuto: {
       tag: "", titolo: BLOCK_TYPES[tipo] || tipo, testo: "", etichetta: "Apri",
@@ -68,9 +140,9 @@ function defaultSiteConfig() {
   const img2 = artSvg("#eae1c8", "#1d4ed8", "#ffd400", "FILO // TENSIONE SPAZIALE", "arch");
   const img3 = artSvg("#ffd400", "#e62e2d", "#1d4ed8", "TERRACOTTA // RILIEVO", "blocks");
   const hero = emptyBlock("testo");
-  hero.contenuto = { ...hero.contenuto, tag: "LABORATORIO DI SCULTURA // BAUHAUS & MEMPHIS",
+  hero.contenuto = { ...hero.contenuto, tag: 'LICEO "FELICE CASORATI" · NOVARA // LABORATORIO DI SCULTURA',
     titolo: "FORMA, MATERIA & ARCHITETTURA DELLO SPAZIO",
-    testo: "Tutorial operativi, calchi in gesso, armature in filo, rilievi in terracotta e composizioni tridimensionali." };
+    testo: "Tutorial e opere degli studenti del Liceo Artistico, Musicale e Coreutico \"Felice Casorati\" di Novara: Arti Figurative, Scenografia, Architettura e Ambiente, Design. Calchi in gesso, armature in filo, rilievi in terracotta e composizioni tridimensionali." };
   const ann = emptyBlock("annuncio");
   ann.contenuto = { ...ann.contenuto, titolo: "Avvisi & mostre in corso",
     items: [{ testo: "Mostra del laboratorio aperta: scansiona il QR code su ogni opera per la guida espositiva.", inizio: "", fine: "" }] };
@@ -93,46 +165,67 @@ function defaultSiteConfig() {
     { anno: "2026", testo: "Editor visuale a blocchi e collaborazione in studio." }] };
   const cont = emptyBlock("contatti");
   cont.contenuto = { ...cont.contenuto, titolo: "Contatti & orari laboratorio",
-    testo: "Padiglione Arti Visive · Lun–Ven 09:30–18:30" };
-  return {
+    testo: "Via Mario Greppi 18, 28100 Novara (NO) · Sede di Romagnano Sesia (Design) · Lun–Ven 09:30–18:30" };
+  const eventi = emptyBlock("eventi");
+  eventi.contenuto = { ...eventi.contenuto, titolo: "Attività & mostre" };
+  const in14 = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10);
+  const cfg = {
     nome_sito: "Sculpture Lab",
-    footer: "Sculpture Lab · Bauhaus & Memphis Studio",
+    footer: 'Sculpture Lab · Liceo Artistico, Musicale e Coreutico "Felice Casorati" · Via Mario Greppi 18, 28100 Novara (NO)',
     tema: "chiaro", font: "Syne",
     colori: { primario: "#e62e2d", secondario: "#ffd400", terziario: "#1d4ed8" },
     pagine: [
-      { id: "page-home", titolo: "Home", menu: true, blocchi: [hero, ann, opere, cta] },
+      { id: "page-home", titolo: "Home", menu: true, blocchi: [hero, ann, opere, eventi, cta] },
       { id: "page-mostra", titolo: "Mostra & QR", menu: true, blocchi: [exhHero, gal, tl, cont] }
     ],
-    footer_links: []
+    footer_links: [{ etichetta: "Sito della scuola", url: SCHOOL.sito }],
+    sicurezza_default: DEFAULT_SAFETY,
+    eventi: [{ id: "evt-demo", titolo: "Mostra del laboratorio di scultura",
+      data: in14, ora: "17:00", luogo: "Via Mario Greppi 18, 28100 Novara (NO)",
+      descrizione: "Opere degli studenti con guida espositiva tramite QR code.",
+      tutorial_id: "" }]
   };
+  cfg.pagine.forEach((p) => ensureLayers(p));
+  return cfg;
 }
 function demoTutorials() {
   const img1 = artSvg("#fffdf8", "#e62e2d", "#ffd400", "GESSO // MODULO BAUHAUS", "tri");
   const img2 = artSvg("#eae1c8", "#1d4ed8", "#ffd400", "FILO // TENSIONE SPAZIALE", "arch");
   const img3 = artSvg("#ffd400", "#e62e2d", "#1d4ed8", "TERRACOTTA // RILIEVO", "blocks");
-  const mk = (id, categoria, titolo, descrizione, img, autore, evidenza, passi) => ({
+  const mk = (id, categoria, titolo, descrizione, img, autore, evidenza, passi, meta) => ({
     id, author_id: null, stato: "approvato", nota: null, in_evidenza: evidenza,
     bozza: null,
-    pubblico: { titolo, descrizione, categoria, firma: "completo", autore,
+    pubblico: { titolo, descrizione, categoria,
+      firma: autore === "Anonimo" ? "anonimo" : "completo", autore,
       copertina: { tipo: "image", src: img }, nota_esposizione: "Sala A",
+      ...(meta || {}),
       passi: passi.map((t) => ({ testo: t, media: { tipo: "image", src: img } })) },
-    likes_count: 0, comments_count: 0
+    likes_count: 0, comments_count: 0, bookmarks_count: 0, aggiornato: null
   });
   return [
     mk("demo-gesso", "gesso", "Calco geometrico modulare in gesso",
       "Modulo scultoreo geometrico con cassaforma smontabile, colata in gesso alabastrino e rifinitura a secco.",
       img1, "Studio", true,
       ["Prepara la base piana e monta i pannelli perimetrali sigillando gli angoli con plastilina.",
-       "Versa il gesso miscelato lentamente lungo una parete per evitare bolle, poi sforma dopo l'indurimento."]),
+       "Versa il gesso miscelato lentamente lungo una parete per evitare bolle, poi sforma dopo l'indurimento."],
+      { difficolta: "principiante", tempo_minuti: 90, materiali: ["Gesso alabastrino", "Plastilina", "Pannelli in legno"],
+        tecniche: ["Calco", "Cassaforma"], classe: "3A Arti Figurative", anno_scolastico: currentSchoolYear(),
+        sicurezza: "Usa guanti e mascherina quando mescoli la polvere di gesso; non versare gesso liquido nel lavandino." }),
     mk("demo-filo", "filo", "Armatura lineare in filo di ferro & equilibrio",
       "Costruzione tridimensionale in filo metallico: volumi negativi, ombra proiettata e baricentro.",
       img2, "Studio", true,
       ["Ancora il perno verticale su una base pesante e imposta gli assi principali nello spazio.",
-       "Collega i nodi con filo sottile di legatura mantenendo rigida la geometria."]),
+       "Collega i nodi con filo sottile di legatura mantenendo rigida la geometria."],
+      { difficolta: "intermedio", tempo_minuti: 150, materiali: ["Filo di ferro", "Base in legno"],
+        tecniche: ["Armatura", "Legatura"], classe: "4B Scenografia", anno_scolastico: currentSchoolYear(),
+        sicurezza: "Piega le punte del filo verso l'interno e usa guanti spessi con le tronchesi." }),
     mk("demo-terracotta", "terracotta", "Rilievo scavato in terracotta refrattaria",
       "Lastra d'argilla incisa e scavata, con contrasti netti tra piani rialzati e cavità.",
       img3, "Anonimo", false,
-      ["Spiana la lastra a spessore costante e traccia le geometrie principali."])
+      ["Spiana la lastra a spessore costante e traccia le geometrie principali."],
+      { difficolta: "avanzato", tempo_minuti: 240, materiali: ["Argilla refrattaria", "Mirette"],
+        tecniche: ["Rilievo", "Incisione"], classe: "5A Arti Figurative", anno_scolastico: currentSchoolYear(),
+        sicurezza: "Solo il docente carica il forno; lascia raffreddare completamente prima di aprire." })
   ];
 }
 
@@ -141,6 +234,9 @@ const state = {
   user: null, profile: null,
   sitePublic: defaultSiteConfig(), siteDraft: null,
   editing: false, previewDraft: false, dragMode: false,
+  layersOpen: false, layersCollapsed: false,
+  loading: true, onlyBookmarks: false, bottomTab: "home",
+  filters: { materiale: "", tecnica: "", classe: "", anno: "", difficolta: "" }, sort: "recenti",
   pageId: null, selectedBlockId: null, undoStack: [],
   tutorials: [], myLikes: new Set(), myBookmarks: new Set(),
   notifications: [], users: [], versions: [], logs: [],
@@ -176,6 +272,11 @@ function canEditTutorial(t) {
 async function init() {
   buildFilters();
   bindChrome();
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+    navigator.serviceWorker.register("sw.js").catch(() => { /* PWA opzionale */ });
+  }
+  state.pageId = activeConfig().pagine[0]?.id;
+  renderAll(); /* scheletro di caricamento finché i dati non arrivano */
   if (CONFIGURED && window.supabase) {
     try {
       state.sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
@@ -191,10 +292,13 @@ async function init() {
     await loadAll();
     state.sb.auth.onAuthStateChange(async (_ev, session) => {
       const newId = session?.user?.id || null;
-      if (newId !== (state.user?.id || null)) await loadAll();
+      if (newId !== (state.user?.id || null)) { await loadAll(); renderAll(); }
     });
   }
-  state.pageId = activeConfig().pagine[0]?.id;
+  state.loading = false;
+  if (!activeConfig().pagine.some((p) => p.id === state.pageId)) {
+    state.pageId = activeConfig().pagine[0]?.id;
+  }
   renderAll();
   routeFromHash();
   window.addEventListener("hashchange", routeFromHash);
@@ -236,6 +340,16 @@ function normalizeConfig(cfg) {
   const out = { ...def, ...cfg, colori: { ...def.colori, ...(cfg.colori || {}) } };
   if (!Array.isArray(out.pagine) || !out.pagine.length) out.pagine = def.pagine;
   if (!Array.isArray(out.footer_links)) out.footer_links = [];
+  if (!Array.isArray(out.eventi)) out.eventi = [];
+  if (!out.footer || out.footer === "Sculpture Lab · Bauhaus & Memphis Studio") {
+    out.footer = def.footer;
+  }
+  if (!out.footer_links.length) out.footer_links = def.footer_links;
+  if (typeof out.sicurezza_default !== "string") out.sicurezza_default = DEFAULT_SAFETY;
+  for (const p of out.pagine) {
+    if (!Array.isArray(p.blocchi)) p.blocchi = [];
+    ensureLayers(p); /* retrocompatibilità: assegna livello alle config vecchie */
+  }
   return out;
 }
 async function loadTutorials() {
@@ -250,7 +364,9 @@ async function loadTutorials() {
     byId.set(p.id, { id: p.id, author_id: null, bozza: null, pubblico: p.pubblico,
       stato: "approvato", nota: null, in_evidenza: p.in_evidenza,
       likes_count: statMap.get(p.id)?.likes_count || 0,
-      comments_count: statMap.get(p.id)?.comments_count || 0 });
+      comments_count: statMap.get(p.id)?.comments_count || 0,
+      bookmarks_count: statMap.get(p.id)?.bookmarks_count || 0,
+      aggiornato: p.aggiornato || null });
   }
   if (isApproved()) {
     const { data: mine } = await state.sb.from("tutorials").select("*")
@@ -259,7 +375,8 @@ async function loadTutorials() {
       const prev = byId.get(t.id);
       byId.set(t.id, { ...t,
         likes_count: prev?.likes_count ?? statMap.get(t.id)?.likes_count ?? 0,
-        comments_count: prev?.comments_count ?? statMap.get(t.id)?.comments_count ?? 0 });
+        comments_count: prev?.comments_count ?? statMap.get(t.id)?.comments_count ?? 0,
+        bookmarks_count: prev?.bookmarks_count ?? statMap.get(t.id)?.bookmarks_count ?? 0 });
     }
   }
   state.tutorials = [...byId.values()];
@@ -303,11 +420,51 @@ function buildFilters() {
     Object.entries(CATEGORIES).map(([k, v]) =>
       `<option value="${k}">${v.sym} ${escapeHtml(v.label)}</option>`).join("");
 }
+let filterAnimTimer = null;
+function animateFilterChange() {
+  const grids = document.querySelectorAll(".works-grid");
+  if (!grids.length || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    renderBlocks(); return;
+  }
+  grids.forEach((g) => g.classList.add("filter-out"));
+  clearTimeout(filterAnimTimer);
+  filterAnimTimer = setTimeout(renderBlocks, 170);
+}
 function bindChrome() {
-  $("search-input").addEventListener("input", renderBlocks);
-  $("category-filter").addEventListener("change", renderBlocks);
-  $("status-filter").addEventListener("change", renderBlocks);
-  $("mine-filter").addEventListener("change", renderBlocks);
+  let searchTimer = null;
+  $("search-input").addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(animateFilterChange, 220);
+  });
+  $("category-filter").addEventListener("change", animateFilterChange);
+  $("status-filter").addEventListener("change", animateFilterChange);
+  $("mine-filter").addEventListener("change", animateFilterChange);
+  for (const key of ["materiale", "tecnica", "classe", "anno", "difficolta"]) {
+    $("filter-" + key)?.addEventListener("change", (e) => {
+      state.filters[key] = e.target.value;
+      animateFilterChange(); renderChromeButtons();
+    });
+  }
+  $("sort-select")?.addEventListener("change", (e) => {
+    state.sort = e.target.value; animateFilterChange();
+  });
+  $("filter-reset")?.addEventListener("click", () => {
+    state.filters = { materiale: "", tecnica: "", classe: "", anno: "", difficolta: "" };
+    state.onlyBookmarks = false;
+    for (const key of Object.keys(state.filters)) {
+      const el = $("filter-" + key); if (el) el.value = "";
+    }
+    $("search-input").value = ""; $("category-filter").value = "tutte";
+    animateFilterChange(); renderChromeButtons();
+  });
+  document.querySelectorAll("[data-bottom-tab]").forEach((b) =>
+    b.addEventListener("click", () => goBottomTab(b.dataset.bottomTab)));
+  $("layers-collapse")?.addEventListener("click", () => {
+    state.layersCollapsed = !state.layersCollapsed; renderLayersPanel();
+  });
+  $("layers-close")?.addEventListener("click", () => {
+    state.layersOpen = false; renderAll();
+  });
   $("auth-btn").addEventListener("click", () => state.user ? openAccount() : openAuth());
   $("new-tutorial-btn").addEventListener("click", () => openTutorialEditor(null));
   $("review-btn").addEventListener("click", openReviewQueue);
@@ -321,8 +478,112 @@ function bindChrome() {
       e.preventDefault(); performUndo();
     }
     if (e.key === "Escape") { closeDrawer(); closeLightbox(); }
+    /* Frecce: sposta il blocco selezionato (griglia 24px); Alt+↑/↓: livello. */
+    if (state.editing && state.selectedBlockId &&
+        ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key) &&
+        !e.target.closest("input,textarea,select,[contenteditable]")) {
+      const blk = selectedBlock();
+      if (!blk || blk.bloccato || !blockEditableByMe(blk)) return;
+      e.preventDefault();
+      if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+        changeLayer(blk.id, e.key === "ArrowUp" ? "avanti" : "indietro");
+        return;
+      }
+      const step = e.shiftKey ? 96 : 24;
+      const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
+      const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
+      const now = Date.now();
+      const coalesce = now - (state.lastNudgeAt || 0) < 900;
+      state.lastNudgeAt = now;
+      if (!coalesce) pushUndo();
+      blk.x = (blk.x || 0) + dx; blk.y = (blk.y || 0) + dy;
+      renderBlocks(); renderQuickBar(); scheduleSaveDraft();
+    }
   });
   initLightbox();
+  bindGlobalMediaDropPaste();
+  const backBtn = $("back-to-top");
+  backBtn?.addEventListener("click", () =>
+    window.scrollTo({ top: 0, behavior: "smooth" }));
+  let scrollTick = false;
+  window.addEventListener("scroll", () => {
+    if (scrollTick) return;
+    scrollTick = true;
+    requestAnimationFrame(() => {
+      scrollTick = false;
+      const max = document.documentElement.scrollHeight - innerHeight;
+      const pct = max > 0 ? Math.min(100, scrollY / max * 100) : 0;
+      const bar = document.querySelector("#reading-progress span");
+      if (bar) bar.style.width = pct + "%";
+      backBtn?.classList.toggle("hidden", scrollY < 600);
+    });
+  }, { passive: true });
+}
+/* Trascina file sulla pagina / incolla immagini, in modalità modifica sito. */
+function bindGlobalMediaDropPaste() {
+  const overlay = () => $("drop-overlay");
+  let dragDepth = 0;
+  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
+  document.addEventListener("dragenter", (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    if (state.editing) { dragDepth++; overlay()?.classList.remove("hidden"); }
+  });
+  document.addEventListener("dragover", (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    document.querySelectorAll(".block.drop-target")
+      .forEach((el) => el.classList.remove("drop-target"));
+    if (state.editing) {
+      e.target.closest?.(".block")?.classList.add("drop-target");
+    }
+  });
+  document.addEventListener("dragleave", (e) => {
+    if (!hasFiles(e)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) overlay()?.classList.add("hidden");
+  });
+  document.addEventListener("drop", async (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth = 0; overlay()?.classList.add("hidden");
+    document.querySelectorAll(".block.drop-target")
+      .forEach((el) => el.classList.remove("drop-target"));
+    if (!state.editing) return;
+    if (document.querySelector(".modal-backdrop")) return; /* le modali gestiscono da sé */
+    const files = mediaFilesFrom(e.dataTransfer);
+    if (!files.length) return;
+    const sec = e.target.closest?.("[data-block-id]");
+    const blk = sec ? currentPage()?.blocchi.find((b) => b.id === sec.dataset.blockId) : null;
+    await addFilesToSite(files, blk);
+  });
+  document.addEventListener("paste", async (e) => {
+    if (!state.editing || document.querySelector(".modal-backdrop")) return;
+    const files = mediaFilesFrom(e.clipboardData);
+    if (!files.length) return;
+    e.preventDefault();
+    await addFilesToSite(files, selectedBlock());
+  });
+}
+async function addFilesToSite(files, blk) {
+  if (!blk && !isSuper()) {
+    toast("Solo il super amministratore può aggiungere nuovi blocchi media.");
+    return;
+  }
+  if (blk && blk.bloccato) { toast("Elemento bloccato."); return; }
+  if (blk && !blockEditableByMe(blk)) {
+    toast("Permesso insufficiente per questo blocco."); return;
+  }
+  try {
+    const medias = await uploadFiles(files, showUploadProgress);
+    if (blk) {
+      if (applyMediasToBlock(blk, medias)) toast("Media aggiunto alla bozza.");
+    } else {
+      mutateDraft(() => insertMediaBlocks(medias, null));
+      toast("Media aggiunto in fondo alla pagina (bozza).");
+    }
+  } catch (err) { toast("Errore: " + err.message); }
+  finally { hideUploadProgress(); }
 }
 function loadGoogleFont(family) {
   if (!family || !GOOGLE_FONTS.includes(family)) return;
@@ -361,7 +622,12 @@ function renderNav() {
     b.type = "button";
     b.className = "btn btn-sm " + (p.id === currentPage()?.id ? "btn-yellow" : "btn-alt");
     b.textContent = p.titolo;
-    b.onclick = () => { state.pageId = p.id; state.selectedBlockId = null; renderAll(); window.scrollTo({ top: 0 }); };
+    b.onclick = () => {
+      state.pageId = p.id; state.selectedBlockId = null;
+      state.onlyBookmarks = false;
+      state.bottomTab = p.id === activeConfig().pagine[0]?.id ? "home" : "tutorial";
+      renderAll(); window.scrollTo({ top: 0 });
+    };
     nav.appendChild(b);
   }
 }
@@ -380,7 +646,31 @@ function renderFooterLinks() {
     wrap.appendChild(a);
   }
 }
+function updateFilterOptions() {
+  const collect = (fn) => [...new Set(state.tutorials
+    .filter((t) => t.pubblico || canEditTutorial(t))
+    .flatMap((t) => fn(tutorialMeta(contentOf(t)))))].sort((a, b) => a.localeCompare(b, "it"));
+  const sets = {
+    materiale: collect((m) => m.materiali),
+    tecnica: collect((m) => m.tecniche),
+    classe: collect((m) => m.classe ? [m.classe] : []),
+    anno: collect((m) => m.anno ? [m.anno] : [])
+  };
+  for (const [key, values] of Object.entries(sets)) {
+    const sel = $("filter-" + key);
+    if (!sel) continue;
+    const current = state.filters[key];
+    sel.innerHTML = `<option value="">${key === "anno" ? "Tutti" : "Tutte/Tutti"}</option>` +
+      values.map((v) => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("");
+    sel.value = values.includes(current) ? current : "";
+    if (sel.value !== current) state.filters[key] = sel.value;
+    sel.closest("label")?.classList.toggle("hidden", !values.length);
+  }
+  const anyFilter = Object.values(state.filters).some(Boolean) || state.onlyBookmarks;
+  $("filter-reset")?.classList.toggle("hidden", !anyFilter);
+}
 function renderChromeButtons() {
+  updateFilterOptions();
   const pending = $("pending-banner");
   if (state.user && state.profile && !state.profile.approvato) {
     pending.classList.remove("hidden");
@@ -408,7 +698,50 @@ function renderChromeButtons() {
     const role = state.profile ? state.profile.ruolo + (state.profile.approvato ? "" : " · in attesa") : "";
     authBtn.textContent = label + (role ? " (" + role + ")" : "");
   } else authBtn.textContent = "Accedi / Registrati";
+  document.querySelectorAll("[data-bottom-tab]").forEach((b) =>
+    b.classList.toggle("active", b.dataset.bottomTab === state.bottomTab));
+  const bnBadge = $("bottom-notifications-count");
+  if (bnBadge) {
+    bnBadge.textContent = unread;
+    bnBadge.classList.toggle("hidden", !unread);
+  }
   renderEditBanner();
+}
+/* Barra inferiore mobile: Home / Tutorial / Preferiti / Notifiche / Profilo */
+function goToWorksPage() {
+  const cfg = activeConfig();
+  const page = cfg.pagine.find((p) => (p.blocchi || []).some((b) => b.tipo === "opere")) ||
+    cfg.pagine[0];
+  state.pageId = page?.id;
+  state.selectedBlockId = null;
+  renderAll();
+  requestAnimationFrame(() => {
+    document.querySelector(".works-grid, .skeleton-grid, .empty")
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+}
+function goBottomTab(tab) {
+  state.bottomTab = tab;
+  if (tab === "home") {
+    state.onlyBookmarks = false;
+    state.pageId = activeConfig().pagine[0]?.id;
+    state.selectedBlockId = null;
+    renderAll(); window.scrollTo({ top: 0, behavior: "smooth" });
+  } else if (tab === "tutorial") {
+    state.onlyBookmarks = false;
+    goToWorksPage();
+  } else if (tab === "preferiti") {
+    if (!requireApproved("vedere i preferiti")) { state.bottomTab = "home"; renderChromeButtons(); return; }
+    state.onlyBookmarks = true;
+    goToWorksPage();
+    if (!state.myBookmarks.size) toast("Non hai ancora opere salvate: usa ★ Salva su un'opera.");
+  } else if (tab === "notifiche") {
+    if (!requireApproved("vedere le notifiche")) { state.bottomTab = "home"; renderChromeButtons(); return; }
+    renderChromeButtons(); openNotifications();
+  } else if (tab === "profilo") {
+    renderChromeButtons();
+    if (state.user) openAccount(); else openAuth();
+  }
 }
 function renderEditBanner() {
   const b = $("edit-banner");
@@ -417,7 +750,7 @@ function renderEditBanner() {
   const span = document.createElement("span");
   span.textContent = state.previewDraft && !state.editing
     ? "Anteprima della bozza del sito (non ancora pubblicata)."
-    : "Modalità modifica sito: clicca un blocco per modificarlo. Le modifiche vanno nella bozza.";
+    : "Modalità modifica sito: clicca un blocco per modificarlo, trascina la maniglia ✥ per spostarlo. Le modifiche vanno nella bozza.";
   b.appendChild(span);
   const row = document.createElement("span"); row.className = "row";
   const mk = (label, cls, fn) => {
@@ -428,6 +761,8 @@ function renderEditBanner() {
   if (state.editing) {
     mk(state.dragMode ? "Trascinamento: ON" : "Trascinamento: OFF", "btn-alt",
       () => { state.dragMode = !state.dragMode; renderAll(); });
+    mk(state.layersOpen ? "☰ Livelli: ON" : "☰ Livelli", state.layersOpen ? "btn-yellow" : "btn-alt",
+      () => { state.layersOpen = !state.layersOpen; state.layersCollapsed = false; renderAll(); });
     mk("Salva bozza", "btn-yellow", () => saveSiteDraft(true));
     mk("Anteprima", "btn-alt", () => { state.previewDraft = true; state.editing = false; renderAll(); });
     mk("Pubblica sito", "btn-primary", publishSite);
@@ -448,22 +783,75 @@ function filteredTutorials(onlyFeatured) {
     const c = contentOf(t);
     if (!t.pubblico && !canEditTutorial(t)) return false;
     if (onlyFeatured && !t.in_evidenza) return false;
+    if (state.onlyBookmarks && !state.myBookmarks.has(t.id)) return false;
     if (mine && t.author_id !== state.user?.id) return false;
     if (cat !== "tutte" && c.categoria !== cat) return false;
     if (st === "evidenza" && !t.in_evidenza) return false;
     if (st !== "tutti" && st !== "evidenza" && t.stato !== st) return false;
+    const m = tutorialMeta(c), f = state.filters;
+    if (f.materiale && !m.materiali.includes(f.materiale)) return false;
+    if (f.tecnica && !m.tecniche.includes(f.tecnica)) return false;
+    if (f.classe && m.classe !== f.classe) return false;
+    if (f.anno && m.anno !== f.anno) return false;
+    if (f.difficolta && m.difficolta !== f.difficolta) return false;
     if (!q) return true;
     const hay = [c.titolo, c.descrizione, c.categoria, c.autore,
+      m.classe, m.anno, DIFFICULTIES[m.difficolta] || "",
+      ...m.materiali, ...m.tecniche,
       ...(c.passi || []).map((s) => s.testo)].join(" ").toLowerCase();
     return hay.includes(q);
-  }).sort((a, b) => Number(b.in_evidenza) - Number(a.in_evidenza));
+  }).sort((a, b) => {
+    if (state.sort === "titolo") {
+      return String(contentOf(a).titolo || "").localeCompare(
+        String(contentOf(b).titolo || ""), "it");
+    }
+    if (state.sort === "apprezzati") {
+      const score = (t) => (t.likes_count || 0) + (t.bookmarks_count || 0) +
+        ((t.bookmarks_count || 0) ? 0 : (t.comments_count || 0));
+      return score(b) - score(a) || Number(b.in_evidenza) - Number(a.in_evidenza);
+    }
+    const da = a.aggiornato ? new Date(a.aggiornato).getTime() : 0;
+    const db = b.aggiornato ? new Date(b.aggiornato).getTime() : 0;
+    return db - da || Number(b.in_evidenza) - Number(a.in_evidenza);
+  });
+}
+/* Progresso fasi in localStorage, per tutorial. */
+function loadProgress(tid) {
+  try {
+    const v = JSON.parse(localStorage.getItem("sl-progress-" + tid) || "[]");
+    return new Set(Array.isArray(v) ? v.filter((n) => Number.isInteger(n)) : []);
+  } catch (_) { return new Set(); }
+}
+function saveProgress(tid, set) {
+  try { localStorage.setItem("sl-progress-" + tid, JSON.stringify([...set])); }
+  catch (_) { /* storage non disponibile */ }
+}
+function authorClickable(c) {
+  return Boolean(c?.autore) && c.firma !== "anonimo" &&
+    String(c.autore).trim().toLowerCase() !== "anonimo";
+}
+function openAuthorPage(name) {
+  const works = state.tutorials.filter((t) =>
+    t.pubblico && t.pubblico.autore === name && t.pubblico.firma !== "anonimo");
+  const { body } = openModal("Opere di " + name, "yellow");
+  body.innerHTML = `<p class="muted small">${works.length} ${works.length === 1 ? "opera pubblicata" : "opere pubblicate"} ·
+    nome mostrato secondo la firma scelta dall'autore.</p>
+    <div class="works-grid" data-author-works></div>`;
+  const grid = body.querySelector("[data-author-works]");
+  if (!works.length) grid.innerHTML = `<div class="empty">Nessuna opera pubblicata.</div>`;
+  works.forEach((t) => {
+    const card = workCard(t);
+    card.querySelectorAll("[data-open]").forEach((el) =>
+      el.addEventListener("click", closeModal));
+    grid.appendChild(card);
+  });
 }
 function mediaHtml(media, alt, cls) {
   if (!media?.src) return "";
   if (media.tipo === "video") {
     return `<video src="${escapeHtml(safeUrl(media.src))}" class="${cls || ""}" controls preload="metadata"></video>`;
   }
-  return `<img src="${escapeHtml(safeUrl(media.src))}" alt="${escapeHtml(alt || "")}" class="${cls || ""}" loading="lazy" />`;
+  return `<img src="${escapeHtml(safeUrl(media.src))}" alt="${escapeHtml(alt || "")}" class="${cls || ""}" loading="lazy" decoding="async" />`;
 }
 function statusTag(t) {
   const map = { approvato: ["Pubblicato", "tag-blue"], attesa: ["In revisione", "tag-yellow"],
@@ -474,8 +862,20 @@ function statusTag(t) {
   if (t.stato === "rifiutato" && t.pubblico) extra = " · vecchia versione online";
   return `<span class="tag ${cls}">${label}${extra}</span>`;
 }
+function metaChips(c) {
+  const m = tutorialMeta(c);
+  const chips = [];
+  if (m.difficolta) chips.push(`<span class="tag tag-blue">${escapeHtml(DIFFICULTIES[m.difficolta])}</span>`);
+  if (m.tempo_minuti) chips.push(`<span class="tag">⏱ ${escapeHtml(formatTempo(m.tempo_minuti))}</span>`);
+  if (m.classe) chips.push(`<span class="tag">Classe ${escapeHtml(m.classe)}</span>`);
+  if (m.anno) chips.push(`<span class="tag">${escapeHtml(m.anno)}</span>`);
+  return chips.join("");
+}
 function workCard(t) {
   const c = contentOf(t);
+  const m = tutorialMeta(c);
+  const progress = loadProgress(t.id);
+  const totalSteps = (c.passi || []).length;
   const cat = CATEGORIES[c.categoria] || { sym: "■", label: c.categoria || "" };
   const card = document.createElement("article");
   card.className = "work-card";
@@ -492,11 +892,24 @@ function workCard(t) {
       ${canEditTutorial(t) || canModerate() ? statusTag(t) : ""}</div>
       <h3 data-open>${escapeHtml(c.titolo || "Senza titolo")}</h3>
       <p class="work-desc">${escapeHtml(c.descrizione || "")}</p>
-      <div class="work-foot"><span>${escapeHtml(c.autore || "Anonimo")}</span>
+      ${metaChips(c) ? `<div class="row">${metaChips(c)}</div>` : ""}
+      ${(m.materiali.length || m.tecniche.length)
+        ? `<div class="row">${[...m.materiali.slice(0, 2), ...m.tecniche.slice(0, 2)]
+            .map((x) => `<span class="tag">${escapeHtml(x)}</span>`).join("")}</div>` : ""}
+      ${progress.size && totalSteps
+        ? `<div class="progress-wrap"><div class="row between mono small">
+            <span>Progresso</span><span>${Math.min(progress.size, totalSteps)}/${totalSteps} fasi</span></div>
+            <div class="progress-track"><div class="progress-bar"
+              style="width:${Math.round(Math.min(progress.size, totalSteps) / totalSteps * 100)}%"></div></div></div>` : ""}
+      <div class="work-foot"><span>${authorClickable(c)
+        ? `<button type="button" class="author-link" data-author>${escapeHtml(c.autore)}</button>`
+        : escapeHtml(c.autore || "Anonimo")}</span>
       <span>♥ ${t.likes_count || 0} · 💬 ${t.comments_count || 0}</span></div>
       <div class="work-actions"></div>
     </div>`;
   card.querySelectorAll("[data-open]").forEach((el) => el.onclick = () => openDrawer(t.id));
+  const authorBtn = card.querySelector("[data-author]");
+  if (authorBtn) authorBtn.onclick = (e) => { e.stopPropagation(); openAuthorPage(c.autore); };
   const actions = card.querySelector(".work-actions");
   const addBtn = (label, cls, fn) => {
     const b = document.createElement("button");
@@ -508,9 +921,41 @@ function workCard(t) {
     addBtn(t.in_evidenza ? "★ Evidenza" : "☆ Evidenza", "btn-yellow", () => toggleFeatured(t));
   }
   if (canEditTutorial(t)) addBtn("✎ Modifica", "btn-yellow", () => openTutorialEditor(t.id));
+  if (canModerate()) addBtn("🗑 Elimina", "btn-primary", () => deleteTutorial(t));
+  /* Barra rapida admin sopra la copertina: modifica diretta senza passare dal pannello. */
+  if (canModerate() || hasPermesso("in_evidenza")) {
+    const bar = document.createElement("span");
+    bar.className = "card-admin-bar";
+    const mk = (label, title, fn) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = label; b.title = title;
+      b.setAttribute("aria-label", title);
+      b.onclick = (e) => { e.stopPropagation(); fn(); };
+      bar.appendChild(b);
+    };
+    if (canEditTutorial(t)) mk("✎", "Modifica opera", () => openTutorialEditor(t.id));
+    if (hasPermesso("in_evidenza")) {
+      mk(t.in_evidenza ? "★" : "☆",
+        t.in_evidenza ? "Rimuovi dall'evidenza" : "Metti in evidenza",
+        () => toggleFeatured(t));
+    }
+    if (canModerate()) mk("🗑", "Elimina opera", () => deleteTutorial(t));
+    card.querySelector(".work-media").appendChild(bar);
+  }
   return card;
 }
-function applyBlockStyle(sec, blk) {
+async function deleteTutorial(t) {
+  if (!canModerate() && !(isApproved() && t.author_id === state.user?.id)) {
+    toast("Permesso insufficiente."); return;
+  }
+  const title = contentOf(t).titolo || "quest'opera";
+  if (!await confirmDialog("Eliminare definitivamente “" + title + "”?")) return;
+  const { error } = await state.sb.from("tutorials").delete().eq("id", t.id);
+  if (error) return toast("Errore: " + error.message);
+  if (state.drawerId === t.id) closeDrawer();
+  await loadTutorials(); renderAll(); toast("Opera eliminata.");
+}
+function applyBlockStyle(sec, blk, idx) {
   const st = blk.stile || {};
   if (st.bg) sec.style.backgroundColor = st.bg;
   if (st.colore) sec.style.color = st.colore;
@@ -529,30 +974,280 @@ function applyBlockStyle(sec, blk) {
       try { sec.style.setProperty(prop, val); } catch (_) { /* ignora */ }
     }
   }
+  /* Il livello vince sempre sul CSS personalizzato. */
+  sec.style.zIndex = String(blockLayerValue(blk, idx || 0));
+}
+let revealObserver = null;
+function observeReveal(el) {
+  if (state.editing || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    el.classList.add("in"); return;
+  }
+  el.classList.add("reveal");
+  if (!revealObserver) {
+    revealObserver = new IntersectionObserver((entries) => {
+      for (const en of entries) {
+        if (en.isIntersecting) {
+          en.target.classList.add("in"); revealObserver.unobserve(en.target);
+          setTimeout(() => { en.target.style.transitionDelay = ""; }, 900);
+        }
+      }
+    }, { threshold: 0.08, rootMargin: "0px 0px -6% 0px" });
+  }
+  revealObserver.observe(el);
+}
+/* ================= Carosello opere in evidenza (home) ================= */
+let heroTimer = null;
+function heroSlides() {
+  const withCover = state.tutorials.filter((t) => t.pubblico?.copertina?.src);
+  const featured = withCover.filter((t) => t.in_evidenza);
+  return (featured.length ? featured : withCover).slice(0, 6);
+}
+function renderHeroCarousel() {
+  if (state.loading) {
+    const sk = document.createElement("section");
+    sk.className = "hero-carousel skeleton-hero";
+    sk.setAttribute("aria-label", "Caricamento opere in evidenza");
+    sk.innerHTML = `<div class="skeleton-line w40"></div><div class="skeleton-line w70"></div>`;
+    return sk;
+  }
+  const slides = heroSlides();
+  if (!slides.length) return null; /* nessuna opera: il carosello si nasconde */
+  const root = document.createElement("section");
+  root.className = "hero-carousel";
+  root.setAttribute("aria-roledescription", "carosello");
+  root.setAttribute("aria-label", "Opere in evidenza");
+  root.tabIndex = 0;
+  const track = document.createElement("div");
+  track.className = "hero-track";
+  slides.forEach((t, i) => {
+    const c = t.pubblico;
+    const cat = CATEGORIES[c.categoria] || { label: c.categoria || "" };
+    const slide = document.createElement("article");
+    slide.className = "hero-slide" + (i === 0 ? " active" : "");
+    slide.innerHTML = `
+      ${c.copertina.tipo === "video"
+        ? `<video src="${escapeHtml(safeUrl(c.copertina.src))}" muted loop playsinline preload="metadata"></video>`
+        : `<img src="${escapeHtml(safeUrl(c.copertina.src))}" alt="${escapeHtml(c.titolo || "")}" ${i ? 'loading="lazy"' : ""} />`}
+      <div class="hero-shade"></div>
+      <div class="hero-caption">
+        <span class="tag ${t.in_evidenza ? "tag-yellow" : "tag-blue"}">${t.in_evidenza ? "★ In evidenza" : escapeHtml(cat.label)}</span>
+        <h2>${escapeHtml(c.titolo || "Senza titolo")}</h2>
+        <p>${escapeHtml(c.descrizione || "")}</p>
+        <button type="button" class="btn btn-yellow" data-open>Apri opera →</button>
+      </div>`;
+    slide.querySelector("[data-open]").onclick = () => openDrawer(t.id);
+    track.appendChild(slide);
+  });
+  root.appendChild(track);
+  let index = 0, paused = false;
+  const dots = document.createElement("div");
+  dots.className = "hero-dots";
+  const go = (next) => {
+    index = (next + slides.length) % slides.length;
+    track.style.transform = `translateX(-${index * 100}%)`;
+    track.querySelectorAll(".hero-slide").forEach((s, i) => {
+      s.classList.toggle("active", i === index);
+      const v = s.querySelector("video");
+      if (v) { if (i === index) v.play().catch(() => {}); else v.pause(); }
+    });
+    dots.querySelectorAll("button").forEach((d, i) =>
+      d.classList.toggle("active", i === index));
+  };
+  slides.forEach((t, i) => {
+    const d = document.createElement("button");
+    d.type = "button";
+    d.className = i === 0 ? "active" : "";
+    d.setAttribute("aria-label", "Vai all'opera " + (i + 1) + ": " + (t.pubblico.titolo || ""));
+    d.onclick = () => { go(i); restart(); };
+    dots.appendChild(d);
+  });
+  if (slides.length > 1) {
+    for (const [cls, label, dir] of [["hero-prev", "Opera precedente", -1],
+                                     ["hero-next", "Opera successiva", 1]]) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "hero-arrow " + cls;
+      b.textContent = dir < 0 ? "‹" : "›";
+      b.setAttribute("aria-label", label);
+      b.onclick = () => { go(index + dir); restart(); };
+      root.appendChild(b);
+    }
+    root.appendChild(dots);
+  }
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const restart = () => {
+    clearInterval(heroTimer); heroTimer = null;
+    if (slides.length > 1 && !reduced && !state.editing) {
+      heroTimer = setInterval(() => { if (!paused && !document.hidden) go(index + 1); }, 5200);
+    }
+  };
+  root.addEventListener("pointerenter", () => { paused = true; });
+  root.addEventListener("pointerleave", () => { paused = false; });
+  root.addEventListener("focusin", () => { paused = true; });
+  root.addEventListener("focusout", () => { paused = false; });
+  root.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft") { go(index - 1); restart(); }
+    if (e.key === "ArrowRight") { go(index + 1); restart(); }
+  });
+  let touchX = null;
+  root.addEventListener("pointerdown", (e) => { touchX = e.clientX; paused = true; });
+  root.addEventListener("pointerup", (e) => {
+    if (touchX !== null && Math.abs(e.clientX - touchX) > 48) {
+      go(index + (e.clientX < touchX ? 1 : -1)); restart();
+    }
+    touchX = null; paused = false;
+  });
+  root.addEventListener("pointercancel", () => { touchX = null; paused = false; });
+  go(0); restart();
+  return root;
+}
+function skeletonCards(n) {
+  const grid = document.createElement("div");
+  grid.className = "works-grid skeleton-grid";
+  grid.setAttribute("aria-label", "Caricamento opere");
+  for (let i = 0; i < n; i++) {
+    const card = document.createElement("div");
+    card.className = "work-card skeleton-card";
+    card.innerHTML = `<div class="skeleton-media"></div><div class="work-body">
+      <div class="skeleton-line w40"></div><div class="skeleton-line w85"></div>
+      <div class="skeleton-line w70"></div><div class="skeleton-line w40"></div></div>`;
+    grid.appendChild(card);
+  }
+  return grid;
 }
 function renderBlocks() {
   const canvas = $("page-canvas");
+  clearInterval(heroTimer); heroTimer = null;
   canvas.innerHTML = "";
   canvas.classList.toggle("grid-snap", state.editing && state.dragMode);
   const page = currentPage();
-  if (!page) return;
-  for (const blk of page.blocchi || []) {
-    if (blk.visibile === false && !state.editing) continue;
+  if (!page) { renderLayersPanel(); return; }
+  ensureLayers(page);
+  if (page.id === activeConfig().pagine[0]?.id) {
+    const hero = renderHeroCarousel();
+    if (hero) canvas.appendChild(hero);
+    const hasEventsBlock = (page.blocchi || []).some((b) => b.tipo === "eventi");
+    if (!hasEventsBlock && sortedEvents().length) {
+      const sec = document.createElement("section");
+      sec.className = "block";
+      sec.innerHTML = `<h3>Attività & mostre</h3>`;
+      sec.appendChild(renderEventsList(5));
+      canvas.appendChild(sec);
+      observeReveal(sec);
+    }
+  }
+  (page.blocchi || []).forEach((blk, idx) => {
+    if (blk.visibile === false && !state.editing) return;
     const sec = document.createElement("section");
     sec.className = "block" + (blk.visibile === false ? " invisible-block" : "") +
       (state.selectedBlockId === blk.id ? " selected" : "");
     sec.dataset.blockId = blk.id;
-    applyBlockStyle(sec, blk);
+    applyBlockStyle(sec, blk, idx);
     renderBlockContent(sec, blk);
     if (state.editing) {
       sec.addEventListener("click", (e) => {
         if (e.target.closest("button,a,input,select,textarea,video")) return;
         selectBlock(blk.id);
       });
+      sec.querySelectorAll("img").forEach((im) => { im.draggable = false; });
+      addBlockEditorChrome(sec, blk);
       enableDrag(sec, blk);
     }
     canvas.appendChild(sec);
+    observeReveal(sec);
+    sec.querySelectorAll(".work-card").forEach((card, i) => {
+      card.style.animationDelay = Math.min(i, 10) * 50 + "ms";
+    });
+  });
+  renderLayersPanel();
+}
+/* Maniglia di trascinamento + aggiunta rapida media, solo in modifica. */
+function addBlockEditorChrome(sec, blk) {
+  const editable = blockEditableByMe(blk);
+  const handle = document.createElement("button");
+  handle.type = "button";
+  handle.className = "drag-handle" + (blk.bloccato ? " locked" : "");
+  handle.dataset.dragHandle = "1";
+  handle.textContent = blk.bloccato ? `🔒 L${blk.livello}` : `✥ L${blk.livello}`;
+  handle.title = blk.bloccato
+    ? "Elemento bloccato (livello " + blk.livello + ")"
+    : "Trascina per spostare · Livello " + blk.livello;
+  handle.setAttribute("aria-label", handle.title);
+  if (!editable) handle.disabled = true;
+  sec.appendChild(handle);
+  if (!editable || blk.bloccato) return;
+  const bar = document.createElement("span");
+  bar.className = "block-add-media";
+  for (const [kind, label] of [["image", "+ Immagine"], ["video", "+ Video"]]) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "btn btn-sm btn-alt"; b.textContent = label;
+    b.title = "Aggiungi " + (kind === "image" ? "un'immagine" : "un video") + " qui";
+    b.onclick = async (e) => {
+      e.stopPropagation();
+      try {
+        const media = await pickAndUpload(showUploadProgress, kind);
+        if (media) { applyMediasToBlock(blk, [media]); toast("Media aggiunto alla bozza."); }
+      } catch (err) { toast("Errore: " + err.message); }
+      finally { hideUploadProgress(); }
+    };
+    bar.appendChild(b);
   }
+  sec.appendChild(bar);
+}
+/* ================= Eventi & mostre (in site config) ================= */
+function sortedEvents() {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  return [...(activeConfig().eventi || [])]
+    .filter((e) => e && e.titolo)
+    .map((e) => ({ ...e, _date: e.data ? new Date(e.data + "T00:00:00") : null }))
+    .sort((a, b) => {
+      const aPast = a._date && a._date < today, bPast = b._date && b._date < today;
+      if (aPast !== bPast) return aPast ? 1 : -1;
+      return (a._date || 0) - (b._date || 0);
+    });
+}
+function renderEventsList(limit) {
+  const wrap = document.createElement("div");
+  wrap.className = "events-list";
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const events = sortedEvents().slice(0, limit || 12);
+  if (!events.length) {
+    wrap.innerHTML = `<div class="empty">Nessuna attività in programma.</div>`;
+    return wrap;
+  }
+  for (const ev of events) {
+    const past = ev._date && ev._date < today;
+    const row = document.createElement("article");
+    row.className = "event-item" + (past ? " event-past" : "");
+    const dateLabel = ev._date
+      ? ev._date.toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "long", year: "numeric" })
+      : "Data da definire";
+    const linked = ev.tutorial_id
+      ? state.tutorials.find((t) => t.id === ev.tutorial_id && t.pubblico) : null;
+    row.innerHTML = `
+      <div class="event-date"><strong>${ev._date ? ev._date.getDate() : "—"}</strong>
+        <span>${ev._date ? escapeHtml(ev._date.toLocaleDateString("it-IT", { month: "short" })) : ""}</span></div>
+      <div class="event-main">
+        <h4>${escapeHtml(ev.titolo)} ${past ? `<span class="tag">Passato</span>` : ""}</h4>
+        <p class="mono small muted">📅 ${escapeHtml(dateLabel)}${ev.ora ? " · 🕐 " + escapeHtml(ev.ora) : ""}
+          ${ev.luogo ? " · 📍 " + escapeHtml(ev.luogo) : ""}</p>
+        ${ev.descrizione ? `<p>${escapeHtml(ev.descrizione)}</p>` : ""}
+        <span class="row" data-event-actions></span>
+      </div>`;
+    const actions = row.querySelector("[data-event-actions]");
+    if (linked) {
+      const open = document.createElement("button");
+      open.type = "button"; open.className = "btn btn-sm btn-yellow";
+      open.textContent = "Apri opera";
+      open.onclick = () => openDrawer(linked.id);
+      const qr = document.createElement("button");
+      qr.type = "button"; qr.className = "btn btn-sm btn-alt";
+      qr.textContent = "QR mostra";
+      qr.onclick = () => openQr(linked);
+      actions.append(open, qr);
+    }
+    wrap.appendChild(row);
+  }
+  return wrap;
 }
 function renderBlockContent(sec, blk) {
   const c = blk.contenuto || {};
@@ -567,8 +1262,12 @@ function renderBlockContent(sec, blk) {
     const nb = head.querySelector("[data-new]");
     if (nb) nb.onclick = () => openTutorialEditor(null);
     sec.appendChild(head);
-    if (!works.length) {
-      sec.insertAdjacentHTML("beforeend", `<div class="empty">Nessuna opera corrisponde ai filtri.</div>`);
+    if (state.loading) {
+      sec.appendChild(skeletonCards(6));
+    } else if (!works.length) {
+      sec.insertAdjacentHTML("beforeend", `<div class="empty">${state.onlyBookmarks
+        ? "Nessuna opera salvata: apri un'opera e tocca ★ Salva."
+        : "Nessuna opera corrisponde ai filtri."}</div>`);
     } else {
       const grid = document.createElement("div");
       grid.className = "works-grid";
@@ -599,11 +1298,18 @@ function renderBlockContent(sec, blk) {
       fig.innerHTML = `${mediaHtml({ tipo: im.tipo || "image", src: im.src }, im.didascalia)}
         <figcaption>${escapeHtml(im.didascalia || "")}</figcaption>`;
       const img = fig.querySelector("img");
-      if (img) img.onclick = () => openLightbox(im.src, im.didascalia || "");
+      if (img) img.onclick = () => openLightbox(im.src, im.didascalia || "",
+        (c.immagini || []).filter((x) => x.src && x.tipo !== "video")
+          .map((x) => ({ src: x.src, caption: x.didascalia || "" })));
       grid.appendChild(fig);
     }
     if (!(c.immagini || []).length) grid.innerHTML = `<div class="empty">Galleria vuota.</div>`;
     sec.appendChild(grid);
+    return;
+  }
+  if (blk.tipo === "eventi") {
+    sec.innerHTML = `<h3>${escapeHtml(c.titolo || "Attività & mostre")}</h3>`;
+    sec.appendChild(renderEventsList());
     return;
   }
   if (blk.tipo === "timeline") {
@@ -675,6 +1381,11 @@ function renderDrawer(t, previewContent) {
   $("drawer-backdrop").classList.remove("hidden");
   const liked = state.myLikes.has(t.id);
   const saved = state.myBookmarks.has(t.id);
+  const m = tutorialMeta(c);
+  const siteSafety = activeConfig().sicurezza_default || "";
+  const progress = loadProgress(t.id);
+  const totalSteps = (c.passi || []).length;
+  const doneSteps = [...progress].filter((i) => i < totalSteps).length;
   drawer.innerHTML = `
     <div class="drawer-head">
       <span class="row"><span class="tag tag-yellow">${escapeHtml(cat.sym)} ${escapeHtml(cat.label)}</span>
@@ -683,12 +1394,22 @@ function renderDrawer(t, previewContent) {
       <span class="row">
         ${t.pubblico ? `<button type="button" class="btn btn-sm btn-alt" data-qr>QR</button>` : ""}
         ${canEditTutorial(t) ? `<button type="button" class="btn btn-sm btn-yellow" data-edit>✎ Modifica</button>` : ""}
+        ${canModerate() ? `<button type="button" class="btn btn-sm btn-primary" data-delete>🗑 Elimina</button>` : ""}
         <button type="button" class="btn btn-sm btn-alt" data-close>✕ Chiudi</button>
       </span>
     </div>
+    <div class="drawer-progress" aria-hidden="true"><span data-drawer-progress></span></div>
     <div class="drawer-body">
       <div><h2>${escapeHtml(c.titolo || "Senza titolo")}</h2>
-      <p class="mono small muted">Autore: ${escapeHtml(c.autore || (c.firma === "anonimo" ? "Anonimo" : "—"))}</p></div>
+      <p class="mono small muted">Autore: ${authorClickable(c)
+        ? `<button type="button" class="author-link" data-author>${escapeHtml(c.autore)}</button>`
+        : escapeHtml(c.autore || (c.firma === "anonimo" ? "Anonimo" : "—"))}</p>
+      ${metaChips(c) ? `<div class="row">${metaChips(c)}</div>` : ""}</div>
+      ${(m.sicurezza || siteSafety) ? `<div class="safety-box" role="note">
+        <strong>⚠ Sicurezza in laboratorio</strong>
+        ${m.sicurezza ? `<p>${escapeHtml(m.sicurezza)}</p>` : ""}
+        ${siteSafety && siteSafety !== m.sicurezza ? `<p class="small">${escapeHtml(siteSafety)}</p>` : ""}
+      </div>` : ""}
       ${t.stato === "rifiutato" && t.nota && canEditTutorial(t)
         ? `<div class="warn">Motivo del rifiuto: ${escapeHtml(t.nota)}</div>` : ""}
       <p class="drawer-desc">${escapeHtml(c.descrizione || "")}</p>
@@ -696,10 +1417,26 @@ function renderDrawer(t, previewContent) {
       <div class="drawer-actions">
         <button type="button" class="btn btn-sm ${liked ? "btn-primary" : "btn-alt"}" data-like>♥ ${t.likes_count || 0}</button>
         <button type="button" class="btn btn-sm ${saved ? "btn-yellow" : "btn-alt"}" data-bookmark>★ ${saved ? "Salvato" : "Salva"}</button>
+        <button type="button" class="btn btn-sm btn-alt" data-print>🖨 Stampa / PDF</button>
+        <button type="button" class="btn btn-sm btn-blue" data-share>↗ Condividi</button>
+        <a class="btn btn-sm btn-green" data-whatsapp target="_blank" rel="noopener">WhatsApp</a>
         ${hasPermesso("in_evidenza") ? `<button type="button" class="btn btn-sm btn-yellow" data-feature>${t.in_evidenza ? "★ In evidenza" : "☆ Metti in evidenza"}</button>` : ""}
       </div>
-      <h3 class="section-title">Fasi di lavorazione</h3>
+      ${(m.materiali.length || m.tecniche.length) ? `<div class="materials-box">
+        ${m.materiali.length ? `<h3 class="section-title">Materiali</h3>
+          <ul class="materials-list">${m.materiali.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>` : ""}
+        ${m.tecniche.length ? `<h3 class="section-title">Tecniche</h3>
+          <div class="row">${m.tecniche.map((x) => `<span class="tag tag-blue">${escapeHtml(x)}</span>`).join("")}</div>` : ""}
+      </div>` : ""}
+      <div class="row between">
+        <h3 class="section-title">Fasi di lavorazione</h3>
+        ${totalSteps ? `<span class="row mono small"><span data-progress-label>${doneSteps}/${totalSteps} completate</span>
+          <button type="button" class="btn btn-sm btn-alt" data-progress-reset>Azzera</button></span>` : ""}
+      </div>
+      ${totalSteps ? `<div class="progress-track"><div class="progress-bar" data-progress-bar
+        style="width:${Math.round(doneSteps / totalSteps * 100)}%"></div></div>` : ""}
       <div data-steps></div>
+      <div data-related></div>
       <h3 class="section-title">Commenti</h3>
       <div data-comments><p class="muted small">Caricamento…</p></div>
       ${isApproved() && t.pubblico ? `<form class="comment-form" data-comment-form>
@@ -707,24 +1444,69 @@ function renderDrawer(t, previewContent) {
           <button type="submit" class="btn btn-sm btn-yellow">Invia</button></form>`
         : `<p class="muted small">${t.pubblico ? "Accedi con un account approvato per commentare, mettere like o salvare." : "I commenti sono attivi dopo la pubblicazione."}</p>`}
     </div>`;
+  const imageGroup = [];
+  if (c.copertina?.src && c.copertina.tipo !== "video") {
+    imageGroup.push({ src: c.copertina.src, caption: c.titolo || "" });
+  }
+  (c.passi || []).forEach((s, i) => {
+    if (s.media?.src && s.media.tipo !== "video") {
+      imageGroup.push({ src: s.media.src, caption: (c.titolo || "") + " · Fase " + (i + 1) });
+    }
+  });
   const steps = drawer.querySelector("[data-steps]");
   (c.passi || []).forEach((s, i) => {
     const box = document.createElement("div");
-    box.className = "step-box";
-    box.innerHTML = `<span class="tag tag-blue">Fase ${String(i + 1).padStart(2, "0")}</span>
+    box.className = "step-box" + (progress.has(i) ? " step-done" : "");
+    box.innerHTML = `<div class="row between">
+        <span class="tag tag-blue">Fase ${String(i + 1).padStart(2, "0")}</span>
+        <label class="mono small step-check"><input type="checkbox" data-step-done
+          ${progress.has(i) ? "checked" : ""} /> Fatta ✓</label>
+      </div>
       <p>${escapeHtml(s.testo || "")}</p>
       ${s.media?.src ? mediaHtml(s.media, (c.titolo || "") + " fase " + (i + 1)) : ""}`;
+    box.querySelector("[data-step-done]").onchange = (e) => {
+      if (e.target.checked) progress.add(i); else progress.delete(i);
+      saveProgress(t.id, progress);
+      box.classList.toggle("step-done", e.target.checked);
+      const done = [...progress].filter((n) => n < totalSteps).length;
+      const label = drawer.querySelector("[data-progress-label]");
+      const bar = drawer.querySelector("[data-progress-bar]");
+      if (label) label.textContent = done + "/" + totalSteps + " completate" +
+        (done === totalSteps && totalSteps ? " · 🎉 Finito!" : "");
+      if (bar) bar.style.width = Math.round(done / totalSteps * 100) + "%";
+      renderBlocks();
+    };
     const img = box.querySelector("img");
-    if (img) img.onclick = () => openLightbox(s.media.src, (c.titolo || "") + " · Fase " + (i + 1));
+    if (img) img.onclick = () => openLightbox(s.media.src,
+      (c.titolo || "") + " · Fase " + (i + 1), imageGroup);
     steps.appendChild(box);
   });
   const coverImg = drawer.querySelector(".drawer-cover img");
-  if (coverImg) coverImg.onclick = () => openLightbox(c.copertina.src, c.titolo || "");
+  if (coverImg) coverImg.onclick = () => openLightbox(c.copertina.src, c.titolo || "", imageGroup);
+  const delBtn = drawer.querySelector("[data-delete]");
+  if (delBtn) delBtn.onclick = () => deleteTutorial(t);
   drawer.querySelector("[data-close]").onclick = closeDrawer;
   const qrBtn = drawer.querySelector("[data-qr]");
   if (qrBtn) qrBtn.onclick = () => openQr(t);
   const editBtn = drawer.querySelector("[data-edit]");
   if (editBtn) editBtn.onclick = () => { closeDrawer(); openTutorialEditor(t.id); };
+  const drawerBody = drawer.querySelector(".drawer-body");
+  const drawerBar = drawer.querySelector("[data-drawer-progress]");
+  drawerBody.onscroll = () => {
+    const max = drawerBody.scrollHeight - drawerBody.clientHeight;
+    if (drawerBar) drawerBar.style.width =
+      (max > 0 ? Math.min(100, drawerBody.scrollTop / max * 100) : 0) + "%";
+  };
+  const authorBtn = drawer.querySelector("[data-author]");
+  if (authorBtn) authorBtn.onclick = () => openAuthorPage(c.autore);
+  drawer.querySelector("[data-print]").onclick = () => printTutorial(t, c);
+  drawer.querySelector("[data-share]").onclick = () => shareTutorial(t);
+  drawer.querySelector("[data-whatsapp]").href = whatsappShareUrl(t);
+  const resetBtn = drawer.querySelector("[data-progress-reset]");
+  if (resetBtn) resetBtn.onclick = () => {
+    saveProgress(t.id, new Set()); renderDrawer(t, previewContent); loadComments(t); renderBlocks();
+  };
+  renderRelated(drawer.querySelector("[data-related]"), t, c);
   drawer.querySelector("[data-like]").onclick = () => toggleLike(t);
   drawer.querySelector("[data-bookmark]").onclick = () => toggleBookmark(t);
   const feat = drawer.querySelector("[data-feature]");
@@ -742,6 +1524,69 @@ function renderDrawer(t, previewContent) {
     t.comments_count = (t.comments_count || 0) + 1;
     loadComments(t); renderBlocks();
   };
+}
+function relatedTutorials(t, c) {
+  const m = tutorialMeta(c);
+  return state.tutorials
+    .filter((x) => x.id !== t.id && x.pubblico)
+    .map((x) => {
+      const xm = tutorialMeta(x.pubblico);
+      let score = 0;
+      if (x.pubblico.categoria === c.categoria) score += 3;
+      score += xm.materiali.filter((v) => m.materiali.includes(v)).length * 2;
+      score += xm.tecniche.filter((v) => m.tecniche.includes(v)).length * 2;
+      if (xm.classe && xm.classe === m.classe) score += 1;
+      return { x, score };
+    })
+    .filter((r) => r.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3).map((r) => r.x);
+}
+function renderRelated(box, t, c) {
+  if (!box) return;
+  const related = relatedTutorials(t, c);
+  if (!related.length) { box.innerHTML = ""; return; }
+  box.innerHTML = `<h3 class="section-title">Tutorial correlati</h3>
+    <div class="works-grid related-grid"></div>`;
+  const grid = box.querySelector(".related-grid");
+  related.forEach((x) => grid.appendChild(workCard(x)));
+}
+function printTutorial(t, c) {
+  const m = tutorialMeta(c);
+  const progress = loadProgress(t.id);
+  const area = $("print-area");
+  const siteSafety = activeConfig().sicurezza_default || "";
+  area.innerHTML = `
+    <h1>${escapeHtml(c.titolo || "Tutorial")}</h1>
+    <p class="print-meta">${escapeHtml(activeConfig().nome_sito)} ·
+      Autore: ${escapeHtml(c.autore || "Anonimo")}
+      ${m.difficolta ? " · Difficoltà: " + escapeHtml(DIFFICULTIES[m.difficolta]) : ""}
+      ${m.tempo_minuti ? " · Tempo stimato: " + escapeHtml(formatTempo(m.tempo_minuti)) : ""}
+      ${m.classe ? " · Classe " + escapeHtml(m.classe) : ""}${m.anno ? " · " + escapeHtml(m.anno) : ""}</p>
+    <p>${escapeHtml(c.descrizione || "")}</p>
+    ${c.copertina?.src && c.copertina.tipo !== "video"
+      ? `<img class="print-cover" src="${escapeHtml(safeUrl(c.copertina.src))}" alt="" />` : ""}
+    ${(m.sicurezza || siteSafety) ? `<div class="print-safety"><strong>⚠ Sicurezza</strong>
+      ${m.sicurezza ? `<p>${escapeHtml(m.sicurezza)}</p>` : ""}
+      ${siteSafety && siteSafety !== m.sicurezza ? `<p>${escapeHtml(siteSafety)}</p>` : ""}</div>` : ""}
+    ${m.materiali.length ? `<h2>Materiali</h2><ul>${m.materiali.map((x) =>
+      `<li>${escapeHtml(x)}</li>`).join("")}</ul>` : ""}
+    ${m.tecniche.length ? `<p><strong>Tecniche:</strong> ${escapeHtml(m.tecniche.join(", "))}</p>` : ""}
+    <h2>Fasi di lavorazione</h2>
+    ${(c.passi || []).map((s, i) => `<section class="print-step">
+      <h3>${progress.has(i) ? "☑" : "☐"} Fase ${i + 1}</h3>
+      <p>${escapeHtml(s.testo || "")}</p>
+      ${s.media?.src && s.media.tipo !== "video"
+        ? `<img src="${escapeHtml(safeUrl(s.media.src))}" alt="" />` : ""}
+    </section>`).join("")}`;
+  document.body.classList.add("printing-tutorial");
+  const cleanup = () => {
+    document.body.classList.remove("printing-tutorial");
+    area.innerHTML = "";
+    window.removeEventListener("afterprint", cleanup);
+  };
+  window.addEventListener("afterprint", cleanup);
+  setTimeout(() => { window.print(); setTimeout(cleanup, 600); }, 60);
 }
 async function loadComments(t) {
   const box = document.querySelector("#detail-drawer [data-comments]");
@@ -819,6 +1664,28 @@ async function toggleFeatured(t) {
   toast(next ? "Opera in evidenza." : "Rimossa dall'evidenza.");
   renderAll();
 }
+async function shareTutorial(t) {
+  const c = contentOf(t);
+  const url = t.pubblico ? exhibitionUrl(t.id) : location.href.split("#")[0];
+  const data = { title: c.titolo || "Sculpture Lab",
+    text: (c.titolo || "Opera") + " · " + activeConfig().nome_sito, url };
+  if (navigator.share) {
+    try { await navigator.share(data); return; }
+    catch (e) { if (e.name === "AbortError") return; }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    toast("Link copiato: " + url);
+  } catch (_) {
+    toast("Copia questo link: " + url);
+  }
+}
+function whatsappShareUrl(t) {
+  const c = contentOf(t);
+  const url = t.pubblico ? exhibitionUrl(t.id) : location.href.split("#")[0];
+  return "https://wa.me/?text=" + encodeURIComponent(
+    (c.titolo || "Opera") + " · " + activeConfig().nome_sito + " " + url);
+}
 function exhibitionUrl(id) {
   return location.href.split("#")[0] + "#esposizione=" + encodeURIComponent(id);
 }
@@ -847,7 +1714,12 @@ function openExhibition(id) {
   view.innerHTML = `<div class="exhibition-inner">
     <div class="row between no-print">
       <span class="tag tag-red">Guida espositiva // Exhibition</span>
-      <span class="row"><button type="button" class="btn btn-sm btn-alt" data-qr>QR</button>
+      <span class="row">
+      ${canEditTutorial(t) ? `<button type="button" class="btn btn-sm btn-yellow" data-edit>✎ Modifica</button>` : ""}
+      ${canModerate() ? `<button type="button" class="btn btn-sm btn-primary" data-delete>🗑 Elimina</button>` : ""}
+      <button type="button" class="btn btn-sm btn-blue" data-share>↗ Condividi</button>
+      <a class="btn btn-sm btn-green" data-whatsapp target="_blank" rel="noopener">WhatsApp</a>
+      <button type="button" class="btn btn-sm btn-alt" data-qr>QR</button>
       <button type="button" class="btn btn-sm btn-yellow" data-back>← Torna alla home</button></span>
     </div>
     <article class="exhibition-card"><div class="block-inner">
@@ -868,8 +1740,19 @@ function openExhibition(id) {
     </div></article></div>`;
   view.querySelector("[data-back]").onclick = () => { location.hash = ""; };
   view.querySelector("[data-qr]").onclick = () => openQr(t);
+  view.querySelector("[data-share]").onclick = () => shareTutorial(t);
+  view.querySelector("[data-whatsapp]").href = whatsappShareUrl(t);
+  const exhEdit = view.querySelector("[data-edit]");
+  if (exhEdit) exhEdit.onclick = () => openTutorialEditor(t.id);
+  const exhDel = view.querySelector("[data-delete]");
+  if (exhDel) exhDel.onclick = async () => {
+    await deleteTutorial(t);
+    if (!state.tutorials.some((x) => x.id === t.id)) location.hash = "";
+  };
+  const imageGroup = media.filter((m) => m.tipo !== "video")
+    .map((m) => ({ src: m.src, caption: m.label || "" }));
   view.querySelectorAll("img").forEach((img, i) => {
-    img.onclick = () => openLightbox(media[i]?.src, media[i]?.label || "");
+    img.onclick = () => openLightbox(imageGroup[i]?.src, imageGroup[i]?.caption || "", imageGroup);
   });
   window.scrollTo({ top: 0 });
 }
@@ -918,59 +1801,140 @@ function openQr(t) {
     setTimeout(() => document.body.classList.remove("printing-qr"), 400);
   };
 }
-/* Lightbox con zoom, rotella, trascinamento e pinch */
-let lb = { scale: 1, x: 0, y: 0, drag: false, sx: 0, sy: 0, pinch: 0, pinchScale: 1 };
-function applyLb() {
-  $("lightbox-img").style.transform = `translate(${lb.x}px,${lb.y}px) scale(${lb.scale})`;
+/* Lightbox: pinch, trascinamento, doppio tocco/click, rotella, gruppo immagini */
+let lb = { scale: 1, x: 0, y: 0, group: [], index: 0, pointers: new Map(),
+           pinchDist: 0, pinchScale: 1, pinchMid: null, lastTap: 0, swipeX: null };
+function clampLbPan() {
+  const img = $("lightbox-img"), vp = $("lightbox-viewport");
+  if (lb.scale <= 1) { lb.x = 0; lb.y = 0; return; }
+  const maxX = Math.max(0, (img.clientWidth * lb.scale - vp.clientWidth) / 2 + 40);
+  const maxY = Math.max(0, (img.clientHeight * lb.scale - vp.clientHeight) / 2 + 40);
+  lb.x = Math.max(-maxX, Math.min(maxX, lb.x));
+  lb.y = Math.max(-maxY, Math.min(maxY, lb.y));
 }
-function setLbScale(s) {
+function applyLb() {
+  clampLbPan();
+  $("lightbox-img").style.transform = `translate(${lb.x}px,${lb.y}px) scale(${lb.scale})`;
+  $("lightbox-viewport").classList.toggle("zoomed", lb.scale > 1);
+}
+function setLbScale(s, cx, cy) {
+  const prev = lb.scale;
   lb.scale = Math.min(5, Math.max(1, s));
   if (lb.scale === 1) { lb.x = 0; lb.y = 0; }
+  else if (cx !== undefined && prev > 0) {
+    /* Zoom verso il punto toccato/cursore (coordinate rispetto al centro). */
+    const k = lb.scale / prev;
+    lb.x = cx - (cx - lb.x) * k;
+    lb.y = cy - (cy - lb.y) * k;
+  }
   applyLb();
 }
-function openLightbox(src, caption) {
+function showLbImage(i) {
+  if (!lb.group.length) return;
+  lb.index = (i + lb.group.length) % lb.group.length;
+  const item = lb.group[lb.index];
+  $("lightbox-img").src = safeUrl(item.src);
+  $("lightbox-caption").textContent = item.caption || "";
+  $("lightbox-counter").textContent =
+    lb.group.length > 1 ? (lb.index + 1) + " / " + lb.group.length : "";
+  $("lightbox-prev").classList.toggle("hidden", lb.group.length < 2);
+  $("lightbox-next").classList.toggle("hidden", lb.group.length < 2);
+  lb.scale = 1; lb.x = 0; lb.y = 0; applyLb();
+}
+function openLightbox(src, caption, group) {
   if (!src) return;
-  $("lightbox-img").src = safeUrl(src);
-  $("lightbox-caption").textContent = caption || "";
-  lb = { scale: 1, x: 0, y: 0, drag: false, sx: 0, sy: 0, pinch: 0, pinchScale: 1 };
-  applyLb();
+  const clean = (group || []).filter((g) => g?.src);
+  lb.group = clean.length ? clean : [{ src, caption: caption || "" }];
+  const found = lb.group.findIndex((g) => g.src === src);
+  lb.pointers.clear();
+  showLbImage(found >= 0 ? found : 0);
   $("lightbox").classList.remove("hidden");
+  document.body.classList.add("lightbox-open");
 }
-function closeLightbox() { $("lightbox").classList.add("hidden"); lb.drag = false; }
+function closeLightbox() {
+  $("lightbox").classList.add("hidden");
+  document.body.classList.remove("lightbox-open");
+  lb.pointers.clear();
+}
 function initLightbox() {
   const vp = $("lightbox-viewport");
   document.querySelectorAll(".lb-zoom").forEach((b) =>
     b.onclick = () => setLbScale(Number(b.dataset.zoom)));
   $("lightbox-close").onclick = closeLightbox;
+  $("lightbox-prev").onclick = () => showLbImage(lb.index - 1);
+  $("lightbox-next").onclick = () => showLbImage(lb.index + 1);
+  const centerOffset = (clientX, clientY) => {
+    const r = vp.getBoundingClientRect();
+    return [clientX - (r.left + r.width / 2), clientY - (r.top + r.height / 2)];
+  };
   vp.addEventListener("wheel", (e) => {
-    e.preventDefault(); setLbScale(lb.scale + (e.deltaY < 0 ? .35 : -.35));
+    e.preventDefault();
+    const [cx, cy] = centerOffset(e.clientX, e.clientY);
+    setLbScale(lb.scale * (e.deltaY < 0 ? 1.18 : 1 / 1.18), cx, cy);
   }, { passive: false });
+  vp.addEventListener("dblclick", (e) => {
+    const [cx, cy] = centerOffset(e.clientX, e.clientY);
+    if (lb.scale > 1) setLbScale(1); else setLbScale(2.5, cx, cy);
+  });
   vp.addEventListener("pointerdown", (e) => {
-    if (lb.scale <= 1) return;
-    lb.drag = true; lb.sx = e.clientX - lb.x; lb.sy = e.clientY - lb.y;
-    vp.classList.add("dragging"); vp.setPointerCapture(e.pointerId);
+    vp.setPointerCapture(e.pointerId);
+    lb.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (lb.pointers.size === 1) {
+      lb.swipeX = e.clientX;
+      const now = Date.now();
+      if (e.pointerType === "touch" && now - lb.lastTap < 320) {
+        const [cx, cy] = centerOffset(e.clientX, e.clientY);
+        if (lb.scale > 1) setLbScale(1); else setLbScale(2.5, cx, cy);
+        lb.lastTap = 0;
+      } else lb.lastTap = now;
+    }
+    if (lb.pointers.size === 2) {
+      const [a, b] = [...lb.pointers.values()];
+      lb.pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+      lb.pinchScale = lb.scale;
+      lb.pinchMid = centerOffset((a.x + b.x) / 2, (a.y + b.y) / 2);
+      lb.swipeX = null;
+    }
+    vp.classList.add("dragging");
   });
   vp.addEventListener("pointermove", (e) => {
-    if (!lb.drag) return;
-    lb.x = e.clientX - lb.sx; lb.y = e.clientY - lb.sy; applyLb();
+    const prev = lb.pointers.get(e.pointerId);
+    if (!prev) return;
+    const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+    lb.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (lb.pointers.size === 2 && lb.pinchDist > 0) {
+      const [a, b] = [...lb.pointers.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      const [cx, cy] = lb.pinchMid || [0, 0];
+      setLbScale(lb.pinchScale * d / lb.pinchDist, cx, cy);
+    } else if (lb.pointers.size === 1 && lb.scale > 1) {
+      lb.x += dx; lb.y += dy; applyLb();
+    }
   });
-  const end = () => { lb.drag = false; vp.classList.remove("dragging"); };
-  vp.addEventListener("pointerup", end); vp.addEventListener("pointercancel", end);
-  vp.addEventListener("touchstart", (e) => {
-    if (e.touches.length === 2) {
-      lb.pinch = Math.hypot(e.touches[0].clientX - e.touches[1].clientX,
-                            e.touches[0].clientY - e.touches[1].clientY);
-      lb.pinchScale = lb.scale; lb.drag = false;
+  const endPointer = (e) => {
+    const wasSwipe = lb.pointers.size === 1 && lb.scale <= 1 && lb.swipeX !== null;
+    const swipeDx = wasSwipe ? e.clientX - lb.swipeX : 0;
+    lb.pointers.delete(e.pointerId);
+    if (!lb.pointers.size) {
+      vp.classList.remove("dragging");
+      lb.pinchDist = 0; lb.swipeX = null;
+      if (Math.abs(swipeDx) > 56 && lb.group.length > 1) {
+        showLbImage(lb.index + (swipeDx < 0 ? 1 : -1));
+      }
+    } else if (lb.pointers.size === 1) {
+      lb.pinchDist = 0;
+      lb.swipeX = [...lb.pointers.values()][0].x;
     }
-  }, { passive: true });
-  vp.addEventListener("touchmove", (e) => {
-    if (e.touches.length === 2 && lb.pinch > 0) {
-      e.preventDefault();
-      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX,
-                           e.touches[0].clientY - e.touches[1].clientY);
-      setLbScale(lb.pinchScale * d / lb.pinch);
-    }
-  }, { passive: false });
+  };
+  vp.addEventListener("pointerup", endPointer);
+  vp.addEventListener("pointercancel", endPointer);
+  document.addEventListener("keydown", (e) => {
+    if ($("lightbox").classList.contains("hidden")) return;
+    if (e.key === "ArrowLeft") showLbImage(lb.index - 1);
+    else if (e.key === "ArrowRight") showLbImage(lb.index + 1);
+    else if (e.key === "+" || e.key === "=") setLbScale(lb.scale * 1.25);
+    else if (e.key === "-") setLbScale(lb.scale / 1.25);
+  });
 }
 /* ================= Modali generiche ================= */
 function openModal(title, color, narrow) {
@@ -1027,7 +1991,7 @@ function openAuth() {
         <label class="field"><span>Identità (facoltativo)</span>
           <input type="text" data-identita placeholder="Studente / Docente" /></label>
         <label class="field"><span>Classe (facoltativo)</span>
-          <input type="text" data-classe placeholder="Es. 3° anno" /></label>
+          <input type="text" data-classe placeholder="Es. 3A Arti Figurative" /></label>
       </div>
       <p class="muted small">La registrazione richiede l'approvazione dell'amministratore.</p>
     </div>
@@ -1319,14 +2283,19 @@ async function uploadMedia(file, onProgress) {
     xhr.send(processed);
   });
   onProgress?.(100, file.name);
-  return { tipo: isVideo ? "video" : "image",
+  return { tipo: isVideo ? "video" : "image", nome: file.name,
            src: SUPABASE_URL + "/storage/v1/object/public/media/" + path };
 }
-function pickAndUpload(onProgress) {
+const ACCEPT_MEDIA = {
+  image: "image/jpeg,image/png,image/webp,image/gif",
+  video: "video/mp4,video/webm,video/quicktime",
+  all: "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
+};
+function pickAndUpload(onProgress, kind) {
   return new Promise((resolve, reject) => {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime";
+    input.accept = ACCEPT_MEDIA[kind] || ACCEPT_MEDIA.all;
     input.onchange = async () => {
       const f = input.files?.[0];
       if (!f) return resolve(null);
@@ -1336,15 +2305,72 @@ function pickAndUpload(onProgress) {
     input.click();
   });
 }
+/* Carica più file in sequenza (stessa compressione/progresso di uploadMedia). */
+async function uploadFiles(files, onProgress) {
+  const list = [...files].filter((f) =>
+    f.type.startsWith("image/") || f.type.startsWith("video/"));
+  if (!list.length) throw new Error("Nessuna immagine o video nei file rilasciati.");
+  const out = [];
+  for (let i = 0; i < list.length; i++) {
+    const media = await uploadMedia(list[i], (pct, label) =>
+      onProgress?.(Math.round((i * 100 + pct) / list.length),
+        (list.length > 1 ? `(${i + 1}/${list.length}) ` : "") + label));
+    out.push(media);
+  }
+  return out;
+}
+function mediaFilesFrom(dataTransfer) {
+  if (!dataTransfer) return [];
+  const files = [...(dataTransfer.files || [])];
+  if (files.length) return files.filter((f) =>
+    f.type.startsWith("image/") || f.type.startsWith("video/"));
+  return [...(dataTransfer.items || [])]
+    .filter((it) => it.kind === "file" &&
+      (it.type.startsWith("image/") || it.type.startsWith("video/")))
+    .map((it) => it.getAsFile()).filter(Boolean);
+}
+function showUploadProgress(pct, label) {
+  const box = $("upload-progress");
+  if (!box) return;
+  box.classList.remove("hidden");
+  box.querySelector("[data-up-bar]").style.width = Math.round(pct) + "%";
+  box.querySelector("[data-up-label]").textContent =
+    "Caricamento " + (label || "") + " · " + Math.round(pct) + "%";
+}
+function hideUploadProgress() {
+  setTimeout(() => $("upload-progress")?.classList.add("hidden"), 600);
+}
+/* Zona di rilascio file su un elemento (copertina, fase tutorial…). */
+function makeDropZone(el, onFiles) {
+  if (!el) return;
+  el.classList.add("dropzone");
+  el.addEventListener("dragover", (e) => {
+    if (![...(e.dataTransfer?.types || [])].includes("Files")) return;
+    e.preventDefault(); e.stopPropagation();
+    el.classList.add("drop-active");
+  });
+  el.addEventListener("dragleave", () => el.classList.remove("drop-active"));
+  el.addEventListener("drop", (e) => {
+    el.classList.remove("drop-active");
+    const files = mediaFilesFrom(e.dataTransfer);
+    if (!files.length) return;
+    e.preventDefault(); e.stopPropagation();
+    onFiles(files);
+  });
+}
 /* ================= Editor tutorial ================= */
 let draftTutorial = null;
-function openTutorialEditor(id) {
+function localDraftKey(id) {
+  return "sl-local-draft-" + (state.user?.id || "anon") + "-" + (id || "nuovo");
+}
+function openTutorialEditor(id, restoredContent) {
   if (!requireApproved("creare tutorial")) return;
   const existing = id ? state.tutorials.find((t) => t.id === id) : null;
   if (existing && !canEditTutorial(existing)) {
     toast("Non hai i permessi per modificare questa opera."); return;
   }
-  const base = existing ? clone(existing.bozza || existing.pubblico || {}) : {};
+  const base = restoredContent ? clone(restoredContent)
+    : existing ? clone(existing.bozza || existing.pubblico || {}) : {};
   draftTutorial = {
     id: existing?.id || null,
     stato: existing?.stato || "bozza",
@@ -1354,6 +2380,13 @@ function openTutorialEditor(id) {
       categoria: base.categoria || "gesso", firma: base.firma || "completo",
       copertina: base.copertina || { tipo: "image", src: "" },
       nota_esposizione: base.nota_esposizione || "",
+      difficolta: base.difficolta || "",
+      tempo_minuti: base.tempo_minuti || "",
+      materiali: asList(base.materiali),
+      tecniche: asList(base.tecniche),
+      sicurezza: base.sicurezza || "",
+      classe: base.classe || state.profile?.classe || "",
+      anno_scolastico: base.anno_scolastico || base.anno || currentSchoolYear(),
       passi: (base.passi?.length ? base.passi : [{ testo: "", media: { tipo: "image", src: "" } }])
         .map((s) => ({ testo: s.testo || "", media: s.media || { tipo: "image", src: "" } }))
     }
@@ -1362,6 +2395,8 @@ function openTutorialEditor(id) {
   const c = draftTutorial.content;
   body.innerHTML = `
     ${draftTutorial.hasPublic ? `<div class="warn">La versione pubblicata resta online finché la modifica non viene approvata.</div>` : ""}
+    <div data-local-draft></div>
+    <p class="muted small" data-autosave-note>💾 Bozza salvata automaticamente su questo dispositivo mentre scrivi.</p>
     <div class="grid2">
       <label class="field"><span>Titolo *</span><input type="text" data-titolo value="${escapeHtml(c.titolo)}" /></label>
       <label class="field"><span>Categoria</span><select data-categoria>
@@ -1380,6 +2415,25 @@ function openTutorialEditor(id) {
     </div>
     <label class="field"><span>Descrizione</span>
       <textarea data-descrizione rows="3">${escapeHtml(c.descrizione)}</textarea></label>
+    <div class="grid3">
+      <label class="field"><span>Difficoltà</span><select data-difficolta>
+        <option value="">—</option>
+        ${Object.entries(DIFFICULTIES).map(([k, v]) =>
+          `<option value="${k}" ${c.difficolta === k ? "selected" : ""}>${v}</option>`).join("")}
+      </select></label>
+      <label class="field"><span>Tempo stimato (minuti)</span>
+        <input type="number" min="0" step="5" data-tempo value="${escapeHtml(c.tempo_minuti)}" placeholder="Es. 90" /></label>
+      <label class="field"><span>Classe</span>
+        <input type="text" data-classe value="${escapeHtml(c.classe)}" placeholder="Es. 3A Arti Figurative" /></label>
+      <label class="field"><span>Anno scolastico</span>
+        <input type="text" data-anno value="${escapeHtml(c.anno_scolastico)}" placeholder="Es. 2025/26" /></label>
+      <label class="field"><span>Tecniche (separate da virgola)</span>
+        <input type="text" data-tecniche value="${escapeHtml(c.tecniche.join(", "))}" placeholder="Es. Calco, Armatura" /></label>
+    </div>
+    <label class="field"><span>Materiali (uno per riga, nomi brevi per i filtri)</span>
+      <textarea data-materiali rows="3" placeholder="Gesso alabastrino&#10;Plastilina&#10;Pannelli in legno">${escapeHtml(c.materiali.join("\n"))}</textarea></label>
+    <label class="field"><span>⚠ Indicazioni di sicurezza (mostrate in alto nel tutorial)</span>
+      <textarea data-sicurezza rows="2" placeholder="Es. Guanti e mascherina con la polvere di gesso…">${escapeHtml(c.sicurezza)}</textarea></label>
     <div class="progress-wrap">
       <div class="row between mono small"><span data-upload-label>Max 50 MB · compressione immagini automatica</span>
       <span data-upload-pct>0%</span></div>
@@ -1387,8 +2441,12 @@ function openTutorialEditor(id) {
     </div>
     <div>
       <div class="row between"><strong class="mono small">COPERTINA (foto o video)</strong>
-      <button type="button" class="btn btn-sm btn-yellow" data-cover-upload>⬆ Carica media</button></div>
-      <div class="cover-preview" data-cover-preview title="Tocca per sostituire"></div>
+      <span class="row">
+        <button type="button" class="btn btn-sm btn-yellow" data-cover-image>+ Immagine</button>
+        <button type="button" class="btn btn-sm btn-alt" data-cover-video>+ Video</button>
+      </span></div>
+      <div class="cover-preview" data-cover-preview title="Tocca per sostituire, oppure trascina qui un file"></div>
+      <p class="muted small" style="margin:.3rem 0 0">Trascina foto/video sulla copertina o su una fase, oppure incolla un'immagine con Ctrl+V.</p>
     </div>
     <div class="step-edit">
       <strong class="mono small">TESTO MULTI-RIGA → FASI</strong>
@@ -1422,26 +2480,50 @@ function openTutorialEditor(id) {
     c.firma = body.querySelector("[data-firma]").value;
     c.nota_esposizione = body.querySelector("[data-nota]").value.trim();
     c.descrizione = body.querySelector("[data-descrizione]").value.trim();
+    c.difficolta = body.querySelector("[data-difficolta]").value;
+    c.tempo_minuti = Number(body.querySelector("[data-tempo]").value) || 0;
+    c.classe = body.querySelector("[data-classe]").value.trim();
+    c.anno_scolastico = body.querySelector("[data-anno]").value.trim();
+    c.tecniche = asList(body.querySelector("[data-tecniche]").value);
+    c.materiali = asList(body.querySelector("[data-materiali]").value);
+    c.sicurezza = body.querySelector("[data-sicurezza]").value.trim();
   };
   const renderCover = () => {
     const box = body.querySelector("[data-cover-preview]");
     box.innerHTML = c.copertina?.src ? mediaHtml(c.copertina, c.titolo)
       : `<p class="muted small" style="padding:1rem">Nessuna copertina: tocca per caricare.</p>`;
   };
-  const uploadCover = async () => {
+  const setCoverFiles = async (files) => {
     try {
-      const media = await pickAndUpload(progress);
+      const medias = await uploadFiles(files, progress);
+      c.copertina = medias[0]; renderCover();
+      if (medias.length > 1) {
+        for (const m of medias.slice(1)) {
+          c.passi.push({ testo: "", media: m });
+        }
+        renderSteps();
+      }
+      toast("Copertina caricata.");
+    } catch (e) { toast("Errore: " + e.message); }
+  };
+  const uploadCover = async (kind) => {
+    try {
+      const media = await pickAndUpload(progress, kind);
       if (media) { c.copertina = media; renderCover(); toast("Copertina caricata."); }
     } catch (e) { toast("Errore: " + e.message); }
   };
-  body.querySelector("[data-cover-upload]").onclick = uploadCover;
-  body.querySelector("[data-cover-preview]").onclick = uploadCover;
+  body.querySelector("[data-cover-image]").onclick = () => uploadCover("image");
+  body.querySelector("[data-cover-video]").onclick = () => uploadCover("video");
+  body.querySelector("[data-cover-preview]").onclick = () => uploadCover();
+  makeDropZone(body.querySelector("[data-cover-preview]"), setCoverFiles);
   const renderSteps = () => {
     const wrap = body.querySelector("[data-steps]");
     wrap.innerHTML = "";
     c.passi.forEach((step, i) => {
       const row = document.createElement("div");
       row.className = "step-edit";
+      row.dataset.stepIndex = String(i);
+      row.title = "Trascina qui una foto o un video";
       row.innerHTML = `<div class="row between">
           <span class="tag">Fase ${i + 1}</span>
           <span class="row">
@@ -1455,8 +2537,9 @@ function openTutorialEditor(id) {
             ? (step.media.tipo === "video"
               ? `<span class="tag tag-blue">Video ▶</span>`
               : `<img class="thumb" data-thumb src="${escapeHtml(safeUrl(step.media.src))}" alt="" />`)
-            : `<span class="muted small">Nessuna foto/video</span>`}
-          <button type="button" class="btn btn-sm btn-alt" data-step-upload>Sostituisci foto / video</button>
+            : `<span class="muted small">Nessuna foto/video · trascina qui o incolla</span>`}
+          <button type="button" class="btn btn-sm btn-yellow" data-step-image>+ Immagine</button>
+          <button type="button" class="btn btn-sm btn-alt" data-step-video>+ Video</button>
         </div>`;
       row.querySelector("[data-step-text]").oninput = (e) => step.testo = e.target.value;
       row.querySelector("[data-up]").onclick = () => {
@@ -1470,15 +2553,26 @@ function openTutorialEditor(id) {
         if (!c.passi.length) c.passi.push({ testo: "", media: { tipo: "image", src: "" } });
         renderSteps();
       };
-      const up = async () => {
+      const setStepFiles = async (files) => {
         try {
-          const media = await pickAndUpload(progress);
+          const medias = await uploadFiles(files, progress);
+          step.media = medias[0];
+          medias.slice(1).forEach((m, k) =>
+            c.passi.splice(i + 1 + k, 0, { testo: "", media: m }));
+          renderSteps(); toast("Media caricato.");
+        } catch (e) { toast("Errore: " + e.message); }
+      };
+      const up = async (kind) => {
+        try {
+          const media = await pickAndUpload(progress, kind);
           if (media) { step.media = media; renderSteps(); toast("Media caricato."); }
         } catch (e) { toast("Errore: " + e.message); }
       };
-      row.querySelector("[data-step-upload]").onclick = up;
+      row.querySelector("[data-step-image]").onclick = () => up("image");
+      row.querySelector("[data-step-video]").onclick = () => up("video");
       const thumb = row.querySelector("[data-thumb]");
-      if (thumb) thumb.onclick = up;
+      if (thumb) thumb.onclick = () => up();
+      makeDropZone(row, setStepFiles);
       wrap.appendChild(row);
     });
   };
@@ -1510,6 +2604,8 @@ function openTutorialEditor(id) {
         .insert({ bozza: c, stato }).select("*").maybeSingle();
     }
     if (res.error) { toast("Errore: " + res.error.message); return null; }
+    draftTutorial.justSaved = true;
+    try { localStorage.removeItem(localDraftKey(draftTutorial.id)); } catch (_) {}
     draftTutorial.id = res.data.id;
     draftTutorial.stato = stato;
     await loadTutorials(); renderAll();
@@ -1549,6 +2645,72 @@ function openTutorialEditor(id) {
     if (error) return toast("Errore: " + error.message);
     await loadTutorials(); closeModal(); renderAll(); toast("Opera eliminata.");
   };
+  /* Incolla immagini: nella fase sotto il cursore, altrimenti copertina/fasi nuove. */
+  card.addEventListener("paste", async (e) => {
+    const files = mediaFilesFrom(e.clipboardData);
+    if (!files.length) return;
+    e.preventDefault();
+    const stepRow = e.target.closest?.("[data-step-index]");
+    try {
+      const medias = await uploadFiles(files, progress);
+      if (stepRow) {
+        const i = Number(stepRow.dataset.stepIndex);
+        if (c.passi[i]) c.passi[i].media = medias[0];
+        medias.slice(1).forEach((m, k) =>
+          c.passi.splice(i + 1 + k, 0, { testo: "", media: m }));
+        renderSteps();
+      } else if (!c.copertina?.src) {
+        c.copertina = medias[0]; renderCover();
+        medias.slice(1).forEach((m) => c.passi.push({ testo: "", media: m }));
+        if (medias.length > 1) renderSteps();
+      } else {
+        medias.forEach((m) => c.passi.push({ testo: "", media: m }));
+        renderSteps();
+      }
+      toast("Immagine incollata e caricata.");
+    } catch (err) { toast("Errore: " + err.message); }
+  });
+  /* Bozza locale: salvataggio automatico + ripristino */
+  const draftKey = localDraftKey(id);
+  if (!restoredContent) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(draftKey) || "null");
+      if (saved?.content && JSON.stringify(saved.content) !== JSON.stringify(c)) {
+        const box = body.querySelector("[data-local-draft]");
+        box.innerHTML = `<div class="warn">💾 Bozza locale non inviata del
+          ${escapeHtml(new Date(saved.savedAt).toLocaleString("it-IT"))}:
+          <button type="button" class="btn btn-sm btn-yellow" data-restore-local>Ripristina</button>
+          <button type="button" class="btn btn-sm btn-alt" data-discard-local>Scarta</button></div>`;
+        box.querySelector("[data-restore-local]").onclick = () =>
+          openTutorialEditor(id, saved.content);
+        box.querySelector("[data-discard-local]").onclick = () => {
+          try { localStorage.removeItem(draftKey); } catch (_) {}
+          box.innerHTML = "";
+        };
+      }
+    } catch (_) { /* bozza locale illeggibile: ignora */ }
+  }
+  let autosaveTimer = null;
+  const autosave = () => {
+    if (!document.body.contains(card) || draftTutorial.justSaved) return;
+    try {
+      syncInputs();
+      localStorage.setItem(draftKey,
+        JSON.stringify({ savedAt: Date.now(), content: clone(c) }));
+      const note = body.querySelector("[data-autosave-note]");
+      if (note) note.textContent = "💾 Bozza locale salvata alle " +
+        new Date().toLocaleTimeString("it-IT") + " su questo dispositivo.";
+    } catch (_) { /* storage pieno/non disponibile */ }
+  };
+  card.addEventListener("input", () => {
+    draftTutorial.justSaved = false;
+    clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(autosave, 900);
+  });
+  const autosaveInterval = setInterval(() => {
+    if (!document.body.contains(card)) { clearInterval(autosaveInterval); return; }
+    autosave();
+  }, 15000);
   renderCover(); renderSteps();
 }
 
@@ -1568,7 +2730,7 @@ async function enterSiteEditing() {
 }
 async function exitSiteEditing(silent) {
   state.editing = false; state.previewDraft = false;
-  state.selectedBlockId = null; state.dragMode = false;
+  state.selectedBlockId = null; state.dragMode = false; state.layersOpen = false;
   await releaseEditLock();
   if (!silent) renderAll();
 }
@@ -1677,14 +2839,18 @@ function renderQuickBar() {
   const blk = state.editing ? selectedBlock() : null;
   if (!blk) { bar.classList.add("hidden"); bar.innerHTML = ""; return; }
   bar.classList.remove("hidden");
-  bar.innerHTML = `<span class="qb-label">${escapeHtml(BLOCK_TYPES[blk.tipo] || blk.tipo)}${blk.bloccato ? " 🔒" : ""}</span>`;
-  const add = (label, fn, cls) => {
+  ensureLayers(currentPage());
+  bar.innerHTML = `<span class="qb-label">${escapeHtml(BLOCK_TYPES[blk.tipo] || blk.tipo)} · Livello ${blk.livello}${blk.bloccato ? " 🔒" : ""}</span>`;
+  const add = (label, fn, cls, title) => {
     const b = document.createElement("button");
     b.type = "button"; b.className = "btn btn-sm " + (cls || "btn-alt");
-    b.textContent = label; b.onclick = fn; bar.appendChild(b);
+    b.textContent = label; b.onclick = fn;
+    if (title) { b.title = title; b.setAttribute("aria-label", title); }
+    bar.appendChild(b); return b;
   };
   add("T Testo", quickEditText);
-  add("🖼 Media", quickSwapMedia);
+  add("+ Immagine", () => quickAddMedia("image"), "btn-alt", "Aggiungi un'immagine");
+  add("+ Video", () => quickAddMedia("video"), "btn-alt", "Aggiungi un video");
   const color = document.createElement("input");
   color.type = "color"; color.title = "Colore testo";
   color.value = blk.stile?.colore || "#111111";
@@ -1699,11 +2865,29 @@ function renderQuickBar() {
   }));
   add(blk.visibile === false ? "Mostra" : "👁 Nascondi",
     () => mutateDraft(() => blk.visibile = blk.visibile === false));
-  add("↑", () => moveBlock(-1));
-  add("↓", () => moveBlock(1));
+  add("↑", () => moveBlock(-1), "btn-alt", "Sposta su nella pagina");
+  add("↓", () => moveBlock(1), "btn-alt", "Sposta giù nella pagina");
+  const layerLabel = document.createElement("span");
+  layerLabel.className = "qb-label"; layerLabel.textContent = "Livello";
+  bar.appendChild(layerLabel);
+  const layerBtns = [
+    add("⤒", () => changeLayer(blk.id, "primo"), "btn-alt", "In primo piano"),
+    add("▲", () => changeLayer(blk.id, "avanti"), "btn-alt", "Porta avanti"),
+    add("▼", () => changeLayer(blk.id, "indietro"), "btn-alt", "Porta indietro"),
+    add("⤓", () => changeLayer(blk.id, "fondo"), "btn-alt", "In fondo")
+  ];
+  if (blk.bloccato) layerBtns.forEach((b) => { b.disabled = true; b.title += " (elemento bloccato)"; });
+  add(state.layersOpen ? "☰ Livelli ON" : "☰ Livelli",
+    () => { state.layersOpen = !state.layersOpen; state.layersCollapsed = false; renderAll(); },
+    state.layersOpen ? "btn-yellow" : "btn-alt", "Pannello livelli");
+  if (blk.x || blk.y) {
+    add("⌂ Posizione", () => mutateDraft(() => { blk.x = 0; blk.y = 0; }),
+      "btn-alt", "Riporta alla posizione originale");
+  }
   add(state.dragMode ? "✥ Trascina ON" : "✥ Trascina",
     () => { state.dragMode = !state.dragMode; renderAll(); },
-    state.dragMode ? "btn-yellow" : "btn-alt");
+    state.dragMode ? "btn-yellow" : "btn-alt",
+    "Trascina da qualsiasi punto del blocco (oppure usa la maniglia ✥)");
   add("+ Avanzate", () => openAdvancedPanel(blk), "btn-blue");
   add("🗑", async () => {
     if (!await confirmDialog("Eliminare questo blocco?")) return;
@@ -1722,6 +2906,79 @@ function moveBlock(dir) {
   if (i < 0 || j < 0 || j >= page.blocchi.length) return;
   mutateDraft(() => { [page.blocchi[i], page.blocchi[j]] = [page.blocchi[j], page.blocchi[i]]; });
 }
+/* azione: "avanti" | "indietro" | "primo" (in primo piano) | "fondo" (in fondo) */
+function changeLayer(blockId, azione) {
+  const page = currentPage();
+  if (!page) return;
+  ensureLayers(page);
+  const blk = page.blocchi.find((b) => b.id === blockId);
+  if (!blk) return;
+  if (!blockEditableByMe(blk)) {
+    toast("Permesso insufficiente per questo blocco."); return;
+  }
+  if (blk.bloccato) { toast("Elemento bloccato: sbloccalo dalle proprietà avanzate."); return; }
+  const ordered = [...page.blocchi].sort((a, b) => a.livello - b.livello); /* fondo → primo piano */
+  const i = ordered.findIndex((b) => b.id === blockId);
+  let j = i;
+  if (azione === "avanti") j = Math.min(i + 1, ordered.length - 1);
+  else if (azione === "indietro") j = Math.max(i - 1, 0);
+  else if (azione === "primo") j = ordered.length - 1;
+  else if (azione === "fondo") j = 0;
+  if (j === i) {
+    toast(azione === "primo" || azione === "avanti"
+      ? "È già in primo piano." : "È già in fondo.");
+    return;
+  }
+  mutateDraft(() => {
+    ordered.splice(i, 1);
+    ordered.splice(j, 0, blk);
+    ordered.forEach((b, pos) => { b.livello = pos + 1; });
+  });
+}
+function renderLayersPanel() {
+  const panel = $("layers-panel");
+  if (!panel) return;
+  if (!state.editing || !state.layersOpen) { panel.classList.add("hidden"); return; }
+  const page = currentPage();
+  panel.classList.remove("hidden");
+  panel.classList.toggle("collapsed", state.layersCollapsed);
+  const list = panel.querySelector("[data-layers-list]");
+  const title = panel.querySelector("[data-layers-title]");
+  if (title) title.textContent = "Livelli · " + (page?.titolo || "");
+  list.innerHTML = "";
+  if (!page) return;
+  for (const blk of blocksByLayer(page)) { /* dal primo piano al fondo */
+    const row = document.createElement("div");
+    const editable = blockEditableByMe(blk);
+    row.className = "layer-row" +
+      (state.selectedBlockId === blk.id ? " selected" : "") +
+      (blk.visibile === false ? " invisible-block" : "");
+    row.innerHTML = `<span class="layer-num">${blk.livello}</span>
+      <span class="layer-main"><strong>${escapeHtml(BLOCK_TYPES[blk.tipo] || blk.tipo)}</strong>
+      <span class="layer-title">${escapeHtml(blockShortTitle(blk).slice(0, 60))}</span></span>
+      ${blk.bloccato ? `<span title="Bloccato">🔒</span>` : ""}
+      ${blk.visibile === false ? `<span title="Nascosto">👁</span>` : ""}
+      <span class="row">
+        <button type="button" class="btn btn-sm btn-alt" data-layer-up title="Porta avanti" aria-label="Porta avanti">▲</button>
+        <button type="button" class="btn btn-sm btn-alt" data-layer-down title="Porta indietro" aria-label="Porta indietro">▼</button>
+      </span>`;
+    const up = row.querySelector("[data-layer-up]");
+    const down = row.querySelector("[data-layer-down]");
+    if (!editable || blk.bloccato || blk.livello >= page.blocchi.length) up.disabled = true;
+    if (!editable || blk.bloccato || blk.livello <= 1) down.disabled = true;
+    up.onclick = (e) => { e.stopPropagation(); changeLayer(blk.id, "avanti"); };
+    down.onclick = (e) => { e.stopPropagation(); changeLayer(blk.id, "indietro"); };
+    row.onclick = () => {
+      selectBlock(blk.id);
+      document.querySelector(`[data-block-id="${CSS.escape(blk.id)}"]`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    };
+    list.appendChild(row);
+  }
+  if (!page.blocchi.length) {
+    list.innerHTML = `<p class="muted small">Nessun elemento in questa pagina.</p>`;
+  }
+}
 async function quickEditText() {
   const blk = selectedBlock(); if (!blk) return;
   const c = blk.contenuto;
@@ -1733,57 +2990,146 @@ async function quickEditText() {
     else c.titolo = val.trim();
   });
 }
-async function quickSwapMedia() {
+async function quickAddMedia(kind) {
   const blk = selectedBlock(); if (!blk) return;
   try {
-    const media = await pickAndUpload((pct, label) => toast("Upload " + label + ": " + pct + "%"));
-    if (!media) return;
-    mutateDraft(() => {
-      if (blk.tipo === "galleria") {
-        blk.contenuto.immagini = blk.contenuto.immagini || [];
-        blk.contenuto.immagini.unshift({ src: media.src, tipo: media.tipo, didascalia: "" });
-      } else if (blk.tipo === "video" || blk.tipo === "immagine") {
-        blk.contenuto.src = media.src;
-        blk.tipo = media.tipo === "video" ? "video" : "immagine";
-      } else {
-        blk.contenuto.immagini = blk.contenuto.immagini || [];
-        blk.contenuto.immagini.unshift({ src: media.src, tipo: media.tipo, didascalia: "" });
-        blk.contenuto.src = media.src;
-      }
-    });
-    toast("Media aggiornato nella bozza.");
+    const media = await pickAndUpload(showUploadProgress, kind);
+    if (media) { applyMediasToBlock(blk, [media]); toast("Media aggiunto alla bozza."); }
   } catch (e) { toast("Errore: " + e.message); }
+  finally { hideUploadProgress(); }
+}
+function mediaCaption(media) {
+  return String(media.nome || "").replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim();
+}
+function newMediaBlock(media) {
+  const blk = emptyBlock(media.tipo === "video" ? "video" : "immagine");
+  blk.contenuto.src = media.src;
+  blk.contenuto.titolo = "";
+  blk.contenuto.didascalia = mediaCaption(media);
+  return blk;
+}
+/* Inserisce blocchi media dopo `afterBlk` (o in fondo), sopra gli altri livelli. */
+function insertMediaBlocks(medias, afterBlk) {
+  const page = currentPage();
+  if (!page || !medias.length) return [];
+  ensureLayers(page);
+  let nextLayer = page.blocchi.length;
+  const created = [];
+  const images = medias.filter((m) => m.tipo !== "video");
+  const videos = medias.filter((m) => m.tipo === "video");
+  if (images.length > 1) {
+    const gal = emptyBlock("galleria");
+    gal.contenuto.titolo = "Galleria";
+    gal.contenuto.immagini = images.map((m) =>
+      ({ src: m.src, tipo: "image", didascalia: mediaCaption(m) }));
+    created.push(gal);
+  } else if (images.length === 1) created.push(newMediaBlock(images[0]));
+  for (const v of videos) created.push(newMediaBlock(v));
+  for (const b of created) b.livello = ++nextLayer;
+  const at = afterBlk ? page.blocchi.findIndex((b) => b.id === afterBlk.id) : -1;
+  if (at >= 0) page.blocchi.splice(at + 1, 0, ...created);
+  else page.blocchi.push(...created);
+  if (created[0]) state.selectedBlockId = created[0].id;
+  return created;
+}
+/* Aggiunge media a un blocco: galleria = accoda, immagine/video = sostituisce,
+   altri tipi = crea nuovi blocchi media subito dopo (serve il super admin). */
+function applyMediasToBlock(blk, medias) {
+  if (!blk || !medias.length) return false;
+  if (blk.bloccato) { toast("Elemento bloccato."); return false; }
+  if (!blockEditableByMe(blk)) { toast("Permesso insufficiente per questo blocco."); return false; }
+  if (blk.tipo === "galleria") {
+    mutateDraft(() => {
+      blk.contenuto.immagini = blk.contenuto.immagini || [];
+      for (const m of medias) {
+        blk.contenuto.immagini.push({ src: m.src, tipo: m.tipo, didascalia: mediaCaption(m) });
+      }
+      state.selectedBlockId = blk.id;
+    });
+    return true;
+  }
+  if (blk.tipo === "immagine" || blk.tipo === "video") {
+    mutateDraft(() => {
+      const [first, ...rest] = medias;
+      blk.contenuto.src = first.src;
+      blk.tipo = first.tipo === "video" ? "video" : "immagine";
+      if (!blk.contenuto.didascalia) blk.contenuto.didascalia = mediaCaption(first);
+      state.selectedBlockId = blk.id;
+      if (rest.length && isSuper()) insertMediaBlocks(rest, blk);
+      else if (rest.length) toast("Aggiunto solo il primo file: per nuovi blocchi serve il super amministratore.");
+    });
+    return true;
+  }
+  if (!isSuper()) {
+    toast("Solo il super amministratore può aggiungere nuovi blocchi media.");
+    return false;
+  }
+  mutateDraft(() => insertMediaBlocks(medias, blk));
+  return true;
 }
 function enableDrag(sec, blk) {
-  if (!state.dragMode || blk.bloccato || !blockEditableByMe(blk)) return;
-  sec.addEventListener("pointerdown", (e) => {
+  if (blk.bloccato || !blockEditableByMe(blk)) return;
+  const handle = sec.querySelector("[data-drag-handle]");
+  const startDrag = (e, fromHandle) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
-    if (e.target.closest("button,a,input,select,textarea,video,img")) return;
+    if (!fromHandle &&
+        e.target.closest("button,a,input,select,textarea,video,img,.block-add-media")) return;
     e.preventDefault(); e.stopPropagation();
-    pushUndo();
+    /* Seleziona senza ri-renderizzare (il blocco deve restare sotto il dito). */
+    state.selectedBlockId = blk.id;
+    document.querySelectorAll(".block.selected").forEach((el) => el.classList.remove("selected"));
+    sec.classList.add("selected");
+    renderQuickBar(); renderLayersPanel();
+    const canvas = $("page-canvas");
     const startX = e.clientX, startY = e.clientY;
     const origX = blk.x || 0, origY = blk.y || 0;
+    /* Limiti: almeno 64px del blocco restano dentro la pagina, così non si perde. */
+    const minX = -(sec.offsetLeft + sec.offsetWidth - 64);
+    const maxX = canvas.clientWidth - sec.offsetLeft - 64;
+    const minY = -sec.offsetTop;
+    const maxY = canvas.offsetHeight - sec.offsetTop - 48 + 480;
+    const snap = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v / 24) * 24));
+    let moved = false, undoPushed = false;
+    const chip = document.createElement("span");
+    chip.className = "drag-coords";
+    chip.textContent = `x ${origX} · y ${origY}`;
+    sec.appendChild(chip);
+    const prevZ = sec.style.zIndex;
+    sec.classList.add("dragging-block");
+    sec.style.zIndex = "60"; /* sopra gli altri mentre trascini, sotto header/quick-bar */
     document.body.classList.add("dragging");
-    sec.setPointerCapture(e.pointerId);
+    canvas.classList.add("grid-snap");
+    try { sec.setPointerCapture(e.pointerId); } catch (_) { /* ignora */ }
     const move = (ev) => {
-      let nx = origX + ev.clientX - startX;
-      let ny = origY + ev.clientY - startY;
-      nx = Math.max(-240, Math.min(240, Math.round(nx / 24) * 24));
-      ny = Math.max(-240, Math.min(240, Math.round(ny / 24) * 24));
+      const nx = snap(origX + ev.clientX - startX, minX, maxX);
+      const ny = snap(origY + ev.clientY - startY, minY, maxY);
+      if (nx === (blk.x || 0) && ny === (blk.y || 0)) return;
+      if (!undoPushed) { pushUndo(); undoPushed = true; }
+      moved = true;
       blk.x = nx; blk.y = ny;
       sec.style.transform = `translate3d(${nx}px,${ny}px,0)`;
+      chip.textContent = `x ${nx} · y ${ny}`;
     };
     const up = () => {
       sec.removeEventListener("pointermove", move);
       sec.removeEventListener("pointerup", up);
       sec.removeEventListener("pointercancel", up);
       document.body.classList.remove("dragging");
-      scheduleSaveDraft();
+      canvas.classList.toggle("grid-snap", state.editing && state.dragMode);
+      chip.remove();
+      sec.classList.remove("dragging-block");
+      sec.style.zIndex = prevZ;
+      if (moved) { scheduleSaveDraft(); renderBlocks(); renderQuickBar(); }
     };
     sec.addEventListener("pointermove", move);
     sec.addEventListener("pointerup", up);
     sec.addEventListener("pointercancel", up);
-  });
+  };
+  if (handle) {
+    handle.addEventListener("pointerdown", (e) => startDrag(e, true));
+    handle.addEventListener("click", (e) => e.stopPropagation());
+  }
+  if (state.dragMode) sec.addEventListener("pointerdown", (e) => startDrag(e, false));
 }
 function luminance(hex) {
   const clean = String(hex || "").replace("#", "");
@@ -1823,6 +3169,22 @@ function openAdvancedPanel(blk) {
         <input type="text" data-url value="${escapeHtml(c.url || "")}" placeholder="https://… oppure #…" /></label>
     </div>
     <div data-contrast class="warn hidden"></div>
+    <div class="grid2">
+      <label class="field"><span>Posizione X (px, griglia 24)</span>
+        <input type="number" step="24" data-pos-x value="${Number(blk.x) || 0}" /></label>
+      <label class="field"><span>Posizione Y (px, griglia 24)</span>
+        <input type="number" step="24" data-pos-y value="${Number(blk.y) || 0}" /></label>
+    </div>
+    <div class="row between">
+      <strong class="mono small">Livello <span data-layer-value>${blockLayerValue(blk, 0)}</span>
+        di ${(currentPage()?.blocchi || []).length}</strong>
+      <span class="row">
+        <button type="button" class="btn btn-sm btn-alt" data-layer="primo">⤒ In primo piano</button>
+        <button type="button" class="btn btn-sm btn-alt" data-layer="avanti">▲ Porta avanti</button>
+        <button type="button" class="btn btn-sm btn-alt" data-layer="indietro">▼ Porta indietro</button>
+        <button type="button" class="btn btn-sm btn-alt" data-layer="fondo">⤓ In fondo</button>
+      </span>
+    </div>
     <label class="field"><span>Azione pulsante</span><select data-azione>
       ${[["nessuna", "Nessuna / link"], ["nuovo_tutorial", "Nuovo tutorial"],
          ["esposizione", "Guida mostra in evidenza"], ["su", "Torna su"]]
@@ -1852,6 +3214,12 @@ function openAdvancedPanel(blk) {
   body.querySelector("[data-bg]").oninput = checkContrast;
   body.querySelector("[data-colore]").oninput = checkContrast;
   checkContrast();
+  body.querySelectorAll("[data-layer]").forEach((b) => {
+    b.onclick = () => {
+      changeLayer(blk.id, b.dataset.layer);
+      body.querySelector("[data-layer-value]").textContent = blk.livello;
+    };
+  });
   body.querySelector("[data-reset]").onclick = () => mutateDraft(() => {
     blk.stile = { bg: "", colore: "", fontSize: "", padding: "", fontFamily: "", css: "" };
     blk.x = 0; blk.y = 0; blk.bloccato = false;
@@ -1877,6 +3245,9 @@ function openAdvancedPanel(blk) {
         colore: body.querySelector("[data-colore]").value,
         css: body.querySelector("[data-css]").value.trim() };
       blk.bloccato = body.querySelector("[data-lock]").checked;
+      const clampPos = (v) => Math.max(-2400, Math.min(2400, Math.round((Number(v) || 0) / 24) * 24));
+      blk.x = clampPos(body.querySelector("[data-pos-x]").value);
+      blk.y = clampPos(body.querySelector("[data-pos-y]").value);
     });
     closeModal(); toast("Blocco aggiornato nella bozza.");
   };
@@ -1890,8 +3261,8 @@ async function openStudio(tab) {
   const { body, card } = openModal("Studio · " + activeConfig().nome_sito, "yellow");
   const tabs = document.createElement("div");
   tabs.className = "tabs";
-  const tabDefs = [["sito", "Sito"], ["pagine", "Pagine & blocchi"],
-    ["versioni", "Versioni"], ["registro", "Registro"], ["backup", "Backup"]];
+  const tabDefs = [["sito", "Sito"], ["pagine", "Pagine & blocchi"], ["eventi", "Eventi"],
+    ["dati", "Dati"], ["versioni", "Versioni"], ["registro", "Registro"], ["backup", "Backup"]];
   for (const [key, label] of tabDefs) {
     const b = document.createElement("button");
     b.type = "button";
@@ -1903,6 +3274,8 @@ async function openStudio(tab) {
   card.insertBefore(tabs, body);
   if (tab === "sito") renderStudioSite(body);
   else if (tab === "pagine") renderStudioPages(body);
+  else if (tab === "eventi") renderStudioEvents(body);
+  else if (tab === "dati") renderStudioStats(body);
   else if (tab === "versioni") renderStudioVersions(body);
   else if (tab === "registro") renderStudioLogs(body);
   else renderStudioBackup(body);
@@ -1932,6 +3305,8 @@ function renderStudioSite(body) {
     </div>
     <label class="field"><span>Testo piè di pagina</span>
       <input type="text" data-footer value="${escapeHtml(cfg.footer || "")}" ${dis} /></label>
+    <label class="field"><span>⚠ Sicurezza predefinita (mostrata in ogni tutorial)</span>
+      <textarea data-sicurezza rows="2" ${dis}>${escapeHtml(cfg.sicurezza_default || "")}</textarea></label>
     <label class="field"><span>Link piè di pagina (uno per riga: Etichetta | https://…)</span>
       <textarea data-footer-links rows="3" ${dis}>${escapeHtml((cfg.footer_links || [])
         .map((l) => l.etichetta + " | " + l.url).join("\n"))}</textarea></label>
@@ -1956,6 +3331,7 @@ function renderStudioSite(body) {
       terziario: body.querySelector("[data-col-terziario]").value
     };
     cfg.footer = body.querySelector("[data-footer]").value;
+    cfg.sicurezza_default = body.querySelector("[data-sicurezza]").value.trim();
     cfg.footer_links = body.querySelector("[data-footer-links]").value
       .split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => {
         const [etichetta, url] = l.split("|").map((s) => (s || "").trim());
@@ -1977,6 +3353,145 @@ function renderStudioSite(body) {
     renderAll(); scheduleSaveDraft(); openStudio("sito");
     toast("Default ripristinato nella bozza (non ancora pubblicato).");
   };
+}
+function renderStudioEvents(body) {
+  const cfg = state.siteDraft;
+  cfg.eventi = Array.isArray(cfg.eventi) ? cfg.eventi : [];
+  const published = state.tutorials.filter((t) => t.pubblico);
+  body.innerHTML = `
+    <p class="muted small">Attività e mostre della scuola: compaiono in home e nel blocco
+    “Calendario eventi”. Le modifiche vanno nella bozza del sito: poi Pubblica.</p>
+    <div class="grid2">
+      <label class="field"><span>Titolo evento *</span>
+        <input type="text" data-ev-titolo placeholder="Es. Mostra di fine anno" /></label>
+      <label class="field"><span>Data</span><input type="date" data-ev-data /></label>
+      <label class="field"><span>Ora</span><input type="time" data-ev-ora /></label>
+      <label class="field"><span>Luogo</span>
+        <input type="text" data-ev-luogo list="ev-luoghi"
+          placeholder="Es. Via Mario Greppi 18, 28100 Novara (NO)" />
+        <datalist id="ev-luoghi">
+          <option value="Via Mario Greppi 18, 28100 Novara (NO)"></option>
+          <option value="Liceo Casorati · sede di Romagnano Sesia"></option>
+          <option value="Laboratorio di Scultura"></option>
+          <option value="Aula Magna"></option>
+        </datalist></label>
+      <label class="field"><span>Opera collegata (per QR mostra)</span>
+        <select data-ev-tutorial><option value="">— Nessuna —</option>
+        ${published.map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.pubblico.titolo || "Senza titolo")}</option>`).join("")}
+        </select></label>
+    </div>
+    <label class="field"><span>Descrizione</span>
+      <textarea data-ev-descrizione rows="2"></textarea></label>
+    <div class="row between">
+      <button type="button" class="btn btn-yellow" data-ev-add>+ Aggiungi evento</button>
+      <button type="button" class="btn btn-primary" data-ev-publish>Pubblica sito</button>
+    </div>
+    <h3 class="section-title">Eventi in bozza (${cfg.eventi.length})</h3>
+    <div data-ev-list style="display:flex;flex-direction:column;gap:.5rem"></div>`;
+  const list = body.querySelector("[data-ev-list]");
+  const renderList = () => {
+    list.innerHTML = "";
+    const events = [...cfg.eventi].sort((a, b) => String(a.data || "").localeCompare(String(b.data || "")));
+    if (!events.length) list.innerHTML = `<div class="empty">Nessun evento.</div>`;
+    for (const ev of events) {
+      const row = document.createElement("div");
+      row.className = "list-item";
+      row.innerHTML = `<span class="mono small"><strong>${escapeHtml(ev.titolo)}</strong><br />
+        ${escapeHtml(ev.data || "—")}${ev.ora ? " · " + escapeHtml(ev.ora) : ""}
+        ${ev.luogo ? " · " + escapeHtml(ev.luogo) : ""}</span>
+        <span class="row">
+          <button type="button" class="btn btn-sm btn-alt" data-ev-edit>✎ Modifica</button>
+          <button type="button" class="btn btn-sm btn-primary" data-ev-del>🗑 Elimina</button>
+        </span>`;
+      row.querySelector("[data-ev-del]").onclick = async () => {
+        if (!await confirmDialog("Eliminare l'evento “" + ev.titolo + "”?")) return;
+        mutateDraft(() => { cfg.eventi = cfg.eventi.filter((x) => x.id !== ev.id); });
+        openStudio("eventi");
+      };
+      row.querySelector("[data-ev-edit]").onclick = () => {
+        body.querySelector("[data-ev-titolo]").value = ev.titolo || "";
+        body.querySelector("[data-ev-data]").value = ev.data || "";
+        body.querySelector("[data-ev-ora]").value = ev.ora || "";
+        body.querySelector("[data-ev-luogo]").value = ev.luogo || "";
+        body.querySelector("[data-ev-descrizione]").value = ev.descrizione || "";
+        body.querySelector("[data-ev-tutorial]").value = ev.tutorial_id || "";
+        body.querySelector("[data-ev-add]").textContent = "Salva modifiche";
+        body.querySelector("[data-ev-add]").dataset.editId = ev.id;
+        body.querySelector("[data-ev-titolo]").focus();
+      };
+      list.appendChild(row);
+    }
+  };
+  renderList();
+  body.querySelector("[data-ev-add]").onclick = (e) => {
+    const titolo = body.querySelector("[data-ev-titolo]").value.trim();
+    if (!titolo) return toast("Il titolo dell'evento è obbligatorio.");
+    const data = {
+      titolo,
+      data: body.querySelector("[data-ev-data]").value,
+      ora: body.querySelector("[data-ev-ora]").value,
+      luogo: body.querySelector("[data-ev-luogo]").value.trim(),
+      descrizione: body.querySelector("[data-ev-descrizione]").value.trim(),
+      tutorial_id: body.querySelector("[data-ev-tutorial]").value
+    };
+    const editId = e.currentTarget.dataset.editId;
+    mutateDraft(() => {
+      if (editId) {
+        const i = cfg.eventi.findIndex((x) => x.id === editId);
+        if (i >= 0) cfg.eventi[i] = { ...cfg.eventi[i], ...data };
+      } else cfg.eventi.push({ id: uid("evt"), ...data });
+    });
+    toast(editId ? "Evento aggiornato nella bozza." : "Evento aggiunto alla bozza.");
+    openStudio("eventi");
+  };
+  body.querySelector("[data-ev-publish]").onclick = publishSite;
+}
+async function renderStudioStats(body) {
+  body.innerHTML = `<p class="muted small">Caricamento dati…</p>`;
+  const stats = [
+    ["Tutorial totali (visibili a te)", state.tutorials.length],
+    ["Pubblicati", state.tutorials.filter((t) => t.pubblico).length],
+    ["In attesa di revisione", state.tutorials.filter((t) => t.stato === "attesa").length],
+    ["Bozze", state.tutorials.filter((t) => t.stato === "bozza").length],
+    ["In evidenza", state.tutorials.filter((t) => t.in_evidenza).length],
+    ["Like totali", state.tutorials.reduce((n, t) => n + (t.likes_count || 0), 0)],
+    ["Commenti totali", state.tutorials.reduce((n, t) => n + (t.comments_count || 0), 0)],
+    ["Salvataggi totali", state.tutorials.reduce((n, t) => n + (t.bookmarks_count || 0), 0)],
+    ["Eventi in calendario", (activeConfig().eventi || []).length],
+    ["Pagine del sito", activeConfig().pagine.length]
+  ];
+  let usersHtml = "";
+  if (isSuper() && state.sb) {
+    const { data, error } = await state.sb.from("profiles").select("id,approvato,ruolo,laureato");
+    if (!error && data) {
+      stats.push(["Utenti registrati", data.length],
+        ["Utenti approvati", data.filter((u) => u.approvato).length],
+        ["In attesa di approvazione", data.filter((u) => !u.approvato).length],
+        ["Revisori", data.filter((u) => u.ruolo === "revisore").length],
+        ["Laureati", data.filter((u) => u.laureato).length]);
+    } else usersHtml = `<p class="muted small">Dati utenti non leggibili con i permessi attuali.</p>`;
+  } else if (!isSuper()) {
+    usersHtml = `<p class="muted small">I dati sugli utenti sono visibili solo al super amministratore; qui vedi i dati dei contenuti a te accessibili.</p>`;
+  }
+  const byCategory = Object.entries(CATEGORIES).map(([k, v]) =>
+    [v.label, state.tutorials.filter((t) => t.pubblico?.categoria === k).length]);
+  const top = [...state.tutorials].filter((t) => t.pubblico)
+    .sort((a, b) => (b.likes_count || 0) + (b.bookmarks_count || 0) -
+                    ((a.likes_count || 0) + (a.bookmarks_count || 0))).slice(0, 5);
+  body.innerHTML = `
+    <div class="stats-grid">
+      ${stats.map(([label, value]) => `<div class="stat-card">
+        <strong>${value}</strong><span>${escapeHtml(label)}</span></div>`).join("")}
+    </div>
+    ${usersHtml}
+    <h3 class="section-title">Opere pubblicate per categoria</h3>
+    <div class="row">${byCategory.map(([label, n]) =>
+      `<span class="tag tag-blue">${escapeHtml(label)} · ${n}</span>`).join("")}</div>
+    <h3 class="section-title">Più apprezzate</h3>
+    ${top.length ? top.map((t, i) => `<div class="list-item">
+        <span class="mono small"><strong>${i + 1}. ${escapeHtml(t.pubblico.titolo || "Senza titolo")}</strong></span>
+        <span class="mono small">♥ ${t.likes_count || 0} · ★ ${t.bookmarks_count || 0} · 💬 ${t.comments_count || 0}</span>
+      </div>`).join("") : `<div class="empty">Nessuna opera pubblicata.</div>`}`;
 }
 function renderStudioPages(body) {
   const cfg = state.siteDraft;
@@ -2035,6 +3550,7 @@ function renderStudioPages(body) {
     row.className = "list-item";
     row.innerHTML = `<span class="mono small"><strong>${i + 1}. [${escapeHtml(BLOCK_TYPES[blk.tipo] || blk.tipo)}]</strong>
       ${escapeHtml(blk.contenuto?.titolo || blk.contenuto?.etichetta || "")}
+      · livello ${blockLayerValue(blk, i)}
       ${blk.bloccato ? "🔒" : ""}${blk.visibile === false ? " · nascosto" : ""}</span>
       <span class="row">
         <button type="button" class="btn btn-sm btn-yellow" data-gear>⚙</button>
@@ -2074,7 +3590,11 @@ function renderStudioPages(body) {
   if (addBlock) addBlock.onclick = () => {
     const tipo = body.querySelector("[data-block-type]").value;
     const blk = emptyBlock(tipo);
-    mutateDraft(() => { currentPage().blocchi.push(blk); state.selectedBlockId = blk.id; });
+    mutateDraft(() => {
+      ensureLayers(currentPage());
+      blk.livello = currentPage().blocchi.length + 1; /* nuovo blocco in primo piano */
+      currentPage().blocchi.push(blk); state.selectedBlockId = blk.id;
+    });
     openStudio("pagine");
   };
   body.querySelector("[data-drag-toggle]").onclick = () => {

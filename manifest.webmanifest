@@ -1,0 +1,32 @@
+{
+  "background_color": "#f6f3ec",
+  "description": "Tutorial e opere del laboratorio di scultura del Liceo Artistico, Musicale e Coreutico \"Felice Casorati\" di Novara.",
+  "display": "standalone",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    },
+    {
+      "src": "logo-casorati.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "lang": "it",
+  "name": "Sculpture Lab — Liceo Casorati, Novara",
+  "orientation": "portrait",
+  "scope": "./",
+  "short_name": "Sculpture Lab",
+  "start_url": "./",
+  "theme_color": "#17171c"
+}
