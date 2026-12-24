@@ -218,13 +218,21 @@ come un'app. 安装后点主屏幕上的 Laboratorio Casorati 图标即可全屏
   scheda con anteprima e progresso ("File 2 di 5"), in cima alla
   scheda Caricamenti c'è il totale "In blocco: n/totale completati"
   con barra. Le foto partono in parallelo (max 3) senza aspettare i
-  video; i video si comprimono uno alla volta in coda (posizione
-  mostrata) ma su due corsie, così mentre uno si comprime l'altro
-  si carica. Un file fallito aspetta **Riprova / Elimina** nella sua
+  video; su iPad/iPhone i video si caricano **uno alla volta per
+  intero** (compressione + upload, le foto intanto partono in
+  parallelo): due video insieme saturavano decoder/memoria e il
+  secondo non partiva. Su desktop restano due corsie video. Le
+  anteprime video in attesa non caricano decoder (icona + nome +
+  progresso; miniatura a upload finito). Un file fallito aspetta **Riprova / Elimina** nella sua
   scheda senza bloccare gli altri, e i risultati si inseriscono
-  nell'ordine di scelta (nelle fasi il primo va nella fase, gli
-  altri creano nuove fasi; nell'editor solo le foto consecutive
-  diventano galleria).
+  nell'ordine di scelta. **Una Fase può contenere più foto e più
+  video insieme** (`passi[].media` è un array in ordine; i vecchi
+  dati con un solo media si leggono come array di uno): caricando
+  in blocco in una fase tutti i file restano in quella fase, senza
+  creare fasi nuove per file. Nell'editor ogni media della fase si
+  può spostare prima/dopo o togliere; nel dettaglio i media della
+  fase si vedono in ordine. Nell'editor sito solo le foto
+  consecutive diventano galleria.
 - **Upload veloci**: le foto (PNG inclusi) vengono compresse nel browser
   prima dell'invio (max 1280 px, WebP/JPEG qualità 0.8; la scheda mostra
   es. "PNG 4.2 MB → WEBP 280 KB (−93%)"), i video oltre 6 MB usano

@@ -67,6 +67,8 @@ const ICON_PATHS = {
   layers: '<path d="m12 3 9 5-9 5-9-5Z"/><path d="m3 13 9 5 9-5"/>',
   chevUp: '<path d="m5 15 7-7 7 7"/>',
   chevDown: '<path d="m5 9 7 7 7-7"/>',
+  chevLeft: '<path d="m15 5-7 7 7 7"/>',
+  chevRight: '<path d="m9 5 7 7-7 7"/>',
   arrowUp: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   arrowDown: '<path d="M12 5v14M6 13l6 6 6-6"/>',
   front: '<path d="M12 3v10M7 8l5-5 5 5"/><path d="M4 17h16M4 21h16"/>',
@@ -267,15 +269,33 @@ function normalizeMedia(m) {
     ? "video" : "image";
   return { ...m, tipo, src };
 }
+/* Media di una fase: SEMPRE un array (più foto e più video nella
+   stessa Fase, in ordine). Dati vecchi con un solo media
+   ({media:{...}}, stringa, immagine/video/src) vengono letti come
+   array di uno: compatibilità totale, al salvataggio si scrive
+   l'array. */
+function normalizeMediaList(raw) {
+  const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  return list.map(normalizeMedia).filter((m) => m.src);
+}
+function stepMediaList(step) {
+  if (!step || typeof step === "string") return [];
+  return normalizeMediaList(step.media ?? step.medias ?? step.immagini ??
+    step.immagine ?? step.image ?? step.video ?? step.src ?? step.url);
+}
 function contentSteps(c) {
   const raw = Array.isArray(c?.passi) ? c.passi
     : Array.isArray(c?.steps) ? c.steps
     : Array.isArray(c?.fasi) ? c.fasi : [];
   return raw.map((s) => {
-    if (typeof s === "string") return { testo: s, media: normalizeMedia(null) };
+    if (typeof s === "string") return { testo: s, media: [] };
     return { ...s, testo: s.testo || s.text || s.descrizione || "",
-      media: normalizeMedia(s.media || s.immagine || s.image || s.video || s.src || s.url) };
+      media: stepMediaList(s) };
   });
+}
+function allStepMedia(c) {
+  return contentSteps(c).flatMap((s, i) =>
+    s.media.map((m) => ({ ...m, fase: i + 1 })));
 }
 /* Copertina: una sola foto. Senza foto di copertina usa la prima foto delle
    fasi; un vecchio video di copertina/fase resta solo come ultimo fallback,
@@ -283,12 +303,11 @@ function contentSteps(c) {
 function coverMedia(c) {
   const cover = normalizeMedia(c?.copertina || c?.cover || c?.immagine || c?.image);
   if (cover.src && cover.tipo === "image") return cover;
-  const steps = contentSteps(c);
-  const firstImage = steps.find((s) => s.media.src && s.media.tipo === "image");
-  if (firstImage) return firstImage.media;
+  const flat = allStepMedia(c);
+  const firstImage = flat.find((m) => m.tipo === "image");
+  if (firstImage) return firstImage;
   if (cover.src) return cover;
-  const first = steps.find((s) => s.media.src);
-  return first ? first.media : cover;
+  return flat[0] || cover;
 }
 
 function formatTempo(min) {
@@ -384,7 +403,7 @@ function demoTutorials() {
       firma: autore === "Anonimo" ? "anonimo" : "completo", autore,
       copertina: { tipo: "image", src: img }, nota_esposizione: "Sala A",
       ...(meta || {}),
-      passi: passi.map((t) => ({ testo: t, media: { tipo: "image", src: img } })) },
+      passi: passi.map((t) => ({ testo: t, media: [{ tipo: "image", src: img }] })) },
     likes_count: 0, comments_count: 0, bookmarks_count: 0, aggiornato: null
   });
   return [
@@ -458,7 +477,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261224ak";
+const APP_VERSION = "20261224am";
 async function checkForNewVersion() {
   if (!location.protocol.startsWith("http")) return;
   try {
@@ -1751,7 +1770,7 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261224ak" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261224am" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? `<video class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" muted loop playsinline preload="metadata"></video>`
         : `<img class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" alt="${escapeHtml(sl.titolo || "")}" decoding="async" ${i ? 'loading="lazy" fetchpriority="low"' : 'fetchpriority="high"'} />`;
@@ -2307,10 +2326,11 @@ function renderDrawer(t, previewContent) {
     imageGroup.push({ src: cover.src, caption: c.titolo || "" });
   }
   passi.forEach((s, i) => {
-    if (s.media?.src && s.media.tipo !== "video" &&
-        !imageGroup.some((x) => x.src === s.media.src)) {
-      imageGroup.push({ src: s.media.src, caption: (c.titolo || "") + " · Fase " + (i + 1) });
-    }
+    s.media.forEach((m) => {
+      if (m.tipo !== "video" && !imageGroup.some((x) => x.src === m.src)) {
+        imageGroup.push({ src: m.src, caption: (c.titolo || "") + " · Fase " + (i + 1) });
+      }
+    });
   });
   const steps = drawer.querySelector("[data-steps]");
   passi.forEach((s, i) => {
@@ -2322,7 +2342,10 @@ function renderDrawer(t, previewContent) {
           ${progress.has(i) ? "checked" : ""} /> Fatta ✓</label>
       </div>
       <p>${escapeHtml(s.testo || "")}</p>
-      ${s.media?.src ? mediaHtml(s.media, (c.titolo || "") + " fase " + (i + 1), "", true) : ""}`;
+      ${s.media.length ? `<div class="step-media-list">${s.media.map((m, k) =>
+        /* Solo il primo media eager: più video preload=auto insieme
+           su iPad si bloccano a vicenda. */
+        mediaHtml(m, (c.titolo || "") + " fase " + (i + 1), "step-media-item", k === 0)).join("")}</div>` : ""}`;
     box.querySelector("[data-step-done]").onchange = (e) => {
       if (e.target.checked) progress.add(i); else progress.delete(i);
       saveProgress(t.id, progress);
@@ -2335,9 +2358,11 @@ function renderDrawer(t, previewContent) {
       if (bar) bar.style.width = Math.round(done / totalSteps * 100) + "%";
       renderBlocks();
     };
-    const img = box.querySelector("img");
-    if (img) img.onclick = () => openLightbox(s.media.src,
-      (c.titolo || "") + " · Fase " + (i + 1), imageGroup);
+    box.querySelectorAll("img").forEach((img, k) => {
+      const m = s.media.filter((x) => x.tipo !== "video")[k];
+      if (m) img.onclick = () => openLightbox(m.src,
+        (c.titolo || "") + " · Fase " + (i + 1), imageGroup);
+    });
     steps.appendChild(box);
   });
   const coverImg = drawer.querySelector(".drawer-cover img");
@@ -2436,8 +2461,8 @@ function printTutorial(t, c) {
     ${contentSteps(c).map((s, i) => `<section class="print-step">
       <h3>${progress.has(i) ? "☑" : "☐"} Fase ${i + 1}</h3>
       <p>${escapeHtml(s.testo || "")}</p>
-      ${s.media?.src && s.media.tipo !== "video"
-        ? `<img src="${escapeHtml(safeUrl(s.media.src))}" alt="" />` : ""}
+      ${s.media.filter((m) => m.tipo !== "video").map((m) =>
+        `<img src="${escapeHtml(safeUrl(m.src))}" alt="" />`).join("")}
     </section>`).join("")}`;
   document.body.classList.add("printing-tutorial");
   const cleanup = () => {
@@ -2572,8 +2597,10 @@ function openExhibition(id) {
   const exhCover = coverMedia(c);
   if (exhCover.src) media.push({ ...exhCover, label: c.titolo || "" });
   contentSteps(c).forEach((s, i) => {
-    if (s.media?.src && !media.some((m) => m.src === s.media.src))
-      media.push({ ...s.media, label: "Fase " + (i + 1) });
+    s.media.forEach((m) => {
+      if (!media.some((x) => x.src === m.src))
+        media.push({ ...m, label: "Fase " + (i + 1) });
+    });
   });
   view.innerHTML = `<div class="exhibition-inner">
     <div class="row between no-print">
@@ -3190,6 +3217,27 @@ function canvasToBlob(canvas, type, quality) {
     catch (_) { resolve(null); }
   });
 }
+/* Tipo media affidabile: su iPad/iPhone i file da File/Foto a volte
+   arrivano con type vuoto o generico (es. .mov/.m4v/.heic): senza
+   questo controllo un video finiva nella corsia foto o veniva
+   rifiutato come "formato non supportato" e il blocco si fermava. */
+function mediaKind(file) {
+  const type = (file?.type || "").toLowerCase();
+  if (type.startsWith("video/")) return "video";
+  if (type.startsWith("image/")) return "image";
+  const ext = (file?.name || "").toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] || "";
+  if (["mp4","mov","m4v","webm","3gp","3gpp","avi","mkv"].includes(ext)) return "video";
+  if (["jpg","jpeg","png","webp","gif","heic","heif","avif","bmp","svg"].includes(ext)) return "image";
+  return "";
+}
+function mediaMime(file) {
+  if (file?.type) return file.type;
+  const ext = (file?.name || "").toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] || "";
+  return { mov:"video/quicktime", m4v:"video/mp4", mp4:"video/mp4",
+    webm:"video/webm", heic:"image/heic", heif:"image/heif",
+    jpg:"image/jpeg", jpeg:"image/jpeg", png:"image/png" }[ext] ||
+    "application/octet-stream";
+}
 const prepareCache = new WeakMap();
 async function prepareImage(file) {
   if (prepareCache.has(file)) return prepareCache.get(file);
@@ -3199,7 +3247,7 @@ async function prepareImage(file) {
 }
 async function prepareImageInner(file) {
   const info = { file, originalSize: file.size, processedSize: file.size, note: "" };
-  if (!file.type.startsWith("image/") || file.type === "image/gif" ||
+  if (mediaKind(file) !== "image" || file.type === "image/gif" ||
       file.type === "image/svg+xml") return info;
   const isPng = file.type === "image/png";
   if (isPng && file.size <= 60 * 1024) return info; /* icona/logo: già leggero */
@@ -3390,7 +3438,7 @@ function loadVideoForTranscode(file) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const video = document.createElement("video");
-    video.preload = "auto";
+    video.preload = "metadata"; /* "auto" decodificava tutto il file grande in memoria */
     video.playsInline = true;
     video.muted = true; /* per i metadati; si riattiva prima di registrare */
     video.setAttribute("aria-hidden", "true");
@@ -3536,6 +3584,7 @@ function transcodeVideo(video, opts) {
     const ctx = canvas.getContext("2d");
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, width, height);
     let audioCtx = null, stream = null, recorder = null;
+    let audioSource = null, audioDest = null;
     let rafId = 0, vfcId = 0, timer = 0, settled = false, finishing = false;
     let actualMime = "", silentOriginal = false;
     let lastDraw = 0;
@@ -3548,6 +3597,11 @@ function transcodeVideo(video, opts) {
       if (timer) clearInterval(timer);
       video.onended = null; video.onerror = null;
       try { stream?.getTracks().forEach((t) => t.stop()); } catch (_) {}
+      /* Scollega il grafo audio: senza, il secondo video del blocco
+         trovava nodi vecchi attaccati al contesto condiviso. */
+      try { audioSource?.disconnect(); } catch (_) {}
+      try { audioDest?.disconnect(); } catch (_) {}
+      audioSource = null; audioDest = null;
       /* Il contesto condiviso resta aperto (sbloccato dal gesto):
          chiuderlo riporterebbe il problema audio su iPad. */
     };
@@ -3603,6 +3657,7 @@ function transcodeVideo(video, opts) {
             if (audioCtx.state === "running") {
               const source = audioCtx.createMediaElementSource(video);
               const dest = audioCtx.createMediaStreamDestination();
+              audioSource = source; audioDest = dest;
               source.connect(dest);
               const tracks = liveAudioTracks(dest.stream.getAudioTracks());
               tracks.forEach((t) => stream.addTrack(t));
@@ -3663,8 +3718,9 @@ function transcodeVideo(video, opts) {
         draw();
         /* Un attimo per far arrivare l'ultimo fotogramma/audio. */
         await new Promise((r) => setTimeout(r, 200));
-        try { if (recorder.state !== "inactive") recorder.stop(); } catch (_) {}
-        await promiseWithTimeout(stopped, 5000,
+        const wasRecording = recorder.state !== "inactive";
+        try { if (wasRecording) recorder.stop(); } catch (_) {}
+        if (wasRecording) await promiseWithTimeout(stopped, 5000,
           "arresto registrazione").catch(() => {});
         if (settled) return;
         const blob = new Blob(chunks,
@@ -3687,6 +3743,11 @@ function transcodeVideo(video, opts) {
       video.volume = 1;
       try { video.currentTime = 0; } catch (_) {}
       drawLoop();
+      /* Registratore PRIMA di play(): se il video finiva o partiva
+         subito, onended scattava a registratore fermo e il blocco
+         restava appeso in attesa di un onstop mai arrivato. */
+      try { recorder.start(1000); }
+      catch (_) { recorder.start(); }
       try {
         await promiseWithTimeout(video.play(), 10000, "avvio riproduzione");
       } catch (playError) {
@@ -3698,8 +3759,6 @@ function transcodeVideo(video, opts) {
         throw err;
       }
       if (preview?.cancelled) throw new Error("Caricamento annullato.");
-      try { recorder.start(1000); }
-      catch (_) { recorder.start(); }
       let lastTime = -1, lastAdvance = Date.now(), lastReport = 0;
       const startedAt = Date.now();
       let advanced = false;
@@ -3817,9 +3876,14 @@ function refreshUploadTray() {
 }
 function createUploadPreview(file, batchInfo) {
   const box = uploadTray();
-  const isVideo = (file.type || "").startsWith("video/");
-  const isImage = (file.type || "").startsWith("image/");
-  const localUrl = (isVideo || isImage) ? URL.createObjectURL(file) : "";
+  const isVideo = mediaKind(file) === "video";
+  const isImage = mediaKind(file) === "image";
+  /* Niente object URL/decoder per i video in attesa: su iPad due
+     anteprime video + la ricodifica insieme saturano decoder e
+     memoria e i metadati non arrivano mai ("non carica"). La
+     miniatura video si carica solo a fine upload (indirizzo online);
+     intanto icona + nome + progresso. Le foto restano immediate. */
+  const localUrl = isImage ? URL.createObjectURL(file) : "";
   const card = document.createElement("div");
   card.className = "upload-card";
   card.dataset.state = "uploading";
@@ -3831,7 +3895,7 @@ function createUploadPreview(file, batchInfo) {
     ? "File " + (batchInfo.index + 1) + " di " + batchInfo.total + " · " : "";
   card.innerHTML = `
     <span class="upload-thumb">${isVideo
-      ? `<video src="${localUrl}" controls preload="metadata" muted playsinline></video>`
+      ? `<span class="upload-thumb-fallback">${icon("video")}</span>`
       : isImage
         ? `<img src="${localUrl}" alt="" />`
         : `<span class="upload-thumb-fallback">${icon("upload")}</span>`}</span>
@@ -3839,20 +3903,13 @@ function createUploadPreview(file, batchInfo) {
       <span class="upload-card-name" title="${escapeHtml(file.name || "file")}">${escapeHtml(file.name || "file")}</span>
       <span class="upload-card-meta" data-up-meta>${batchTag}${formatFileSize(file.size)} · ${isVideo ? "Video" : isImage ? "Foto" : "File"}</span>
       <span class="progress-track"><span class="progress-bar" data-up-bar style="width:0%"></span></span>
-      <span class="upload-card-status" data-up-status>${batchInfo ? "In attesa di partire…" : "Preparazione…"}</span>
+      <span class="upload-card-status" data-up-status>${batchInfo ? (isVideo && batchInfo.total > 1 ? "In attesa: i video si caricano uno alla volta…" : "In attesa di partire…") : "Preparazione…"}</span>
       <span class="upload-card-actions">
         <button type="button" class="btn btn-sm btn-yellow hidden" data-up-retry>${icon("refresh")}<span>Riprova</span></button>
         <button type="button" class="btn btn-sm btn-alt" data-up-cancel>${icon("x")}<span>Annulla</span></button>
         <button type="button" class="btn btn-sm btn-alt hidden" data-up-close>${icon("check")}<span>Chiudi</span></button>
       </span>
     </span>`;
-  const video = card.querySelector("video");
-  if (video) {
-    /* Mostra il primo fotogramma anche senza premere play. */
-    video.addEventListener("loadedmetadata", () => {
-      try { if (video.duration > 0.2) video.currentTime = 0.1; } catch (_) {}
-    }, { once: true });
-  }
   const bar = card.querySelector("[data-up-bar]");
   const meta = card.querySelector("[data-up-meta]");
   const status = card.querySelector("[data-up-status]");
@@ -3861,7 +3918,11 @@ function createUploadPreview(file, batchInfo) {
   const closeBtn = card.querySelector("[data-up-close]");
   let choiceResolve = null;
   let startedAt = Date.now();
-  let baseStatus = batchInfo ? "In attesa di partire…" : "Preparazione…";
+  let baseStatus = batchInfo
+    ? (isVideo && batchInfo.total > 1
+        ? "In attesa: i video si caricano uno alla volta…"
+        : "In attesa di partire…")
+    : "Preparazione…";
   let elapsedTimer = null;
   const startElapsed = () => {
     if (elapsedTimer) return;
@@ -3911,11 +3972,15 @@ function createUploadPreview(file, batchInfo) {
       cancelBtn.classList.add("hidden");
       closeBtn.innerHTML = icon("check") + "<span>Chiudi</span>";
       closeBtn.classList.remove("hidden");
-      /* Dalla anteprima locale all'indirizzo online definitivo. */
-      const thumb = card.querySelector(".upload-thumb video, .upload-thumb img");
-      if (thumb && media?.src) {
-        thumb.src = media.src;
-        if (thumb.tagName === "VIDEO") thumb.load();
+      /* Dalla anteprima locale all'indirizzo online definitivo.
+         Per i video la miniatura nasce solo ora (un decoder alla
+         volta, a upload finito). */
+      const thumbBox = card.querySelector(".upload-thumb");
+      if (thumbBox && media?.src && media.tipo === "video") {
+        thumbBox.innerHTML = `<video src="${escapeHtml(media.src)}" controls preload="metadata" muted playsinline></video>`;
+      } else {
+        const thumb = card.querySelector(".upload-thumb img");
+        if (thumb && media?.src) thumb.src = media.src;
       }
       if (localUrl) setTimeout(() => URL.revokeObjectURL(localUrl), 4000);
       refreshUploadTray();
@@ -4023,7 +4088,7 @@ async function uploadRest(processed, path, token, preview, onProgress) {
     Authorization: "Bearer " + token,
     apikey: SUPABASE_PUBLISHABLE_KEY,
     "x-upsert": "true",
-    "Content-Type": processed.type || "application/octet-stream",
+    "Content-Type": mediaMime(processed),
     /* Nome file unico (timestamp+casuale): cache lunga = meno traffico/quota. */
     "Cache-Control": STORAGE_CACHE
   }, processed, preview, track);
@@ -4060,7 +4125,7 @@ async function uploadTus(processed, path, token, preview, onProgress) {
     "Upload-Length": String(processed.size),
     "Upload-Metadata": tusMetadata({
       bucketName: "media", objectName: path,
-      contentType: processed.type || "application/octet-stream",
+      contentType: mediaMime(processed),
       cacheControl: "31536000"
     })
   }, null, preview, null);
@@ -4108,9 +4173,12 @@ async function uploadTus(processed, path, token, preview, onProgress) {
 }
 async function uploadMediaOnce(file, onProgress, preview) {
   if (!file) throw new Error("Nessun file selezionato");
-  const isVideo = file.type.startsWith("video/");
-  if (!isVideo && !file.type.startsWith("image/")) {
-    throw new Error("Formato non supportato: usa immagini o video.");
+  const kind = mediaKind(file);
+  const isVideo = kind === "video";
+  if (!kind) {
+    throw new Error("Formato non supportato (" + (file.name || "file") +
+      (file.type ? ", " + file.type : ", tipo non dichiarato") +
+      "): usa immagini o video.");
   }
   /* Un video oltre 50 MB può ancora rientrare dopo la compressione:
      il limite si applica al file effettivamente caricato. */
@@ -4157,7 +4225,7 @@ async function uploadMediaOnce(file, onProgress, preview) {
 }
 async function uploadMedia(file, onProgress, existingPreview, opts) {
   const preview = existingPreview || createUploadPreview(file);
-  const isVideoFile = (file.type || "").startsWith("video/");
+  const isVideoFile = mediaKind(file) === "video";
   if (isVideoFile && !opts?.batch) {
     toast("Caricamento video iniziato: segui la scheda Caricamenti.");
   }
@@ -4197,11 +4265,34 @@ async function uploadMedia(file, onProgress, existingPreview, opts) {
     }
   }
 }
+/* Wildcard, non elenchi di mime precisi: su iPad Safari un accept
+   dettagliato (mp4/quicktime/...) può far aprire File in selezione
+   singola o nascondere i video di Foto; image/*,video/* + multiple
+   è la combinazione che permette davvero di scegliere più video. */
 const ACCEPT_MEDIA = {
-  image: "image/jpeg,image/png,image/webp,image/gif",
-  video: "video/mp4,video/webm,video/quicktime",
-  all: "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
+  image: "image/*",
+  video: "video/*",
+  all: "image/*,video/*"
 };
+function openFilePicker(input, onFiles) {
+  /* Input nel DOM (invisibile): fuori dal documento, su iOS a volte
+     onchange non scatta o files arriva vuoto dopo la scelta multipla. */
+  input.style.display = "none";
+  document.body.appendChild(input);
+  let done = false;
+  const finish = (files) => {
+    if (done) return; done = true;
+    input.remove();
+    onFiles(files);
+  };
+  input.onchange = () => finish([...(input.files || [])]);
+  input.oncancel = () => finish([]);
+  /* Rete di sicurezza se l'utente chiude il selettore senza eventi. */
+  window.addEventListener("focus", () => {
+    setTimeout(() => { if (!done && !(input.files || []).length) finish([]); }, 800);
+  }, { once: true });
+  input.click();
+}
 /* Un solo file: solo per la copertina, che è una foto sola.
    Tutti gli altri ingressi usano pickMultipleAndUpload. */
 function pickAndUpload(onProgress, kind) {
@@ -4209,13 +4300,12 @@ function pickAndUpload(onProgress, kind) {
     const input = document.createElement("input");
     input.type = "file";
     input.accept = ACCEPT_MEDIA[kind] || ACCEPT_MEDIA.all;
-    input.onchange = async () => {
-      const f = input.files?.[0];
+    openFilePicker(input, async (files) => {
+      const f = files[0];
       if (!f) return resolve(null);
       try { resolve(await uploadMedia(f, onProgress)); }
       catch (e) { reject(e); }
-    };
-    input.click();
+    });
   });
 }
 /* Scegli più foto/video insieme, misti (fasi, carosello, editor). */
@@ -4224,13 +4314,16 @@ function pickMultipleAndUpload(onProgress, kind) {
     const input = document.createElement("input");
     input.type = "file"; input.multiple = true;
     input.accept = ACCEPT_MEDIA[kind] || ACCEPT_MEDIA.all;
-    input.onchange = async () => {
-      const files = [...(input.files || [])];
+    openFilePicker(input, async (files) => {
       if (!files.length) return resolve([]);
+      /* Quanti file ha davvero restituito il selettore: se su iPad
+         ne arriva uno solo si vede subito, non sembra un blocco. */
+      toast(files.length === 1
+        ? "1 file selezionato: caricamento iniziato."
+        : files.length + " file selezionati: caricamento in blocco iniziato.");
       try { resolve(await uploadFiles(files, onProgress)); }
       catch (e) { reject(e); }
-    };
-    input.click();
+    });
   });
 }
 /* Caricamento in blocco, foto e video misti:
@@ -4278,7 +4371,7 @@ async function uploadFiles(files, onProgress) {
      indietro quando parte la fase 2. */
   const effectivePct = (file, pct, label) => {
     const p = Math.max(0, Math.min(100, pct || 0));
-    if ((file.type || "").startsWith("video/")) {
+    if (mediaKind(file) === "video") {
       return label && label.includes("Fase 1") ? p / 2 : 50 + p / 2;
     }
     return label === "Compressione" ? p / 10 : 10 + p * 0.9;
@@ -4318,14 +4411,19 @@ async function uploadFiles(files, onProgress) {
   };
   const imageIdx = [], videoIdx = [];
   list.forEach((f, i) =>
-    ((f.type || "").startsWith("video/") ? videoIdx : imageIdx).push(i));
+    (mediaKind(f) === "video" ? videoIdx : imageIdx).push(i));
   if (list.length > 1) {
     toast("Caricamento in blocco iniziato: " + list.length +
       " file, segui la scheda Caricamenti.");
   }
   report();
-  /* Corsie separate: le foto non restano dietro ai video in coda. */
-  await Promise.all([lane(imageIdx, 3), lane(videoIdx, 2)]);
+  /* Corsie separate: le foto non restano dietro ai video in coda.
+     Video: 2 corsie su desktop, ma su iPad/iPhone UNO alla volta
+     per intero (compressione + upload): due video insieme lì
+     saturano decoder/memoria e il secondo non parte proprio.
+     Le foto continuano in parallelo anche su iPad. */
+  const videoLanes = isAppleWebKit() ? 1 : 2;
+  await Promise.all([lane(imageIdx, 3), lane(videoIdx, videoLanes)]);
   await Promise.all(itemPromises); /* include eventuali Riprova */
   batch.running = false;
   report();
@@ -4340,12 +4438,11 @@ async function uploadFiles(files, onProgress) {
 function mediaFilesFrom(dataTransfer) {
   if (!dataTransfer) return [];
   const files = [...(dataTransfer.files || [])];
-  if (files.length) return files.filter((f) =>
-    f.type.startsWith("image/") || f.type.startsWith("video/"));
+  if (files.length) return files.filter((f) => mediaKind(f));
   return [...(dataTransfer.items || [])]
     .filter((it) => it.kind === "file" &&
       (it.type.startsWith("image/") || it.type.startsWith("video/")))
-    .map((it) => it.getAsFile()).filter(Boolean);
+    .map((it) => it.getAsFile()).filter((f) => f && mediaKind(f));
 }
 function showUploadProgress() { refreshUploadTray(); }
 function hideUploadProgress() { refreshUploadTray(); }
@@ -4399,8 +4496,8 @@ function openTutorialEditor(id, restoredContent) {
       sicurezza: base.sicurezza || "",
       classe: base.classe || state.profile?.classe || "",
       anno_scolastico: base.anno_scolastico || base.anno || currentSchoolYear(),
-      passi: (baseSteps.length ? baseSteps : [{ testo: "", media: { tipo: "image", src: "" } }])
-        .map((s) => ({ testo: s.testo || "", media: normalizeMedia(s.media) }))
+      passi: (baseSteps.length ? baseSteps : [{ testo: "", media: [] }])
+        .map((s) => ({ testo: s.testo || "", media: normalizeMediaList(s.media) }))
     }
   };
   const { body, card } = openModal(existing ? "Modifica opera / tutorial" : "Nuova opera / tutorial", "");
@@ -4539,7 +4636,8 @@ function openTutorialEditor(id, restoredContent) {
       if (!m.src || m.tipo !== tipo || seen.has(m.src)) return;
       seen.add(m.src); out.push({ media: m, label });
     };
-    c.passi.forEach((s, i) => add(s.media, "Fase " + (i + 1)));
+    c.passi.forEach((s, i) => normalizeMediaList(s.media)
+      .forEach((m) => add(m, "Fase " + (i + 1))));
     add(c.copertina, "Copertina attuale");
     return out;
   };
@@ -4705,6 +4803,12 @@ function openTutorialEditor(id, restoredContent) {
     body.querySelector("[data-cover-picker]")
       .scrollIntoView({ behavior: "smooth", block: "nearest" });
   };
+  /* Tutti i media caricati insieme restano nella STESSA fase
+     (array), in ordine di scelta: mai una fase nuova per file. */
+  const appendToStep = (step, medias) => {
+    if (!step) { c.passi.push({ testo: "", media: [...medias] }); return; }
+    step.media = [...normalizeMediaList(step.media), ...medias];
+  };
   const setCoverFiles = async (files) => {
     try {
       const medias = await uploadFiles(files, progress);
@@ -4714,7 +4818,7 @@ function openTutorialEditor(id, restoredContent) {
         renderCover();
       }
       if (medias.length) {
-        medias.forEach((m) => c.passi.push({ testo: "", media: m }));
+        appendToStep(c.passi[0], medias);
         renderSteps();
       } else if (coverPickerMode) renderCoverPicker();
       toast(imgIdx >= 0 ? "Copertina caricata."
@@ -4761,15 +4865,23 @@ function openTutorialEditor(id, restoredContent) {
           </span></div>
         <textarea rows="2" data-step-text placeholder="Cosa fai in questa fase?">${escapeHtml(step.testo)}</textarea>
         <div class="step-media-row">
-          ${step.media?.src
-            ? `<span class="step-media-preview">${step.media.tipo === "video"
-              ? `<video class="thumb thumb-video" src="${escapeHtml(safeUrl(step.media.src))}" controls preload="metadata" muted playsinline title="Anteprima video"></video>`
-              : `<img class="thumb" data-thumb src="${escapeHtml(safeUrl(step.media.src))}" alt="" title="Tocca per sostituire" />`}
-              <small class="media-caption">${icon("check")} Caricato ✓${step.media.nome ? " · " + escapeHtml(step.media.nome) : ""}</small></span>`
-            : `<span class="upload-empty upload-empty-sm">${icon("image")}<small>Trascina o incolla foto/video qui (anche più file)</small></span>`}
+          ${normalizeMediaList(step.media).length
+            ? `<span class="step-media-grid">${normalizeMediaList(step.media).map((m, k) => `
+              <span class="step-media-cell">
+                ${m.tipo === "video"
+                  ? `<video class="thumb thumb-video" src="${escapeHtml(safeUrl(m.src))}" controls preload="metadata" muted playsinline title="Anteprima video"></video>`
+                  : `<img class="thumb" src="${escapeHtml(safeUrl(m.src))}" alt="" loading="lazy" decoding="async" />`}
+                <small class="media-caption">${icon(m.tipo === "video" ? "video" : "image")} ${k + 1}${m.nome ? " · " + escapeHtml(m.nome) : ""}</small>
+                <span class="step-media-actions">
+                  <button type="button" class="icon-btn icon-btn-sm" data-media-left="${k}" ${k === 0 ? "disabled" : ""} title="Sposta prima" aria-label="Sposta media prima">${iconBtn("chevLeft", "Prima")}</button>
+                  <button type="button" class="icon-btn icon-btn-sm" data-media-right="${k}" ${k === normalizeMediaList(step.media).length - 1 ? "disabled" : ""} title="Sposta dopo" aria-label="Sposta media dopo">${iconBtn("chevRight", "Dopo")}</button>
+                  <button type="button" class="icon-btn icon-btn-sm icon-btn-danger" data-media-del="${k}" title="Togli dalla fase" aria-label="Togli media dalla fase">${iconBtn("trash", "Togli")}</button>
+                </span>
+              </span>`).join("")}</span>`
+            : `<span class="upload-empty upload-empty-sm">${icon("image")}<small>Trascina o incolla foto/video qui (anche più file insieme)</small></span>`}
           <span class="row">
             <button type="button" class="btn btn-sm btn-yellow" data-step-media
-              title="Aggiungi foto e video (selezione multipla: il primo va in questa fase, gli altri creano nuove fasi)">${icon("gallery")}<span>Foto/Video</span></button>
+              title="Aggiungi più foto e video a questa fase (selezione multipla)">${icon("gallery")}<span>Foto/Video</span></button>
           </span>
         </div>`;
       row.querySelector("[data-step-text]").oninput = (e) => step.testo = e.target.value;
@@ -4781,33 +4893,47 @@ function openTutorialEditor(id, restoredContent) {
       };
       row.querySelector("[data-del]").onclick = () => {
         c.passi.splice(i, 1);
-        if (!c.passi.length) c.passi.push({ testo: "", media: { tipo: "image", src: "" } });
+        if (!c.passi.length) c.passi.push({ testo: "", media: [] });
         renderSteps();
       };
+      const addMedias = (medias) => {
+        if (!medias.length) return;
+        appendToStep(step, medias);
+        renderSteps();
+        toast(medias.length + (medias.length === 1
+          ? " media aggiunto alla fase " + (i + 1) + "."
+          : " media aggiunti alla fase " + (i + 1) + " in ordine."));
+      };
       const setStepFiles = async (files) => {
-        try {
-          const medias = await uploadFiles(files, progress);
-          step.media = medias[0];
-          medias.slice(1).forEach((m, k) =>
-            c.passi.splice(i + 1 + k, 0, { testo: "", media: m }));
-          renderSteps();
-          toast(medias.length + (medias.length === 1 ? " media caricato." : " media caricati in ordine."));
-        } catch (e) { toast("Errore: " + e.message); }
+        try { addMedias(await uploadFiles(files, progress)); }
+        catch (e) { toast("Errore: " + e.message); }
       };
       const up = async () => {
-        try {
-          const medias = await pickMultipleAndUpload(progress, "all");
-          if (!medias.length) return;
-          step.media = medias[0];
-          medias.slice(1).forEach((m, k) =>
-            c.passi.splice(i + 1 + k, 0, { testo: "", media: m }));
-          renderSteps();
-          toast(medias.length + (medias.length === 1 ? " media caricato." : " media caricati in ordine."));
-        } catch (e) { toast("Errore: " + e.message); }
+        try { addMedias(await pickMultipleAndUpload(progress, "all")); }
+        catch (e) { toast("Errore: " + e.message); }
       };
       row.querySelector("[data-step-media]").onclick = up;
-      const thumb = row.querySelector("[data-thumb]");
-      if (thumb) thumb.onclick = up;
+      /* Ordinamento/eliminazione dei singoli media nella fase. */
+      row.querySelectorAll("[data-media-del]").forEach((btn) => {
+        btn.onclick = () => {
+          step.media = normalizeMediaList(step.media);
+          step.media.splice(Number(btn.dataset.mediaDel), 1);
+          renderSteps(); toast("Media tolto dalla fase.");
+        };
+      });
+      const moveMedia = (k, dir) => {
+        step.media = normalizeMediaList(step.media);
+        const j = k + dir;
+        if (j < 0 || j >= step.media.length) return;
+        [step.media[k], step.media[j]] = [step.media[j], step.media[k]];
+        renderSteps();
+      };
+      row.querySelectorAll("[data-media-left]").forEach((btn) => {
+        btn.onclick = () => moveMedia(Number(btn.dataset.mediaLeft), -1);
+      });
+      row.querySelectorAll("[data-media-right]").forEach((btn) => {
+        btn.onclick = () => moveMedia(Number(btn.dataset.mediaRight), 1);
+      });
       makeDropZone(row, setStepFiles);
       wrap.appendChild(row);
     });
@@ -4818,17 +4944,17 @@ function openTutorialEditor(id, restoredContent) {
     const lines = body.querySelector("[data-multiline]").value
       .split(/\r?\n/).map((l) => l.replace(/^\s*\d+[\.\)]\s*/, "").trim()).filter(Boolean);
     if (!lines.length) return toast("Scrivi almeno una riga.");
-    const oldMedia = c.passi.map((s) => s.media);
-    c.passi = lines.map((testo, i) => ({
-      testo, media: oldMedia[i] ||
-        (normalizeMedia(c.copertina).tipo === "image"
-          ? clone(c.copertina) : { tipo: "image", src: "" })
-    }));
+    const oldMedia = c.passi.map((s) => normalizeMediaList(s.media));
+    c.passi = lines.map((testo, i) => ({ testo, media: oldMedia[i] || [] }));
+    /* Se le righe sono meno delle fasi vecchie, i media in più non
+       si perdono: vanno in coda all'ultima fase. */
+    if (oldMedia.length > lines.length && c.passi.length) {
+      c.passi[c.passi.length - 1].media.push(...oldMedia.slice(lines.length).flat());
+    }
     renderSteps(); toast("Fasi create: ora puoi sostituire le foto.");
   };
   body.querySelector("[data-add-step]").onclick = () => {
-    c.passi.push({ testo: "", media: normalizeMedia(c.copertina).tipo === "image"
-      ? clone(c.copertina) : { tipo: "image", src: "" } });
+    c.passi.push({ testo: "", media: [] });
     renderSteps();
   };
   const save = async (stato) => {
@@ -4838,14 +4964,18 @@ function openTutorialEditor(id, restoredContent) {
        viene conservato come fase, non salvato come copertina. */
     const coverNow = normalizeMedia(c.copertina);
     if (coverNow.src && coverNow.tipo === "video") {
-      if (!c.passi.some((s) => normalizeMedia(s.media).src === coverNow.src)) {
-        c.passi.unshift({ testo: "", media: clone(coverNow) });
+      if (!c.passi.some((s) => normalizeMediaList(s.media)
+          .some((m) => m.src === coverNow.src))) {
+        if (!c.passi.length) c.passi.push({ testo: "", media: [] });
+        c.passi[0].media = [clone(coverNow), ...normalizeMediaList(c.passi[0].media)];
       }
       c.copertina = { tipo: "image", src: "" };
       renderCover(); renderSteps();
     }
-    c.passi = c.passi.filter((s) => s.testo.trim() || s.media?.src);
-    if (!c.passi.length) c.passi = [{ testo: "", media: { tipo: "image", src: "" } }];
+    c.passi = c.passi
+      .map((s) => ({ testo: s.testo, media: normalizeMediaList(s.media) }))
+      .filter((s) => s.testo.trim() || s.media.length);
+    if (!c.passi.length) c.passi = [{ testo: "", media: [] }];
     let res;
     if (draftTutorial.id) {
       res = await state.sb.from("tutorials")
@@ -4904,9 +5034,7 @@ function openTutorialEditor(id, restoredContent) {
       const medias = await uploadFiles(files, progress);
       if (stepRow) {
         const i = Number(stepRow.dataset.stepIndex);
-        if (c.passi[i]) c.passi[i].media = medias[0];
-        medias.slice(1).forEach((m, k) =>
-          c.passi.splice(i + 1 + k, 0, { testo: "", media: m }));
+        appendToStep(c.passi[i], medias);
         renderSteps();
       } else if (normalizeMedia(c.copertina).tipo !== "image" || !c.copertina?.src) {
         /* In copertina solo una foto: il resto va nelle fasi. */
@@ -4915,11 +5043,11 @@ function openTutorialEditor(id, restoredContent) {
           c.copertina = { ...medias.splice(imgIdx, 1)[0], tipo: "image" };
           renderCover();
         }
-        medias.forEach((m) => c.passi.push({ testo: "", media: m }));
+        if (medias.length) appendToStep(c.passi[c.passi.length - 1], medias);
         if (medias.length) renderSteps();
         else if (coverPickerMode) renderCoverPicker();
       } else {
-        medias.forEach((m) => c.passi.push({ testo: "", media: m }));
+        if (medias.length) appendToStep(c.passi[c.passi.length - 1], medias);
         renderSteps();
       }
       toast("Immagine incollata e caricata.");
