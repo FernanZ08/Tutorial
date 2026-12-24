@@ -92,6 +92,8 @@ const ICON_PATHS = {
   link: '<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5"/>',
   settings: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/>',
   upload: '<path d="M12 16V4M6 10l6-6 6 6"/><path d="M4 20h16"/>',
+  download: '<path d="M12 4v12M6 10l6 6 6-6"/><path d="M4 20h16"/>',
+  shareIos: '<path d="M12 15V4M8 7.5 12 3.5l4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/>',
   refresh: '<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3v4h-4"/>',
   dots: '<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>',
   none: '<circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/>'
@@ -294,7 +296,7 @@ function defaultSiteConfig() {
     colori: { primario: "#e62e2d", secondario: "#ffd400", terziario: "#1d4ed8" },
     pagine: [
       { id: "page-home", titolo: "Home", menu: true, blocchi: [hero, ann, opere, eventi, cta] },
-      { id: "page-mostra", titolo: "Mostra & QR", menu: true, blocchi: [exhHero, gal, tl, cont] }
+      { id: "page-mostra", titolo: "Mostra & QR", menu: false, blocchi: [exhHero, gal, tl, cont] }
     ],
     footer_links: [{ etichetta: "Sito della scuola", url: SCHOOL.sito }],
     sicurezza_default: DEFAULT_SAFETY,
@@ -392,7 +394,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261224s";
+const APP_VERSION = "20261224x";
 async function checkForNewVersion() {
   if (!location.protocol.startsWith("http")) return;
   try {
@@ -693,6 +695,74 @@ function setMoreMenu(open) {
     btn.classList.toggle("active", moreMenuOpen);
   }
 }
+
+/* ===== Installa app (PWA): sostituisce Mostra & QR nella barra =====
+   Chrome/Android/Edge: beforeinstallprompt -> installazione in un tocco.
+   iPhone/iPad Safari: niente prompt, si mostrano i passaggi Condividi ->
+   Aggiungi alla schermata Home. Gia installata (standalone): nascosto. */
+let deferredInstallPrompt = null;
+const isStandaloneApp = () =>
+  window.matchMedia?.("(display-mode: standalone)").matches ||
+  window.navigator.standalone === true;
+const isAppleTouch = () =>
+  /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+function renderInstallBtn() {
+  const btn = $("install-btn"); if (!btn) return;
+  btn.classList.toggle("hidden", isStandaloneApp());
+  btn.innerHTML = iconBtn("download", "Installa app");
+}
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  renderInstallBtn();
+});
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  renderInstallBtn();
+  toast("App installata: trovi Sculpture Lab sulla schermata Home.");
+});
+async function onInstallClick() {
+  if (isStandaloneApp()) { toast("App gia installata su questo dispositivo."); renderInstallBtn(); return; }
+  if (deferredInstallPrompt) {
+    const promptEvent = deferredInstallPrompt;
+    deferredInstallPrompt = null;
+    try {
+      await promptEvent.prompt();
+      const choice = await promptEvent.userChoice;
+      if (choice?.outcome === "accepted") toast("Installazione avviata.");
+      else toast("Installazione annullata: puoi riprovare quando vuoi.");
+    } catch (_) { openInstallHelp(); }
+    renderInstallBtn();
+    return;
+  }
+  openInstallHelp();
+}
+function openInstallHelp() {
+  const apple = isAppleTouch();
+  const { body } = openModal("Installa app", "yellow", true);
+  const steps = apple ? [
+    ["shareIos", "Tocca <strong>Condividi</strong>", "L'icona con la freccia in alto, nella barra di Safari."],
+    ["plus", "Scegli <strong>Aggiungi alla schermata Home</strong>", "Scorri l'elenco se non la vedi subito."],
+    ["check", "Tocca <strong>Aggiungi</strong>", "In alto a destra: l'icona Sculpture Lab compare sulla Home, come un'app."]
+  ] : [
+    ["dots", "Apri il menu del browser", "I tre puntini in alto a destra (Chrome / Edge)."],
+    ["download", "Scegli <strong>Installa app</strong>", "Oppure \u00abAggiungi alla schermata Home\u00bb su Android."],
+    ["check", "Conferma <strong>Installa</strong>", "L'icona Sculpture Lab compare sulla Home / desktop, come un'app."]
+  ];
+  body.innerHTML = `
+    <p class="muted">Metti Sculpture Lab sulla schermata Home: si apre a tutto schermo,
+      con la sua icona, senza passare dal browser.</p>
+    <ol class="install-steps">
+      ${steps.map(([ic, title, text], i) => `
+        <li><span class="install-step-num">${i + 1}</span>
+          <span class="install-step-icon">${icon(ic)}</span>
+          <span><strong>${title}</strong><br /><span class="muted small">${text}</span></span></li>`).join("")}
+    </ol>
+    ${apple ? `<p class="muted small">Su iPhone/iPad funziona solo da <strong>Safari</strong>:
+      se sei in un'altra app, apri prima questa pagina in Safari.</p>` : ""}`;
+}
+
 function bindChrome() {
   /* Icone barra superiore (niente emoji, etichette in title/aria-label). */
   setIconBtn("filter-toggle", "sliders", "Filtri");
@@ -705,6 +775,8 @@ function bindChrome() {
   setIconBtn("studio-btn", "palette", "Studio");
   setIconBtn("notifications-btn", "bell", "Avvisi", "notifications-count");
   setIconBtn("more-btn", "dots", "Altro", "more-count");
+  renderInstallBtn();
+  $("install-btn")?.addEventListener("click", onInstallClick);
   setIconBtn("panel-side", "panel", "Lato");
   setIconBtn("layers-collapse", "chevDown", "Riduci");
   setIconBtn("layers-close", "x", "Chiudi");
@@ -934,7 +1006,7 @@ function renderAll() {
 }
 function renderNav() {
   const nav = $("main-nav"); nav.innerHTML = "";
-  for (const p of activeConfig().pagine.filter((x) => x.menu !== false)) {
+  for (const p of activeConfig().pagine.filter((x) => x.menu !== false && x.id !== "page-mostra")) { /* Mostra & QR fuori dal menu: resta pagina/footer + QR nelle opere */
     const b = document.createElement("button");
     b.type = "button";
     b.className = "btn btn-sm nav-btn " + (p.id === currentPage()?.id ? "btn-yellow" : "btn-alt");
@@ -1096,14 +1168,20 @@ function goBottomTab(tab) {
 }
 function renderEditBanner() {
   const b = $("edit-banner");
-  if (!state.editing && !state.previewDraft) { b.classList.add("hidden"); return; }
+  if (!state.editing && !state.previewDraft) {
+    b.classList.add("hidden");
+    document.body.classList.remove("edit-bar-open");
+    return;
+  }
   b.classList.remove("hidden"); b.innerHTML = "";
+  document.body.classList.add("edit-bar-open");
   const span = document.createElement("span");
+  span.className = "edit-banner-label";
   span.textContent = state.previewDraft && !state.editing
     ? "Anteprima bozza (non pubblicata)."
     : "Modifica sito · bozza";
   b.appendChild(span);
-  const row = document.createElement("span"); row.className = "row";
+  const row = document.createElement("span"); row.className = "row edit-banner-row";
   const mk = (iconName, label, cls, fn) => {
     const btn = document.createElement("button");
     btn.type = "button"; btn.className = "btn btn-sm " + cls;
@@ -1116,16 +1194,18 @@ function renderEditBanner() {
   const redoB = mk("redo", "Ripeti", "btn-alt undo-redo-btn", performRedo);
   redoB.onclick = null; redoB.dataset.redoBtn = ""; redoB.title = "Ripeti modifica annullata (Ctrl+Shift+Z)";
   if (state.editing) {
+    /* Salva/Pubblica/Fine subito dopo Annulla/Ripeti: su telefono la riga
+       scorre in orizzontale e le azioni principali restano a portata. */
+    mk("save", "Salva", "btn-yellow", () => saveSiteDraft(true));
+    mk("send", "Pubblica", "btn-primary", publishSite);
+    mk("check", "Fine modifica", "btn-alt", exitSiteEditing);
     mk("move", state.dragMode ? "Trascina: ON" : "Trascina",
       state.dragMode ? "btn-yellow" : "btn-alt",
       () => { state.dragMode = !state.dragMode; renderAll(); });
     mk("panel", "Pannello", state.layersOpen ? "btn-yellow" : "btn-alt",
       () => { state.layersOpen = !state.layersOpen; state.layersCollapsed = false; renderAll(); });
-    mk("save", "Salva", "btn-yellow", () => saveSiteDraft(true));
     mk("eye", "Anteprima", "btn-alt",
       () => { state.previewDraft = true; state.editing = false; renderAll(); });
-    mk("send", "Pubblica", "btn-primary", publishSite);
-    mk("check", "Fine modifica", "btn-alt", exitSiteEditing);
   } else {
     mk("pencil", "Modifica", "btn-yellow",
       () => { state.previewDraft = false; state.editing = true; renderAll(); });
@@ -1281,7 +1361,7 @@ function workCard(t) {
     b.innerHTML = iconBtn(name, short || label); b.title = label; b.setAttribute("aria-label", label);
     b.onclick = (e) => { e.stopPropagation(); fn(); }; actions.appendChild(b);
   };
-  addBtn("qr", "Codice QR mostra", "", () => openQr(t), "QR");
+  addBtn("qr", "Codice QR mostra", "icon-btn-qr", () => openQr(t), "QR");
   addBtn("share", "Condividi", "", () => shareTutorial(t));
   if (hasPermesso("in_evidenza")) {
     addBtn("star", t.in_evidenza ? "Rimuovi dall'evidenza" : "Metti in evidenza",
@@ -1289,25 +1369,6 @@ function workCard(t) {
   }
   if (canEditTutorial(t)) addBtn("pencil", "Modifica", "", () => openTutorialEditor(t.id));
   if (canModerate()) addBtn("trash", "Elimina", "icon-btn-danger", () => deleteTutorial(t));
-  /* Barra rapida admin sopra la copertina: modifica diretta senza passare dal pannello. */
-  if (canModerate() || hasPermesso("in_evidenza")) {
-    const bar = document.createElement("span");
-    bar.className = "card-admin-bar";
-    const mk = (name, title, fn, short) => {
-      const b = document.createElement("button");
-      b.type = "button"; b.innerHTML = iconBtn(name, short || title); b.title = title;
-      b.setAttribute("aria-label", title);
-      b.onclick = (e) => { e.stopPropagation(); fn(); };
-      bar.appendChild(b);
-    };
-    if (canEditTutorial(t)) mk("pencil", "Modifica opera", () => openTutorialEditor(t.id), "Modifica");
-    if (hasPermesso("in_evidenza")) {
-      mk("star", t.in_evidenza ? "Rimuovi dall'evidenza" : "Metti in evidenza",
-        () => toggleFeatured(t), "Evidenza");
-    }
-    if (canModerate()) mk("trash", "Elimina opera", () => deleteTutorial(t), "Elimina");
-    card.querySelector(".work-media").appendChild(bar);
-  }
   return card;
 }
 async function deleteTutorial(t) {
@@ -1460,7 +1521,7 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261224s" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261224x" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? `<video class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" muted loop playsinline preload="metadata"></video>`
         : `<img class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" alt="${escapeHtml(sl.titolo || "")}" ${i ? 'loading="lazy"' : ""} />`;
@@ -2404,7 +2465,6 @@ function showLbImage(i) {
   lb.index = (i + lb.group.length) % lb.group.length;
   const item = lb.group[lb.index];
   $("lightbox-img").src = safeUrl(item.src);
-  $("lightbox-caption").textContent = item.caption || "";
   $("lightbox-counter").textContent =
     lb.group.length > 1 ? (lb.index + 1) + " / " + lb.group.length : "";
   $("lightbox-prev").classList.toggle("hidden", lb.group.length < 2);
@@ -2936,6 +2996,288 @@ async function prepareImageInner(file) {
   return info;
 }
 async function compressImage(file) { return (await prepareImage(file)).file; }
+/* Compressione video nel browser (gratis, prima dell'upload):
+   - Solo se serve: file >8 MB oppure lato lungo >1280 px.
+   - Ricodifica in tempo reale con canvas.captureStream + MediaRecorder:
+     massimo 720p (lato lungo 1280, lato corto 720), circa 2,5 Mbps video
+     + 128 kbps audio. WebM/VP9 dove supportato, MP4/H.264 su Safari.
+   - L'audio passa da WebAudio (MediaStreamDestination) e resta nel file;
+     il video sorgente NON si sente durante la compressione.
+   - Un video alla volta (coda globale): su iPad due ricodifiche insieme
+     saturano CPU/memoria. Le foto degli altri file continuano in parallelo.
+   - Se il browser non supporta la ricodifica, o fallisce, o il risultato
+     non è più leggero, si carica l'originale e la scheda lo segnala.
+   Nota: MediaRecorder registra in tempo reale, quindi comprimere un
+   video da 1 minuto richiede circa 1 minuto; in cambio l'upload dopo
+   è molto più leggero (es. 40 MB 1080p -> circa 10 MB per 30 s). */
+const VIDEO_COMPRESS_MIN_BYTES = 8 * 1024 * 1024;
+const VIDEO_MAX_LONG_EDGE = 1280;
+const VIDEO_MAX_SHORT_EDGE = 720;
+const VIDEO_BITRATE = 2500000;
+const VIDEO_AUDIO_BITRATE = 128000;
+const VIDEO_MAX_SOURCE_BYTES = 200 * 1024 * 1024;
+const prepareVideoCache = new WeakMap();
+let videoCompressChain = Promise.resolve();
+let videoCompressActive = 0;
+function queueVideoCompression(task, preview) {
+  if (videoCompressActive > 0) {
+    preview?.setStatus("In attesa: compressione di un altro video…");
+  }
+  videoCompressActive++;
+  const run = videoCompressChain.then(task, task);
+  videoCompressChain = run.catch(() => {});
+  return run.finally(() => { videoCompressActive--; });
+}
+async function prepareVideo(file, preview, onProgress) {
+  if (prepareVideoCache.has(file)) return prepareVideoCache.get(file);
+  const info = await queueVideoCompression(
+    () => prepareVideoInner(file, preview, onProgress), preview);
+  /* Cache anche il fallback: un Riprova non ricomprime da capo.
+     L'annullamento invece lancia e non viene salvato. */
+  prepareVideoCache.set(file, info);
+  return info;
+}
+function pickVideoMime() {
+  if (typeof MediaRecorder === "undefined") return "";
+  const candidates = [
+    "video/webm;codecs=vp9,opus",
+    "video/webm;codecs=vp8,opus",
+    "video/webm",
+    "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+    "video/mp4"
+  ];
+  for (const mime of candidates) {
+    try { if (MediaRecorder.isTypeSupported(mime)) return mime; } catch (_) {}
+  }
+  return "";
+}
+function loadVideoForTranscode(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const video = document.createElement("video");
+    video.preload = "auto";
+    video.playsInline = true;
+    video.muted = true; /* per i metadati; si riattiva prima di registrare */
+    const timer = setTimeout(() => {
+      cleanup(); reject(new Error("metadati video non letti"));
+    }, 20000);
+    function cleanup() {
+      clearTimeout(timer);
+      video.onloadedmetadata = null;
+      video.onerror = null;
+    }
+    video.onloadedmetadata = () => { cleanup(); resolve({ video, url }); };
+    video.onerror = () => {
+      cleanup(); URL.revokeObjectURL(url);
+      reject(new Error("video non leggibile dal browser"));
+    };
+    video.src = url;
+  });
+}
+async function prepareVideoInner(file, preview, onProgress) {
+  const info = { file, originalSize: file.size, processedSize: file.size, note: "" };
+  const report = (pct, extra) => {
+    if (onProgress) onProgress(pct, "Compressione video", extra);
+    else preview?.setProgress(pct, "Compressione video", extra);
+  };
+  if (preview?.cancelled) throw new Error("Caricamento annullato.");
+  let video = null, objectUrl = "";
+  try {
+    const loaded = await loadVideoForTranscode(file);
+    video = loaded.video; objectUrl = loaded.url;
+    if (preview?.cancelled) throw new Error("Caricamento annullato.");
+    const srcW = video.videoWidth || 0, srcH = video.videoHeight || 0;
+    const duration = Number.isFinite(video.duration) ? video.duration : 0;
+    const needsCompress = file.size > VIDEO_COMPRESS_MIN_BYTES ||
+      Math.max(srcW, srcH) > VIDEO_MAX_LONG_EDGE;
+    if (!needsCompress || !srcW || !srcH) return info;
+    /* Bitrate bersaglio: circa 2,5 Mbps, ma mai sopra il 75% di quello
+       originale (un video già leggero non deve ingrassare). */
+    let videoBitrate = VIDEO_BITRATE;
+    if (duration > 0) {
+      const originalBitrate = file.size * 8 / duration;
+      videoBitrate = Math.round(Math.min(VIDEO_BITRATE,
+        Math.max(600000, originalBitrate * 0.75)));
+    }
+    const estimated = duration > 0
+      ? Math.round((videoBitrate + VIDEO_AUDIO_BITRATE) / 8 * duration) : 0;
+    /* La ricodifica è in tempo reale: se il risparmio atteso è sotto
+       il 20% non vale la pena far aspettare l'utente. */
+    if (estimated && estimated >= file.size * 0.8) {
+      info.note = "Video " + formatFileSize(file.size) +
+        " · già leggero, nessuna compressione";
+      return info;
+    }
+    const mime = pickVideoMime();
+    const AudioCtor = window.AudioContext || window.webkitAudioContext;
+    if (!mime || !document.createElement("canvas").captureStream || !AudioCtor) {
+      throw new Error("compressione video non supportata da questo browser");
+    }
+    const scale = Math.min(1, VIDEO_MAX_LONG_EDGE / Math.max(srcW, srcH),
+      VIDEO_MAX_SHORT_EDGE / Math.min(srcW, srcH));
+    const width = Math.max(2, Math.round(srcW * scale / 2) * 2);
+    const height = Math.max(2, Math.round(srcH * scale / 2) * 2);
+    /* Ferma l'anteprima nella scheda: due decodifiche insieme su iPad
+       rallentano la ricodifica e consumano memoria. */
+    preview?.card?.querySelector("video")?.pause();
+    preview?.setMeta("Video " + formatFileSize(file.size) + " · compressione a " +
+      height + "p in corso" +
+      (estimated ? ", atteso circa " + formatFileSize(estimated) : ""));
+    report(0, formatFileSize(file.size) +
+      (estimated ? " → circa " + formatFileSize(estimated) : "") +
+      " · non chiudere la pagina");
+    const blob = await transcodeVideo(video, {
+      width, height, mime, videoBitrate, duration, preview, report,
+      originalSize: file.size, estimated
+    });
+    if (!blob || !blob.size || blob.size >= file.size) {
+      info.note = "Video " + formatFileSize(file.size) +
+        " · compressione senza vantaggio, carico l'originale";
+      return info;
+    }
+    const isMp4 = mime.startsWith("video/mp4");
+    const base = file.name.replace(/\.[^.]+$/, "") || "video";
+    info.file = new File([blob], base + "-720p" + (isMp4 ? ".mp4" : ".webm"),
+      { type: isMp4 ? "video/mp4" : "video/webm" });
+    info.processedSize = blob.size;
+    info.note = "Video " + formatFileSize(file.size) + " → " +
+      (isMp4 ? "MP4" : "WEBM") + " " + formatFileSize(blob.size) +
+      " (−" + Math.round((1 - blob.size / file.size) * 100) + "%) · " +
+      width + "×" + height;
+    return info;
+  } catch (e) {
+    if (preview?.cancelled || e?.message === "Caricamento annullato.") throw e;
+    /* Fallback trasparente: originale + avviso in scheda e toast. */
+    info.note = "Video " + formatFileSize(file.size) +
+      " · compressione non riuscita, carico l'originale";
+    toast("Compressione video non riuscita (" +
+      (e?.message || "errore") + "): carico il video originale.");
+    return info;
+  } finally {
+    if (video) {
+      try { video.pause(); video.removeAttribute("src"); video.load(); } catch (_) {}
+    }
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+  }
+}
+function transcodeVideo(video, opts) {
+  const { width, height, mime, videoBitrate, duration, preview, report,
+    originalSize, estimated } = opts;
+  return new Promise((resolve, reject) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = width; canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, width, height);
+    let audioCtx = null, stream = null, recorder = null;
+    let rafId = 0, vfcId = 0, timer = 0, settled = false;
+    const chunks = [];
+    const cleanup = () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      if (vfcId && video.cancelVideoFrameCallback) {
+        try { video.cancelVideoFrameCallback(vfcId); } catch (_) {}
+      }
+      if (timer) clearInterval(timer);
+      video.onended = null; video.onerror = null;
+      try { stream?.getTracks().forEach((t) => t.stop()); } catch (_) {}
+      if (audioCtx) audioCtx.close().catch(() => {});
+    };
+    const fail = (err) => {
+      if (settled) return; settled = true;
+      try { if (recorder && recorder.state !== "inactive") recorder.stop(); } catch (_) {}
+      try { video.pause(); } catch (_) {}
+      cleanup(); reject(err);
+    };
+    const draw = () => {
+      try { ctx.drawImage(video, 0, 0, width, height); } catch (_) {}
+    };
+    const drawLoop = () => {
+      if (settled) return;
+      draw();
+      if (video.requestVideoFrameCallback) {
+        vfcId = video.requestVideoFrameCallback(drawLoop);
+      } else {
+        rafId = requestAnimationFrame(drawLoop);
+      }
+    };
+    (async () => {
+      stream = canvas.captureStream(30);
+      /* Audio: dal video a una destinazione stream (non agli altoparlanti).
+         Se il contesto resta sospeso l'audio sarebbe muto: meglio
+         rinunciare e caricare l'originale che perdere l'audio. */
+      const hasAudioTrack = (video.audioTracks && video.audioTracks.length > 0) ||
+        video.mozHasAudio === true;
+      const knownSilent = (video.audioTracks && video.audioTracks.length === 0) ||
+        video.mozHasAudio === false;
+      if (!knownSilent) {
+        const AudioCtor = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioCtor();
+        try { await audioCtx.resume(); } catch (_) {}
+        if (audioCtx.state !== "running" && hasAudioTrack) {
+          throw new Error("audio non catturabile su questo browser");
+        }
+        if (audioCtx.state === "running") {
+          const source = audioCtx.createMediaElementSource(video);
+          const dest = audioCtx.createMediaStreamDestination();
+          source.connect(dest);
+          dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
+        } else {
+          /* Stato audio ignoto e contesto sospeso: si prosegue senza
+             traccia audio solo se il browser dichiara che non c'è. */
+          throw new Error("audio non catturabile su questo browser");
+        }
+      }
+      recorder = new MediaRecorder(stream, {
+        mimeType: mime,
+        videoBitsPerSecond: videoBitrate,
+        audioBitsPerSecond: VIDEO_AUDIO_BITRATE
+      });
+      recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+      recorder.onerror = () => fail(new Error("registrazione di compressione fallita"));
+      const stopped = new Promise((res) => { recorder.onstop = res; });
+      let lastTime = -1, lastAdvance = Date.now(), lastReport = 0;
+      timer = setInterval(() => {
+        if (settled) return;
+        if (preview?.cancelled) return fail(new Error("Caricamento annullato."));
+        const now = Date.now();
+        if (video.currentTime > lastTime + 0.05) {
+          lastTime = video.currentTime; lastAdvance = now;
+        } else if (!video.ended && now - lastAdvance > 20000) {
+          return fail(new Error("compressione video bloccata"));
+        }
+        if (now - lastReport >= 250) {
+          lastReport = now;
+          const extra = formatFileSize(originalSize) +
+            (estimated ? " → circa " + formatFileSize(estimated) : "") +
+            " · non chiudere la pagina";
+          if (duration > 0) {
+            report(Math.min(99, Math.round(video.currentTime / duration * 100)), extra);
+          } else {
+            preview?.setStatus("Compressione video… " +
+              Math.round(video.currentTime) + " s · " + extra);
+          }
+        }
+      }, 250);
+      video.onended = async () => {
+        if (settled) return;
+        draw();
+        /* Un attimo per far arrivare l'ultimo fotogramma/audio. */
+        await new Promise((r) => setTimeout(r, 200));
+        try { if (recorder.state !== "inactive") recorder.stop(); } catch (_) {}
+        await stopped;
+        if (settled) return; settled = true;
+        cleanup();
+        resolve(new Blob(chunks, { type: mime.split(";")[0] }));
+      };
+      video.onerror = () => fail(new Error("lettura video interrotta"));
+      video.muted = false;
+      video.volume = 1;
+      try { video.currentTime = 0; } catch (_) {}
+      recorder.start(1000);
+      drawLoop();
+      await video.play();
+    })().catch(fail);
+  });
+}
 /* Anteprima immediata di ogni caricamento: appena scelto il file si vede
    la miniatura locale (foto o primo fotogramma video riproducibile),
    nome, dimensione e progresso. A fine caricamento resta visibile con
@@ -3215,15 +3557,26 @@ async function uploadTus(processed, path, token, preview, onProgress) {
 }
 async function uploadMediaOnce(file, onProgress, preview) {
   if (!file) throw new Error("Nessun file selezionato");
-  if (file.size > MAX_UPLOAD_BYTES) throw new Error("File oltre il limite di 50 MB.");
   const isVideo = file.type.startsWith("video/");
   if (!isVideo && !file.type.startsWith("image/")) {
     throw new Error("Formato non supportato: usa immagini o video.");
   }
+  /* Un video oltre 50 MB può ancora rientrare dopo la compressione:
+     il limite si applica al file effettivamente caricato. */
+  if (!isVideo && file.size > MAX_UPLOAD_BYTES) {
+    throw new Error("File oltre il limite di 50 MB.");
+  }
+  if (isVideo && file.size > VIDEO_MAX_SOURCE_BYTES) {
+    throw new Error("Video oltre 200 MB: riducilo prima di caricarlo.");
+  }
   let processed = file;
   if (isVideo) {
-    preview?.setMeta(formatFileSize(file.size) + " · Video" +
-      (file.size > TUS_CHUNK ? " · ripresa automatica se cade la rete" : ""));
+    preview?.setStatus("Analisi video…");
+    const prepared = await prepareVideo(file, preview, onProgress);
+    processed = prepared.file;
+    preview?.setMeta(prepared.note ||
+      formatFileSize(file.size) + " · Video" +
+      (processed.size > TUS_CHUNK ? " · ripresa automatica se cade la rete" : ""));
   } else {
     preview?.setStatus("Compressione foto…");
     onProgress?.(2, "Compressione");
@@ -3233,7 +3586,11 @@ async function uploadMediaOnce(file, onProgress, preview) {
       formatFileSize(processed.size) + " · Foto già leggera, nessuna compressione");
   }
   if (preview?.cancelled) throw new Error("Caricamento annullato.");
-  if (processed.size > MAX_UPLOAD_BYTES) throw new Error("File oltre il limite di 50 MB.");
+  if (processed.size > MAX_UPLOAD_BYTES) {
+    throw new Error(isVideo
+      ? "Video ancora oltre 50 MB dopo la compressione: accorcialo o riducilo."
+      : "File oltre il limite di 50 MB.");
+  }
   const token = await authToken();
   if (preview?.cancelled) throw new Error("Caricamento annullato.");
   const safeName = Date.now() + "-" + Math.random().toString(36).slice(2, 8) + "-" +

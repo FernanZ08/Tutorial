@@ -10,16 +10,16 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Space+Grotesk:wght@400;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=20261224s" />
+<link rel="stylesheet" href="styles.css?v=20261224x" />
 <link rel="manifest" href="manifest.webmanifest" />
 <meta name="theme-color" content="#17171c" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="apple-mobile-web-app-title" content="Sculpture Lab" />
-<link rel="icon" href="icon.svg?v=20261224s" type="image/svg+xml" sizes="192x192" />
-<link rel="icon" href="logo-casorati.svg?v=20261224s" type="image/svg+xml" />
-<link rel="apple-touch-icon" href="icon.svg?v=20261224s" />
+<link rel="icon" href="icon.svg?v=20261224x" type="image/svg+xml" sizes="192x192" />
+<link rel="icon" href="logo-casorati.svg?v=20261224x" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="icon.svg?v=20261224x" />
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 </head>
@@ -27,7 +27,7 @@
 <div id="config-banner" class="banner banner-config hidden" role="status"></div>
 <div id="pending-banner" class="banner banner-pending hidden" role="status"></div>
 <div id="lock-banner" class="banner banner-lock hidden" role="status"></div>
-<div id="edit-banner" class="banner banner-edit hidden" role="status"></div>
+<div id="edit-banner" class="banner banner-edit no-print hidden" role="toolbar" aria-label="Barra di modifica sito"></div>
 
 <section id="exhibition-view" class="exhibition hidden" aria-label="Guida espositiva"></section>
 
@@ -35,9 +35,12 @@
   <header class="site-header no-print">
     <div class="header-inner">
       <div class="brand">
-        <img class="brand-logo" src="logo-casorati.svg?v=20261224s" width="49" height="34" alt="Liceo Artistico Felice Casorati" onerror="this.outerHTML='<span class=\'logo-fallback\' role=\'img\' aria-label=\'Liceo Artistico Felice Casorati\'>FC</span>'" />
+        <img class="brand-logo" src="logo-casorati.svg?v=20261224x" width="49" height="34" alt="Liceo Artistico Felice Casorati" onerror="this.outerHTML='<span class=\'logo-fallback\' role=\'img\' aria-label=\'Liceo Artistico Felice Casorati\'>FC</span>'" />
         <span id="site-name" class="site-name">Sculpture Lab</span>
         <nav id="main-nav" class="main-nav" aria-label="Pagine"></nav>
+        <button id="install-btn" type="button" class="btn btn-sm nav-btn install-btn hidden"
+          title="Installa app: aggiungi Sculpture Lab alla schermata Home"
+          aria-label="Installa app sulla schermata Home"></button>
       </div>
       <div class="header-tools">
         <span class="search-wrap">
@@ -99,7 +102,7 @@
     <span class="footer-brand">
       <a href="https://www.liceodellearticasorati.edu.it/" target="_blank" rel="noopener"
          title="Sito ufficiale della scuola">
-        <img class="footer-logo" src="logo-casorati.svg?v=20261224s" width="49" height="34" alt="Liceo Artistico Felice Casorati" loading="lazy" onerror="this.outerHTML='<span class=\'logo-fallback\' role=\'img\' aria-label=\'Liceo Artistico Felice Casorati\'>FC</span>'" />
+        <img class="footer-logo" src="logo-casorati.svg?v=20261224x" width="49" height="34" alt="Liceo Artistico Felice Casorati" loading="lazy" onerror="this.outerHTML='<span class=\'logo-fallback\' role=\'img\' aria-label=\'Liceo Artistico Felice Casorati\'>FC</span>'" />
       </a>
       <p id="footer-text"></p>
     </span>
@@ -166,7 +169,7 @@
 <div id="modal-root"></div>
 <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="Immagine ingrandita">
   <div class="lightbox-bar">
-    <span><span id="lightbox-caption"></span> <span id="lightbox-counter" class="lb-counter"></span></span>
+    <span id="lightbox-counter" class="lb-counter"></span>
     <span>
       <button type="button" class="btn btn-yellow lb-zoom" data-zoom="1">1×</button>
       <button type="button" class="btn btn-dark lb-zoom" data-zoom="2">2×</button>
@@ -177,7 +180,6 @@
   <div id="lightbox-viewport" class="lightbox-viewport"><img id="lightbox-img" alt="" draggable="false" /></div>
   <button id="lightbox-prev" type="button" class="lb-nav lb-prev hidden" aria-label="Immagine precedente"><span aria-hidden="true">‹</span><span class="ic-label">Prima</span></button>
   <button id="lightbox-next" type="button" class="lb-nav lb-next hidden" aria-label="Immagine successiva"><span aria-hidden="true">›</span><span class="ic-label">Dopo</span></button>
-  <p class="lb-hint">Doppio tocco o rotella per zoomare · trascina per spostarti · scorri per cambiare immagine</p>
 </div>
 <div id="toast-stack" class="toast-stack no-print" aria-live="polite"></div>
 <div id="reading-progress" class="reading-progress no-print" aria-hidden="true"><span></span></div>
@@ -186,6 +188,6 @@
 <button id="back-to-top" type="button" class="back-to-top no-print hidden" aria-label="Torna su" title="Torna su"></button>
 <section id="print-area" class="print-area" aria-hidden="true"></section>
 
-<script defer src="app.js?v=20261224s"></script>
+<script defer src="app.js?v=20261224x"></script>
 </body>
 </html>

@@ -215,3 +215,12 @@ come un'app. 安装后点主屏幕上的 Sculpture Lab 图标即可全屏打开�
   (max 3), i video oltre 6 MB usano l'upload resumable TUS di Supabase
   (pezzi da 6 MB, ripresa automatica) e ogni file ha cache lunga
   (1 anno, nome unico) per ridurre traffico e consumo di quota.
+- **Compressione video**: i video oltre 8 MB o con lato lungo oltre
+  1280 px vengono ricodificati nel browser prima dell'invio (max 720p,
+  circa 2,5 Mbps, audio conservato; WebM/VP9 o MP4/H.264 su Safari),
+  uno alla volta, con progresso e annullamento nella scheda di anteprima
+  (es. "Video 42 MB → WEBM 9.8 MB (−77%)"). La ricodifica avviene in
+  tempo reale (un video da 1 minuto richiede circa 1 minuto, senza
+  chiudere la pagina); se il browser non la supporta o fallisce, viene
+  caricato l'originale con un avviso. Un video sorgente fino a 200 MB
+  può rientrare nel limite di 50 MB dopo la compressione.
