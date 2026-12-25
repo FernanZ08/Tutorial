@@ -836,16 +836,16 @@ function layoutHeader() {
        categoria, Installa app (appendChild sposta i nodi esistenti:
        listener e stato restano attaccati). */
     for (const id of ["edit-btn", "studio-btn", "review-btn", "users-btn",
-        "notifications-btn", "install-btn"]) {
+        "notifications-btn"]) {
       const el = $(id); if (el) menu.appendChild(el);
     }
   } else {
     /* Ripristina le posizioni desktop/tablet. */
     const more = $("more-btn");
-    const edit = $("edit-btn"), studio = $("studio-btn"), install = $("install-btn");
+    const edit = $("edit-btn"), studio = $("studio-btn");
     if (edit && more) tools.insertBefore(edit, more);
     if (studio && more) tools.insertBefore(studio, more);
-    if (install) brand.appendChild(install);
+    /* Installa app resta sempre nel menu Altro: non occupa la barra. */
   }
   if (!first) setMoreMenu(false);
 }
@@ -1085,6 +1085,8 @@ function bindChrome() {
       lastBackHidden = hideBack;
       backBtn?.classList.toggle("hidden", hideBack);
     }
+    /* + Nuovo: scorrendo si ritira a solo + (non copre i titoli). */
+    $("new-tutorial-btn")?.classList.toggle("fab-compact", scrollY > 240);
   });
   window.addEventListener("scroll", onScroll, { passive: true });
 }
@@ -1207,7 +1209,7 @@ function renderNav() {
   for (const p of activeConfig().pagine.filter((x) => x.menu !== false && x.id !== "page-mostra")) { /* Mostra & QR fuori dal menu: resta pagina/footer + QR nelle opere */
     const b = document.createElement("button");
     b.type = "button";
-    b.className = "btn btn-sm nav-btn " + (p.id === currentPage()?.id ? "btn-yellow" : "btn-alt");
+    b.className = "btn btn-sm nav-btn " + (p.id === currentPage()?.id ? "btn-dark" : "btn-alt");
     b.innerHTML = iconBtn(p.id === activeConfig().pagine[0]?.id ? "home" : "frame", p.titolo);
     b.title = p.titolo; b.setAttribute("aria-label", "Pagina " + p.titolo);
     b.onclick = () => {
@@ -1433,9 +1435,9 @@ function renderEditBanner() {
     mk("send", "Pubblica", "btn-primary", publishSite);
     mk("check", "Fine modifica", "btn-alt", requestExitSiteEditing);
     mk("move", state.dragMode ? "Trascina: ON" : "Trascina",
-      state.dragMode ? "btn-yellow" : "btn-alt",
+      state.dragMode ? "btn-dark" : "btn-alt",
       () => { state.dragMode = !state.dragMode; renderAll(); });
-    mk("panel", "Pannello", state.layersOpen ? "btn-yellow" : "btn-alt",
+    mk("panel", "Pannello", state.layersOpen ? "btn-dark" : "btn-alt",
       () => { state.layersOpen = !state.layersOpen; state.layersCollapsed = false; renderAll(); });
     mk("eye", "Anteprima", "btn-alt",
       () => { state.previewDraft = true; state.editing = false; state.layersOpen = false; renderAll(); });
@@ -2935,7 +2937,7 @@ function openExhibition(id) {
       <button type="button" class="btn btn-sm btn-blue" data-share>${icon("share")}<span>Condividi</span></button>
       <a class="btn btn-sm btn-green" data-whatsapp target="_blank" rel="noopener">WhatsApp</a>
       <button type="button" class="btn btn-sm btn-alt" data-qr>QR</button>
-      <button type="button" class="btn btn-sm btn-yellow" data-back>← Torna alla home</button></span>
+      <button type="button" class="btn btn-sm btn-alt" data-back>← Torna alla home</button></span>
     </div>
     <article class="exhibition-card"><div class="block-inner">
       <span class="row"><span class="tag tag-blue">${escapeHtml(cat.label)}</span>
@@ -3254,7 +3256,7 @@ function openAuth() {
   const submit = body.querySelector("[data-submit]");
   tabs.forEach((tab) => tab.onclick = () => {
     mode = tab.dataset.tab;
-    tabs.forEach((t) => t.className = "btn btn-sm " + (t === tab ? "btn-yellow" : "btn-alt"));
+    tabs.forEach((t) => t.className = "btn btn-sm " + (t === tab ? "btn-dark" : "btn-alt"));
     body.querySelector("[data-extra]").classList.toggle("hidden", mode !== "register");
     submit.textContent = mode === "register" ? "Registrati (in attesa)" : "Accedi";
   });
@@ -4674,6 +4676,9 @@ async function uploadMediaOnce(file, onProgress, preview) {
   } else {
     preview?.setMeta((isVideo ? "Video " : "Foto ") +
       formatFileSize(file.size) + " · originale, qualità intatta" +
+      (file.size > 15 * 1024 * 1024
+        ? " · file grande: consigliato sotto 15 MB per il piano gratuito"
+        : "") +
       (file.size > TUS_CHUNK ? " · ripresa automatica se cade la rete" : ""));
   }
   if (preview?.cancelled) throw new Error("Caricamento annullato.");
@@ -5109,7 +5114,7 @@ function openTutorialEditor(id, restoredContent) {
         </div>
       </div>
     </details>
-    <p class="muted small" data-autosave-note>Bozza salvata automaticamente su questo dispositivo. Max 50 MB per file.</p>`;
+    <p class="muted small" data-autosave-note>Bozza automatica <strong>solo su questo dispositivo</strong> (non è un backup cloud: altro dispositivo o cache svuotata = bozza persa). Max 50 MB per file; consigliato sotto 15 MB per non riempire lo spazio gratuito.</p>`;
   const foot = document.createElement("div");
   foot.className = "modal-foot";
   foot.innerHTML = `<span class="row">
@@ -6582,7 +6587,7 @@ async function openStudio(tab) {
   for (const [key, label] of tabDefs) {
     const b = document.createElement("button");
     b.type = "button";
-    b.className = "btn btn-sm " + (key === tab ? "btn-yellow" : "btn-alt");
+    b.className = "btn btn-sm " + (key === tab ? "btn-dark" : "btn-alt");
     b.textContent = label;
     b.onclick = () => openStudio(key);
     tabs.appendChild(b);
@@ -6866,6 +6871,139 @@ function renderStudioEvents(body) {
   };
   body.querySelector("[data-ev-publish]").onclick = publishSite;
 }
+
+/* ===== Studio: quota piano gratuito + autodiagnosi schema =====
+   Quota: dal client si puo' contare cosa c'e' nel bucket media
+   (se le policy lo permettono) e i media citati nelle opere.
+   Egress/cache e uso totale del progetto NON sono visibili dal
+   sito: vanno letti nella dashboard Supabase (Usage). Qui non si
+   inventano numeri: se un dato non si puo' leggere, lo si dice. */
+function collectReferencedMedia() {
+  const urls = new Set();
+  const scan = (obj) => {
+    if (!obj) return;
+    const txt = typeof obj === "string" ? obj : JSON.stringify(obj);
+    for (const m of txt.matchAll(/https?:\/\/[^\s"'\\]+/g)) {
+      const u = m[0].replace(/[),.]+$/, "");
+      if (/\.(mp4|mov|m4v|webm|jpe?g|png|webp|gif|heic)(\?|$)/i.test(u)) urls.add(u);
+    }
+  };
+  for (const t of state.tutorials) { scan(t.pubblico); scan(t.bozza); }
+  scan(activeConfig().carosello);
+  const list = [...urls];
+  return { total: list.length,
+    videos: list.filter((u) => /\.(mp4|mov|m4v|webm)(\?|$)/i.test(u)),
+    photos: list.filter((u) => !/\.(mp4|mov|m4v|webm)(\?|$)/i.test(u)).length };
+}
+async function listBucketMedia() {
+  /* Elenco bucket media (cartelle = utenti). Solo lettura, max
+     20 cartelle x 100 file: oltre, si dichiara parziale. */
+  const out = []; let partial = false;
+  const root = await state.sb.storage.from("media").list("", { limit: 100 });
+  if (root.error) throw root.error;
+  const folders = (root.data || []).filter((x) => !x.metadata);
+  for (const f of (root.data || []).filter((x) => x.metadata)) out.push({ path: f.name, size: f.metadata.size || 0 });
+  if (folders.length > 20) partial = true;
+  for (const folder of folders.slice(0, 20)) {
+    const r = await state.sb.storage.from("media").list(folder.name, { limit: 100 });
+    if (r.error) { partial = true; continue; }
+    if ((r.data || []).length >= 100) partial = true;
+    for (const f of r.data || []) if (f.metadata)
+      out.push({ path: folder.name + "/" + f.name, size: f.metadata.size || 0 });
+  }
+  return { files: out, partial };
+}
+async function renderStudioQuota(el) {
+  if (!el) return;
+  const ref = collectReferencedMedia();
+  let bucketHtml = `<p class="muted small">Lettura bucket media…</p>`;
+  el.innerHTML = `<h3 class="section-title">Spazio e quota (piano gratuito)</h3>
+    <div class="warn">Limiti gratuiti da ricordare: circa <strong>1 GB</strong> di
+    Storage e <strong>5 GB</strong> di egress cache al mese. I file originali
+    (fino a 50 MB) riempiono in fretta: consigliato <strong>sotto 15 MB</strong>
+    per file. L'egress reale si vede solo in Supabase → Usage, non da qui.</div>
+    <p class="muted small">Media citati nelle opere a te visibili:
+    <strong>${ref.total}</strong> (${ref.photos} foto · ${ref.videos.length} video).</p>
+    <div data-quota-bucket>${bucketHtml}</div>`;
+  const box = el.querySelector("[data-quota-bucket]");
+  if (!state.sb) { box.innerHTML = `<p class="muted small">Supabase non collegato: uso bucket non leggibile.</p>`; return; }
+  try {
+    const { files, partial } = await listBucketMedia();
+    const bytes = files.reduce((n, f) => n + f.size, 0);
+    const pct = Math.min(100, bytes / (1024 * 1024 * 1024) * 100);
+    const big = [...files].sort((a, b) => b.size - a.size)
+      .filter((f) => /\.(mp4|mov|m4v|webm)$/i.test(f.path)).slice(0, 10);
+    box.innerHTML = `
+      <div class="stats-grid">
+        <div class="stat-card"><strong>${files.length}${partial ? "+" : ""}</strong><span>File nel bucket media${partial ? " (elenco parziale)" : ""}</span></div>
+        <div class="stat-card"><strong>${formatFileSize(bytes)}</strong><span>Storage usato (stima da elenco)</span></div>
+        <div class="stat-card"><strong>${pct.toFixed(1)}%</strong><span>di circa 1 GB gratuito</span></div>
+      </div>
+      ${pct > 70 ? `<div class="warn">Storage oltre il 70%: archivia o rimuovi i video grandi qui sotto prima che i caricamenti si blocchino.</div>` : ""}
+      <h4 class="section-title">Video più grandi (pulizia manuale, nessuna cancellazione automatica)</h4>
+      ${big.length ? big.map((f) => `<div class="list-item">
+          <span class="mono small">${escapeHtml(f.path)}</span>
+          <span class="mono small">${formatFileSize(f.size)}</span></div>`).join("")
+        : `<div class="empty">Nessun video nel bucket.</div>`}
+      <p class="muted small">Per liberare spazio: elimina o sostituisci l'opera che usa il video,
+      poi rimuovi il file da Supabase → Storage → media. Qui si elenca soltanto.</p>`;
+  } catch (e) {
+    box.innerHTML = `<p class="muted small">Uso bucket non leggibile dal sito
+      (${escapeHtml(e.message || e)}): controlla Supabase → Storage / Usage.
+      I conteggi dei media citati qui sopra restano validi.</p>
+      ${ref.videos.length ? `<h4 class="section-title">Video citati nelle opere (dimensione ignota)</h4>` +
+        ref.videos.slice(0, 10).map((u) => `<div class="list-item"><span class="mono small">${escapeHtml(u.split("/").pop())}</span></div>`).join("") : ""}`;
+  }
+}
+async function renderStudioSelfCheck(el) {
+  if (!el) return;
+  el.innerHTML = `<h3 class="section-title">Autodiagnosi database</h3>
+    <p class="muted small">Verifica in corso…</p>`;
+  if (!state.sb) { el.innerHTML += `<p class="muted small">Supabase non collegato.</p>`; return; }
+  const probe = async (table, cols) => {
+    const { error } = await state.sb.from(table).select(cols).limit(1);
+    if (!error) return { ok: true, note: "raggiungibile" };
+    const msg = String(error.message || error);
+    if (/permission|row-level|42501/i.test(msg + error.code))
+      return { ok: true, note: "esiste, accesso limitato da RLS (normale)" };
+    return { ok: false, note: msg };
+  };
+  const checks = [
+    ["Vista pubblicati", () => probe("pubblicati", "id"), "sezione 4 di supabase/schema.sql"],
+    ["Vista tutorial_stats con bookmarks_count", () => probe("tutorial_stats", "tutorial_id,likes_count,comments_count,bookmarks_count"), "sezione 8 o 9 di supabase/schema.sql"],
+    ["Tabella profiles (laureato, permessi)", () => probe("profiles", "id,approvato,ruolo,laureato,permessi"), "sezioni 1 e 6"],
+    ["Tabella tutorials (in_evidenza, aggiornato)", () => probe("tutorials", "id,bozza,pubblico,stato,in_evidenza,aggiornato"), "sezioni 1 e 6"],
+    ["Tabella tutorial_comments", () => probe("tutorial_comments", "id"), "sezioni 1 e 6"],
+    ["Tabella tutorial_likes", () => probe("tutorial_likes", "tutorial_id,user_id"), "sezione 9"],
+    ["Tabella tutorial_bookmarks", () => probe("tutorial_bookmarks", "tutorial_id,user_id"), "sezione 9"],
+    ["Tabella notifications", () => probe("notifications", "id"), "sezioni 1 e 6"],
+    ["Tabella site_config", () => probe("site_config", "id"), "sezioni 1 e 6"],
+    ["Tabella site_versions", () => probe("site_versions", "id"), "sezioni 1 e 6"],
+    ["Tabella audit_logs", () => probe("audit_logs", "id"), "sezioni 1 e 6"],
+    ["Tabella edit_locks", () => probe("edit_locks", "id"), "sezioni 1 e 6"],
+    ["Bucket Storage media", async () => {
+        const { error } = await state.sb.storage.from("media").list("", { limit: 1 });
+        return error ? { ok: false, note: error.message } : { ok: true, note: "raggiungibile" };
+      }, "sezione 7 (Storage)"],
+  ];
+  const rows = [];
+  for (const [label, fn, fix] of checks) {
+    let r; try { r = await fn(); } catch (e) { r = { ok: false, note: String(e.message || e) }; }
+    rows.push(`<div class="list-item"><span class="mono small">
+      ${r.ok ? "✓" : "✗"} <strong>${escapeHtml(label)}</strong> · ${escapeHtml(r.note)}</span>
+      ${r.ok ? "" : `<span class="mono small">Esegui: ${escapeHtml(fix)} in Supabase → SQL Editor → Run, poi ricarica.</span>`}
+      </div>`);
+  }
+  const bad = rows.filter((r) => r.includes("✗")).length;
+  el.innerHTML = `<h3 class="section-title">Autodiagnosi database</h3>
+    ${bad ? `<div class="warn">${bad} controlli falliti: esegui le sezioni indicate di
+      supabase/schema.sql in Supabase → SQL Editor (sono idempotenti, non cancellano dati).</div>`
+      : `<p class="muted small">Tutti i controlli superati. Le funzioni RPC (modera, gestisci,
+        pubblica_sito, imposta_evidenza) non sono verificabili dal client senza eseguirle:
+        se una fallisce, riesegui la sezione 5.</p>`}
+    ${rows.join("")}`;
+}
+
 async function renderStudioStats(body) {
   body.innerHTML = `<p class="muted small">Caricamento dati…</p>`;
   const stats = [
@@ -6911,7 +7049,10 @@ async function renderStudioStats(body) {
     ${top.length ? top.map((t, i) => `<div class="list-item">
         <span class="mono small"><strong>${i + 1}. ${escapeHtml(t.pubblico.titolo || "Senza titolo")}</strong></span>
         <span class="mono small">♥ ${t.likes_count || 0} · ★ ${t.bookmarks_count || 0} · 💬 ${t.comments_count || 0}</span>
-      </div>`).join("") : `<div class="empty">Nessuna opera pubblicata.</div>`}`;
+      </div>`).join("") : `<div class="empty">Nessuna opera pubblicata.</div>`}
+    <div data-studio-quota></div><div data-studio-selfcheck></div>`;
+  renderStudioQuota(body.querySelector("[data-studio-quota]"));
+  renderStudioSelfCheck(body.querySelector("[data-studio-selfcheck]"));
 }
 function renderStudioPages(body) {
   const cfg = state.siteDraft;
@@ -7140,7 +7281,8 @@ function renderStudioBackup(body) {
       ${isSuper() ? `<button type="button" class="btn btn-alt" data-import>${icon("upload")}<span>Importa sito</span></button>
       <input type="file" accept="application/json,.json" data-import-file class="hidden" />` : ""}
     </div>
-    <h3 class="section-title">${icon("trash")} Cestino · copie anti-eliminazione (${trash.length})</h3>
+    <h3 class="section-title">${icon("trash")} Cestino · solo su questo dispositivo (${trash.length})</h3>
+    <div class="warn">Il Cestino e le bozze automatiche vivono <strong>solo in questo browser</strong>: non sono un backup cloud. Cambi dispositivo o svuoti la cache e spariscono. La copia vera è il backup JSON qui sopra: esportalo e conservalo fuori dal browser.</div>
     <p class="muted small">Prima di eliminare opera, elemento, pagina, evento o
     foto del carosello ne viene salvata una copia qui, in <strong>questo
     browser</strong> (max ${TRASH_MAX}, le più recenti). Da un altro dispositivo
@@ -7169,11 +7311,11 @@ function renderStudioBackup(body) {
     const row = document.createElement("div");
     row.className = "list-item";
     row.innerHTML = `<span class="mono small">
-        <span class="tag tag-yellow">${escapeHtml(TRASH_TYPE_LABEL[entry.tipo] || entry.tipo)}</span>
+        <span class="tag">${escapeHtml(TRASH_TYPE_LABEL[entry.tipo] || entry.tipo)}</span>
         <strong>${escapeHtml(entry.titolo)}</strong><br />
         <span class="muted">Eliminato il ${escapeHtml(new Date(entry.eliminato_il).toLocaleString("it-IT"))}${entry.da ? " · da " + escapeHtml(entry.da) : ""}</span></span>
       <span class="row">
-        <button type="button" class="btn btn-sm btn-yellow" data-trash-restore>${icon("refresh")}<span>Ripristina</span></button>
+        <button type="button" class="btn btn-sm btn-alt" data-trash-restore>${icon("refresh")}<span>Ripristina</span></button>
         <button type="button" class="icon-btn icon-btn-danger" data-trash-del title="Elimina definitivamente la copia" aria-label="Elimina definitivamente la copia">${iconBtn("trash", "Elimina")}</button>
       </span>`;
     row.querySelector("[data-trash-restore]").onclick = async (e) => {

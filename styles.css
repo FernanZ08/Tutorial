@@ -117,13 +117,13 @@ body.edit-bar-open .toast-stack{
    categoria e Installa app (spostati da app.js): in barra restano solo
    logo+nome, ricerca, Accedi/Profilo e Altro, su una riga sola.
    Nessuna regola header esiste fuori da questa sezione. */
-.site-header{position:sticky;top:0;z-index:40;padding:10px 16px;
+.site-header{position:sticky;top:0;z-index:40;padding:6px 12px;
   background:color-mix(in srgb,var(--surface) 88%,transparent);
   backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
   border-bottom:1px solid var(--line)}
 .header-inner{width:100%;max-width:1240px;margin:0 auto;display:grid;
-  grid-template-columns:minmax(0,1fr);
-  grid-template-areas:"brand" "tools";row-gap:10px}
+  grid-template-columns:auto minmax(0,1fr);
+  grid-template-areas:"brand tools";column-gap:12px;align-items:center}
 .brand{grid-area:brand;display:flex;align-items:center;gap:12px;min-width:0}
 .brand-home{display:flex;align-items:center;gap:12px;min-width:0;background:none;border:none;
   padding:2px;margin:0;cursor:pointer;color:inherit;font:inherit;text-align:left;border-radius:12px}
@@ -137,15 +137,14 @@ body.edit-bar-open .toast-stack{
 .logo-fallback-hero{width:min(300px,38%);height:auto;aspect-ratio:420/294;font-size:3rem}
 .site-name{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;
   white-space:nowrap;font-family:var(--font-display);font-weight:800;font-size:1.15rem}
-.main-nav{margin-left:auto;display:flex;flex-wrap:wrap;justify-content:flex-end;
-  gap:10px;min-width:0}
-.site-header .nav-btn{flex:0 0 auto;flex-direction:column;gap:2px;min-width:64px;
-  min-height:54px;padding:6px 10px;border-radius:16px}
+.main-nav{margin-left:6px;display:flex;flex-wrap:nowrap;justify-content:flex-start;
+  gap:6px;min-width:0}
+.site-header .nav-btn{flex:0 0 auto;flex-direction:column;gap:1px;min-width:52px;
+  min-height:48px;padding:4px 8px;border-radius:12px;box-shadow:none}
 .site-header .nav-btn .ic-label{font-size:.62rem}
 /* Installa app: al posto di Mostra & QR. Su desktop/tablet sta nella riga
    brand; su telefono app.js lo sposta nel menu Altro (vedi sotto). */
-.site-header .install-btn{margin-left:0;min-width:78px;background:var(--secondary);
-  color:#111;border-color:transparent}
+.site-header .install-btn{background:transparent;color:inherit;border-color:transparent}
 .site-header .install-btn .ic-label{white-space:nowrap}
 .main-nav:not(:empty)+.install-btn{margin-left:0}
 .install-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.8rem}
@@ -157,25 +156,26 @@ body.edit-bar-open .toast-stack{
   background:var(--alt);display:inline-flex;align-items:center;justify-content:center}
 .install-step-icon .ic{width:22px;height:22px}
 .header-tools{grid-area:tools;position:relative;display:flex;align-items:center;
-  gap:10px;width:100%;min-width:0}
+  gap:6px;width:100%;min-width:0}
 .search-wrap{position:relative;display:flex;align-items:center;
-  flex:1 1 220px;min-width:140px;max-width:520px;margin-right:auto}
+  flex:1 1 160px;min-width:110px;max-width:380px;margin-left:auto}
 .search-wrap>.ic{position:absolute;left:12px;width:17px;height:17px;
   color:var(--muted);pointer-events:none}
-.site-header .search-wrap input{width:100%;min-width:0;height:56px;
-  padding:0 14px 0 38px;border-radius:16px;font-size:.95rem}
+.site-header .search-wrap input{width:100%;min-width:0;height:48px;
+  padding:0 12px 0 36px;border-radius:12px;font-size:.92rem}
 .works-filter-tools #category-filter{flex:0 1 180px;min-width:130px;height:56px;
   border-radius:16px;font-size:.9rem}
-.site-header .icon-btn{flex:0 0 auto;flex-direction:column;gap:2px;
-  min-width:62px;height:56px;padding:6px 8px;border-radius:16px;
-  background:color-mix(in srgb,var(--alt) 65%,transparent)}
+.site-header .icon-btn{flex:0 0 auto;flex-direction:column;gap:1px;
+  min-width:52px;height:48px;padding:4px 6px;border-radius:12px;
+  background:color-mix(in srgb,var(--alt) 55%,transparent)}
 .site-header .icon-btn .ic{width:21px;height:21px}
 .site-header .icon-btn .ic-label{font-size:.62rem}
 .site-header .icon-btn:hover:not(:disabled){background:var(--alt)}
-.site-header .icon-btn.active,.site-header .icon-btn-accent{background:var(--secondary);color:#111}
-.site-header .undo-redo.has-history{background:var(--secondary);color:#111}
-.site-header .btn-auth{flex:0 0 auto;flex-direction:column;gap:2px;
-  min-width:72px;max-width:124px;min-height:56px;padding:6px 12px;border-radius:16px}
+.site-header .icon-btn.active{background:var(--ink);color:var(--bg)}
+.site-header .icon-btn-accent{background:color-mix(in srgb,var(--alt) 55%,transparent);color:inherit}
+.site-header .undo-redo.has-history{background:var(--alt);color:inherit}
+.site-header .btn-auth{flex:0 0 auto;flex-direction:column;gap:1px;
+  min-width:64px;max-width:118px;min-height:48px;padding:4px 10px;border-radius:12px;box-shadow:none}
 .site-header .btn-auth .ic{width:20px;height:20px}
 .site-header .btn-auth .ic-label{font-size:.62rem}
 .auth-name{max-width:96px;overflow:hidden;text-overflow:ellipsis}
@@ -190,7 +190,7 @@ body.edit-bar-open .toast-stack{
   flex-direction:row;justify-content:flex-start;gap:12px;padding:0 14px;
   border-radius:12px;background:transparent}
 .site-header .more-menu .icon-btn:hover:not(:disabled){background:var(--alt)}
-.site-header .more-menu .icon-btn.active{background:var(--secondary);color:#111}
+.site-header .more-menu .icon-btn.active{background:var(--alt);color:inherit}
 .site-header .more-menu .icon-btn .ic-label{font-size:.88rem}
 .more-menu .badge-dot{position:static;margin-left:auto}
 .more-menu #filter-toggle{margin-left:0}
@@ -199,15 +199,16 @@ body.edit-bar-open .toast-stack{
    Minimo riga strumenti a 641px: 120+110+56*4+72+6*10 = 586px < 609 utili. */
 @media (min-width:641px) and (max-width:820px){
   .site-header #undo-btn,.site-header #redo-btn{display:none}
-  .site-header .icon-btn{min-width:56px}
-  .search-wrap{min-width:120px}
+  .site-header .icon-btn{min-width:48px}
+  .search-wrap{min-width:90px}
+  .site-name{font-size:1rem}
   .site-header #category-filter{flex-basis:140px;min-width:110px}
   .auth-name{max-width:72px}
 }
 /* Desktop stretto in modifica: Annulla/Ripeti + Filtri/Modifica/Studio/Altro
    sono 6 icone; a 56px il minimo resta sotto la larghezza utile. */
 @media (min-width:821px) and (max-width:920px){
-  .site-header .icon-btn{min-width:56px}
+  .site-header .icon-btn{min-width:48px}
 }
 /* Telefono (<=640px): barra snella, due righe sole.
    Riga 1: logo + nome sito. Riga 2: ricerca (si allarga) + Accedi/Profilo
@@ -217,8 +218,9 @@ body.edit-bar-open .toast-stack{
    Minimo riga 2 a 320px: ricerca 160 + Accedi 64 + Altro 56 + gap 16
    + padding 24 = 320, nessun elemento si sovrappone. */
 @media (max-width:640px){
-  .site-header{padding:8px 12px}
-  .header-inner{row-gap:8px}
+  .site-header{padding:6px 10px}
+  .header-inner{grid-template-columns:minmax(0,1fr);
+    grid-template-areas:"brand" "tools";row-gap:6px}
   .brand{gap:10px}
   .brand-logo{height:30px;width:43px;min-width:43px}
   .logo-fallback{width:43px;height:30px;font-size:.85rem}
@@ -226,11 +228,12 @@ body.edit-bar-open .toast-stack{
   .main-nav{display:none}
   .header-tools{flex-wrap:nowrap;gap:8px}
   .search-wrap{order:1;flex:1 1 auto;min-width:0;max-width:none}
-  .site-header .search-wrap input{height:52px}
-  .site-header #auth-btn{order:2;min-width:64px;min-height:52px;padding:5px 8px}
+  .site-header .search-wrap input{height:48px}
+  .search-wrap{margin-left:0}
+  .site-header #auth-btn{order:2;min-width:60px;min-height:48px;padding:4px 8px}
   .site-header #more-btn{order:3}
   .site-header #undo-btn,.site-header #redo-btn{display:none}
-  .site-header .icon-btn{min-width:56px;height:52px}
+  .site-header .icon-btn{min-width:52px;height:48px}
   .auth-name{max-width:64px}
   /* Voci del menu Altro su telefono: righe piene, icona + parola */
   .more-menu{width:min(280px,calc(100vw - 24px));
@@ -284,7 +287,7 @@ label.field input,label.field select{width:100%}
 .tag{display:inline-block;border:1px solid var(--line);border-radius:999px;background:var(--alt);
   padding:.12rem .6rem;font-family:var(--font-mono);font-size:.7rem;font-weight:700;text-transform:uppercase}
 .tag-red{background:var(--primary);color:#fff;border-color:transparent}
-.tag-yellow{background:var(--secondary);color:#111;border-color:transparent}
+.tag-yellow{background:var(--alt);color:inherit;border-color:var(--line)}
 .tag-blue{background:var(--tertiary);color:#fff;border-color:transparent}
 
 /* Layout pagina e blocchi */
@@ -751,8 +754,8 @@ img{background:var(--alt)}
 .icon-btn:hover:not(:disabled){background:var(--alt);transform:translateY(-1px)}
 .icon-btn:active:not(:disabled){transform:scale(.94)}
 .icon-btn:disabled{opacity:.38;cursor:not-allowed}
-.icon-btn.active{background:var(--secondary);color:#111}
-.icon-btn-accent{background:var(--secondary);color:#111}
+.icon-btn.active{background:var(--ink);color:var(--bg)}
+.icon-btn-accent{background:var(--alt);color:inherit}
 .icon-btn-danger:hover:not(:disabled){background:color-mix(in srgb,var(--primary) 14%,transparent);color:var(--primary)}
 .icon-btn-sm{width:38px;height:38px}
 .icon-btn-sm .ic{width:18px;height:18px}
@@ -1157,7 +1160,16 @@ body.resizing{cursor:nwse-resize;user-select:none}
 
 /* ===== FAB sempre visibile + icone piu distanziate (iPad/telefono) =====
    Il + Nuovo non sparisce mai: ospite, in attesa, approvato, modifica. */
-.fab{display:inline-flex!important;visibility:visible;opacity:1}
+.fab{display:inline-flex!important;visibility:visible;opacity:1;
+  height:48px;padding:0 16px 0 12px;box-shadow:0 8px 20px rgba(230,46,45,.28)}
+.fab .ic{width:20px;height:20px}
+.fab-label{font-size:.88rem}
+/* Scorrendo si ritira: solo +, semitrasparente, non copre i titoli.
+   Torna pieno in cima o al passaggio del mouse/focus. */
+.fab.fab-compact{opacity:.82;padding:0 12px}
+.fab.fab-compact .fab-label{display:none}
+.fab.fab-compact:hover,.fab.fab-compact:focus-visible{opacity:1}
+.fab.fab-compact:hover .fab-label,.fab.fab-compact:focus-visible .fab-label{display:inline}
 @media print{.fab{display:none!important}}
 .bottom-nav{gap:.35rem;padding-left:.5rem;padding-right:.5rem}
 .bottom-nav button{flex:1 1 0;min-width:56px;min-height:56px}

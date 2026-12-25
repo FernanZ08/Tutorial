@@ -313,3 +313,31 @@ come un'app. 安装后点主屏幕上的 Laboratorio Casorati 图标即可全屏
 - **Area personale**: con account approvato, sopra le opere compaiono
   **Tutte / Mi piace · n / Salvati · n** per vedere solo le opere con
   Like o salvate (anche su tablet, dove la barra inferiore non c'è).
+
+## Manutenzione (2026-12-25, revisione critica)
+
+- **Quota**: Studio → Dati mostra file/Storage stimati dal bucket
+  `media`, i video più grandi (solo elenco, pulizia manuale) e
+  l'autodiagnosi schema (tabelle/viste/bucket, con la sezione SQL da
+  rieseguire se manca qualcosa). Egress reale: solo Supabase → Usage.
+  File consigliati sotto 15 MB; tetto gratuito 50 MB invariato,
+  qualità originale invariata.
+- **Cestino e bozze automatiche sono solo locali** (questo browser):
+  non sono un backup cloud. Backup vero = JSON esportato da
+  Studio → Backup · Cestino, conservato fuori dal browser.
+- **supabase-js resta a 2.45.4 di proposito**: è vecchio (la linea
+  2.x è andata molto avanti), ma login/upload/RLS sono critici e
+  senza regressione su iPad vero un salto di versione è un rischio
+  non ripagato. Aggiornare solo con finestra dedicata: bump,
+  poi prova reale login + upload foto/video + like/salva su iPad
+  prima di pubblicare.
+- **Piano di scomposizione app.js** (oggi file unico, ~7.300 righe;
+  non scomposto in questa tornata per non rompere il sito):
+  1) estrarre prima le parti pure (icone, formattazione, mediaKind)
+     in `js/util.js`; 2) poi upload (`js/upload.js`), dettaglio
+     (`js/detail.js`), editor sito (`js/editor.js`), Studio
+     (`js/studio.js`); 3) un modulo alla volta, con screenshot
+     iPad/telefono e prova login/upload dopo ogni passo; 4) niente
+     bundler: script classici in ordine in index.html, cache `?v=`
+     allineata. styles.css: convergere una sezione alla volta
+     (header già unica), senza riscritture globali.
