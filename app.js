@@ -341,9 +341,6 @@ function emptyBlock(tipo) {
   };
 }
 function defaultSiteConfig() {
-  const img1 = artSvg("#fffdf8", "#e62e2d", "#ffd400", "GESSO // MODULO BAUHAUS", "tri");
-  const img2 = artSvg("#eae1c8", "#1d4ed8", "#ffd400", "FILO // TENSIONE SPAZIALE", "arch");
-  const img3 = artSvg("#ffd400", "#e62e2d", "#1d4ed8", "TERRACOTTA // RILIEVO", "blocks");
   const hero = emptyBlock("testo");
   hero.contenuto = { ...hero.contenuto, tag: 'LICEO "FELICE CASORATI" · NOVARA // LABORATORIO DI SCULTURA',
     titolo: "FORMA, MATERIA & ARCHITETTURA DELLO SPAZIO",
@@ -353,24 +350,6 @@ function defaultSiteConfig() {
     items: [{ testo: "Mostra del laboratorio aperta: scansiona il QR code su ogni opera per la guida espositiva.", inizio: "", fine: "" }] };
   const opere = emptyBlock("opere");
   opere.contenuto = { ...opere.contenuto, titolo: "Opere & tutorial" };
-  const cta = emptyBlock("pulsante");
-  cta.contenuto = { ...cta.contenuto, etichetta: "Apri la guida mostra in evidenza", azione: "esposizione" };
-  const exhHero = emptyBlock("esposizione");
-  exhHero.contenuto = { ...exhHero.contenuto, titolo: "Spazio espositivo & QR code",
-    testo: "Ogni scultura ha una scheda espositiva ad alta leggibilità, raggiungibile con il QR code accanto all'opera." };
-  const gal = emptyBlock("galleria");
-  gal.contenuto = { ...gal.contenuto, titolo: "Galleria tavole & studi", immagini: [
-    { src: img1, didascalia: "Tavola 01 · Matrice" },
-    { src: img2, didascalia: "Tavola 02 · Tensione" },
-    { src: img3, didascalia: "Tavola 03 · Rilievo" }] };
-  const tl = emptyBlock("timeline");
-  tl.contenuto = { ...tl.contenuto, titolo: "Cronologia del laboratorio", eventi: [
-    { anno: "2024", testo: "Fondazione dell'archivio digitale di scultura e modelli." },
-    { anno: "2025", testo: "QR espositivi e schede delle opere." },
-    { anno: "2026", testo: "Editor visuale a blocchi e collaborazione in studio." }] };
-  const cont = emptyBlock("contatti");
-  cont.contenuto = { ...cont.contenuto, titolo: "Contatti & orari laboratorio",
-    testo: "Via Mario Greppi 18, 28100 Novara (NO) · Sede di Romagnano Sesia (Design) · Lun–Ven 09:30–18:30" };
   const eventi = emptyBlock("eventi");
   eventi.contenuto = { ...eventi.contenuto, titolo: "Attività & mostre" };
   const in14 = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10);
@@ -380,8 +359,7 @@ function defaultSiteConfig() {
     tema: "chiaro", font: "Syne",
     colori: { primario: "#e62e2d", secondario: "#ffd400", terziario: "#1d4ed8" },
     pagine: [
-      { id: "page-home", titolo: "Home", menu: true, blocchi: [hero, ann, opere, eventi, cta] },
-      { id: "page-mostra", titolo: "Mostra & QR", menu: false, blocchi: [exhHero, gal, tl, cont] }
+      { id: "page-home", titolo: "Home", menu: true, blocchi: [hero, ann, opere, eventi] }
     ],
     footer_links: [{ etichetta: "Sito della scuola", url: SCHOOL.sito }],
     sicurezza_default: DEFAULT_SAFETY,
@@ -440,7 +418,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261225ar";
+const APP_VERSION = "20261225au";
 async function checkForNewVersion() {
   if (!location.protocol.startsWith("http")) return;
   try {
@@ -658,6 +636,15 @@ function normalizeConfig(cfg) {
   const def = defaultSiteConfig();
   const out = { ...def, ...cfg, colori: { ...def.colori, ...(cfg.colori || {}) } };
   if (!Array.isArray(out.pagine) || !out.pagine.length) out.pagine = def.pagine;
+  /* Pagina Mostra & QR rimossa (2026-12-25): via anche dalle config già
+     pubblicate/bozze in cache, insieme ai pulsanti "guida mostra" e ai
+     link footer che la puntavano. QR opera e #esposizione= restano. */
+  out.pagine = out.pagine.filter((pg) => pg && pg.id !== "page-mostra");
+  if (!out.pagine.length) out.pagine = def.pagine;
+  for (const pg of out.pagine) {
+    if (Array.isArray(pg.blocchi))
+      pg.blocchi = pg.blocchi.filter((b) => !(b?.tipo === "pulsante" && b?.contenuto?.azione === "esposizione"));
+  }
   if (!Array.isArray(out.footer_links)) out.footer_links = [];
   if (!Array.isArray(out.eventi)) out.eventi = [];
   if (!Array.isArray(out.carosello)) out.carosello = [];
@@ -676,6 +663,7 @@ function normalizeConfig(cfg) {
   } else {
     out.footer = out.footer.replace(/^\s*Sculpture Lab(?=\s*·)/i, SITE_NAME);
   }
+  out.footer_links = out.footer_links.filter((l) => !/page-mostra|mostra\s*&\s*qr/i.test(String(l?.url || "") + " " + String(l?.etichetta || "")));
   if (!out.footer_links.length) out.footer_links = def.footer_links;
   if (typeof out.sicurezza_default !== "string") out.sicurezza_default = DEFAULT_SAFETY;
   for (const p of out.pagine) {
@@ -1224,7 +1212,7 @@ function renderNav() {
   if (sig === lastNavSig) return; /* nav identica: niente ricostruzione DOM */
   lastNavSig = sig;
   const nav = $("main-nav"); nav.innerHTML = "";
-  for (const p of activeConfig().pagine.filter((x) => x.menu !== false && x.id !== "page-mostra")) { /* Mostra & QR fuori dal menu: resta pagina/footer + QR nelle opere */
+  for (const p of activeConfig().pagine.filter((x) => x.menu !== false)) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "btn btn-sm nav-btn " + (p.id === currentPage()?.id ? "btn-dark" : "btn-alt");
@@ -1837,7 +1825,7 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261225ar" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261225au" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? `<video class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" muted loop playsinline preload="metadata"></video>`
         : `<img class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" alt="${escapeHtml(sl.titolo || "")}" decoding="async" ${i ? 'loading="lazy" fetchpriority="low"' : 'fetchpriority="high"'} />`;
@@ -3591,12 +3579,51 @@ async function openNotifications() {
       <button type="button" class="btn btn-sm btn-alt" data-read-all>Segna tutte come lette</button></div>
     <div data-list style="display:flex;flex-direction:column;gap:.5rem"></div>`;
   const list = body.querySelector("[data-list]");
+  /* Opera collegata: tutorial_id se presente (schema sez.10), altrimenti
+     titolo tra virgolette nel messaggio (notifiche vecchie). */
+  const linkedWork = (n) => {
+    if (n.tutorial_id) {
+      const t = state.tutorials.find((x) => x.id === n.tutorial_id);
+      if (t) return t;
+    }
+    const m = String(n.messaggio || "").match(/"([^"]+)"/);
+    if (!m) return null;
+    return state.tutorials.find((x) =>
+      (contentOf(x).titolo || "").trim().toLowerCase() === m[1].trim().toLowerCase()) || null;
+  };
+  const markRead = async (n) => {
+    if (n.letto) return;
+    n.letto = true; renderChromeButtons();
+    try { await state.sb.from("notifications").update({ letto: true }).eq("id", n.id); }
+    catch (_) {}
+  };
   for (const n of state.notifications) {
-    const item = document.createElement("div");
-    item.className = "list-item";
-    item.innerHTML = `<div><div>${escapeHtml(n.messaggio)}</div>
-      <div class="mono small muted">${escapeHtml(new Date(n.creato).toLocaleString("it-IT"))}</div></div>
-      ${n.letto ? "" : `<span class="tag tag-red">Nuova</span>`}`;
+    const work = linkedWork(n);
+    const msg = String(n.messaggio || "");
+    const dest = work ? { icona: "frame", testo: "Apri opera", titolo: contentOf(work).titolo || "Opera" }
+      : /account|registraz|approvat.*profilo|utente/i.test(msg) && isSuper()
+        ? { icona: "users", testo: "Apri Utenti", titolo: "" }
+      : /revisione|tutorial|opera/i.test(msg) && canModerate()
+        ? { icona: "check", testo: "Apri Revisione", titolo: "" }
+        : { icona: "bell", testo: "Dettagli", titolo: "" };
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "list-item notif-item";
+    item.setAttribute("aria-label", dest.testo + (dest.titolo ? ": " + dest.titolo : ""));
+    item.innerHTML = `<div style="text-align:left"><div>${escapeHtml(n.messaggio)}</div>
+      ${dest.titolo ? `<div class="mono small"><strong>${escapeHtml(dest.titolo)}</strong></div>` : ""}
+      <div class="mono small muted">${escapeHtml(new Date(n.creato).toLocaleString("it-IT"))}</div>
+      <div class="notif-detail mono small muted" hidden>${escapeHtml(msg)} · ${escapeHtml(new Date(n.creato).toLocaleString("it-IT"))}</div></div>
+      <span class="notif-go">${n.letto ? "" : `<span class="tag tag-red">Nuova</span>`}
+      ${iconBtn(dest.icona, dest.testo)}</span>`;
+    item.onclick = async () => {
+      await markRead(n);
+      item.querySelector(".tag-red")?.remove();
+      if (work) { closeModal(); openDrawer(work.id); }
+      else if (dest.testo === "Apri Utenti") openUsers();
+      else if (dest.testo === "Apri Revisione") openReviewQueue();
+      else item.querySelector(".notif-detail").hidden = !item.querySelector(".notif-detail").hidden;
+    };
     list.appendChild(item);
   }
   body.querySelector("[data-read-all]").onclick = async () => {
@@ -6795,7 +6822,7 @@ function openAdvancedPanel(blk) {
     </div>
     <label class="field"><span>Azione pulsante</span><select data-azione>
       ${[["nessuna", "Nessuna / link"], ["nuovo_tutorial", "Nuovo tutorial"],
-         ["esposizione", "Guida mostra in evidenza"], ["su", "Torna su"]]
+         ["su", "Torna su"]]
         .map(([v, l]) => `<option value="${v}" ${c.azione === v ? "selected" : ""}>${l}</option>`).join("")}
     </select></label>
     <label class="field"><span>CSS personalizzato (proprietà: valore; …)</span>

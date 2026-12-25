@@ -93,6 +93,7 @@ create table if not exists public.edit_locks (
 create index if not exists idx_tutorials_author on public.tutorials(author_id);
 create index if not exists idx_tutorials_stato on public.tutorials(stato);
 create index if not exists idx_comments_tutorial on public.tutorial_comments(tutorial_id, creato);
+alter table public.notifications add column if not exists tutorial_id uuid references public.tutorials(id) on delete set null;
 create index if not exists idx_notifications_user on public.notifications(user_id, letto, creato desc);
 create index if not exists idx_versions_creato on public.site_versions(creato desc);
 create index if not exists idx_audit_creato on public.audit_logs(creato desc);
@@ -273,8 +274,8 @@ begin
            pubblico = contenuto || jsonb_build_object('autore', coalesce(a,'Anonimo')),
            stato = 'approvato', nota = null
      where id = tid;
-    insert into public.notifications(user_id, messaggio)
-    values (au, 'Il tuo tutorial "' || tit || '" è stato approvato e pubblicato.');
+    insert into public.notifications(user_id, messaggio, tutorial_id)
+    values (au, 'Il tuo tutorial "' || tit || '" è stato approvato e pubblicato.', tid);
     perform public.registra_log('MODERA_APPROVA', tit);
   else
     select coalesce(t.bozza ->> 'titolo','Tutorial') into tit
@@ -283,10 +284,10 @@ begin
        set stato = 'rifiutato',
            nota = nullif(trim(coalesce(motivo,'')),'')
      where id = tid;
-    insert into public.notifications(user_id, messaggio)
+    insert into public.notifications(user_id, messaggio, tutorial_id)
     values (au, 'Il tuo tutorial "' || tit || '" non è stato approvato.' ||
       case when nullif(trim(coalesce(motivo,'')),'') is not null
-           then ' Motivo: ' || trim(motivo) else '' end);
+           then ' Motivo: ' || trim(motivo) else '' end, tid);
     perform public.registra_log('MODERA_RIFIUTA', tit);
   end if;
 end $$;
@@ -624,3 +625,14 @@ create or replace view public.tutorial_stats as
   where t.pubblico is not null
   group by t.id;
 grant select on public.tutorial_stats to anon, authenticated;
+
+-- ============================================================
+-- 10. Notifiche cliccabili (2026-12-25, idempotente)
+-- Aggiunge tutorial_id: le nuove notifiche di moderazione puntano
+-- all'opera. Da eseguire una volta in SQL Editor insieme alla
+-- funzione modera aggiornata (sezione 5). Le notifiche vecchie
+-- restano cliccabili dal frontend tramite il titolo nel messaggio.
+-- ============================================================
+alter table public.notifications
+  add column if not exists tutorial_id uuid
+  references public.tutorials(id) on delete set null;

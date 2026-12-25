@@ -1338,3 +1338,7 @@ body.drawer-open .fab,body.presentation-open .fab{display:none!important}
 .presentation-dots span.on{background:var(--secondary)}
 body.presentation-open{overflow:hidden}
 @media (max-width:700px){.presentation-arrow{min-width:104px}.presentation{padding:.7rem}}
+
+/* Notifiche cliccabili: tutta la riga è un pulsante, icona+parola a destra */
+.notif-item{width:100%;cursor:pointer;font:inherit;color:inherit;background:var(--surface,#fff);text-align:left}
+.notif-go{display:flex;flex-direction:column;align-items:flex-end;gap:.35rem;flex:none}
