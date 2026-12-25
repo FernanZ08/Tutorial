@@ -269,8 +269,19 @@ function normalizeMedia(m) {
   const rawTipo = String(m.tipo || m.type || "").toLowerCase();
   const tipo = rawTipo === "video" || /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(src)
     ? "video" : "image";
-  return { ...m, tipo, src };
+  const thumb = String(m.thumb || "").trim();
+  return { ...m, tipo, src, ...(thumb ? { thumb } : {}) };
 }
+/* Anteprima leggera (thumb, lato lungo ~800px) per liste/carte/carousel:
+   l'originale resta in src e si usa per lightbox, palco grande, download
+   e stampa. Foto vecchie senza thumb: si usa src (cache SW aiuta). */
+const thumbSrc = (m) => (m && (m.thumb || m.src)) || "";
+/* Solo per il nostro Storage (ACAO:* verificato): crossorigin rende la
+   risposta leggibile dal service worker, che la mette in cache. */
+const corsAttr = (url) => /\.supabase\.co\//.test(String(url || ""))
+  ? ' crossorigin="anonymous"' : "";
+const thumbFallback = (m) => (m?.thumb && m.thumb !== m.src)
+  ? ` data-full="${escapeHtml(safeUrl(m.src))}" onerror="this.onerror=null;this.src=this.dataset.full"` : "";
 /* Media di una fase: SEMPRE un array (più foto e più video nella
    stessa Fase, in ordine). Dati vecchi con un solo media
    ({media:{...}}, stringa, immagine/video/src) vengono letti come
@@ -418,7 +429,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261225au";
+const APP_VERSION = "20261225av";
 async function checkForNewVersion() {
   if (!location.protocol.startsWith("http")) return;
   try {
@@ -649,7 +660,8 @@ function normalizeConfig(cfg) {
   if (!Array.isArray(out.eventi)) out.eventi = [];
   if (!Array.isArray(out.carosello)) out.carosello = [];
   out.carosello = out.carosello.filter((x) => x && x.src).map((x) => ({
-    id: x.id || uid("car"), src: String(x.src), tipo: x.tipo === "video" ? "video" : "image",
+    id: x.id || uid("car"), src: String(x.src), thumb: String(x.thumb || ""),
+    nome: String(x.nome || ""), tipo: x.tipo === "video" ? "video" : "image",
     titolo: String(x.titolo || ""), testo: String(x.testo || "")
   }));
   /* Rinominato in Laboratorio Casorati: le config salvate col vecchio nome
@@ -1551,7 +1563,7 @@ function openAuthorPage(name) {
     grid.appendChild(card);
   });
 }
-function mediaHtml(media, alt, cls, eager) {
+function mediaHtml(media, alt, cls, eager, full) {
   media = normalizeMedia(media);
   if (!media.src) return "";
   if (media.tipo === "video") {
@@ -1559,7 +1571,8 @@ function mediaHtml(media, alt, cls, eager) {
   }
   /* Nel dettaglio (eager) niente lazy: su iPad/Safari le immagini lazy dentro
      un cassetto appena aperto possono restare vuote finché non si scorre. */
-  return `<img src="${escapeHtml(safeUrl(media.src))}" alt="${escapeHtml(alt || "")}" class="${cls || ""}" loading="${eager ? "eager" : "lazy"}" ${eager ? 'fetchpriority="high"' : ""} decoding="async" />`;
+  const shown = full ? media.src : thumbSrc(media);
+  return `<img src="${escapeHtml(safeUrl(shown))}"${corsAttr(shown)}${full ? "" : thumbFallback(media)} alt="${escapeHtml(alt || "")}" class="${cls || ""}" loading="${eager ? "eager" : "lazy"}" fetchpriority="${eager ? "high" : "low"}" decoding="async" />`;
 }
 function statusTag(t) {
   const map = { approvato: ["Pubblicato", "tag-blue"], attesa: ["In revisione", "tag-yellow"],
@@ -1601,7 +1614,7 @@ function infoCardHtml(c, cat) {
       <span class="info-text"><small>${label}</small><strong>${value}</strong></span></div>`).join("")}
   </section>`;
 }
-function workCard(t) {
+function workCard(t, eagerCover) {
   const c = contentOf(t);
   const m = tutorialMeta(c);
   const progress = loadProgress(t.id);
@@ -1615,7 +1628,7 @@ function workCard(t) {
     <div class="work-media" data-open>
       ${cover.tipo === "video"
         ? `<video src="${escapeHtml(safeUrl(cover.src))}" muted playsinline preload="metadata"></video>`
-        : cover.src ? `<img src="${escapeHtml(safeUrl(cover.src))}" alt="${escapeHtml(c.titolo || "")}" loading="lazy" decoding="async" fetchpriority="low" />` : ""}
+        : cover.src ? `<img src="${escapeHtml(safeUrl(thumbSrc(cover)))}"${corsAttr(thumbSrc(cover))}${thumbFallback(cover)} alt="${escapeHtml(c.titolo || "")}" loading="${eagerCover ? "eager" : "lazy"}" decoding="async" fetchpriority="${eagerCover ? "high" : "low"}" />` : ""}
       ${t.in_evidenza ? `<span class="tag tag-yellow featured-flag">${icon("star")} In evidenza</span>` : ""}
     </div>
     <div class="work-body">
@@ -1748,7 +1761,7 @@ let heroTimer = null;
 function heroSlides() {
   const adminSlides = (activeConfig().carosello || []).filter((x) => x?.src)
     .map((x) => ({
-      kind: "admin", src: x.src, tipo: x.tipo === "video" ? "video" : "image",
+      kind: "admin", src: x.src, thumb: x.thumb || "", tipo: x.tipo === "video" ? "video" : "image",
       titolo: x.titolo || "Laboratorio di Scultura",
       testo: x.testo || "Opere e tutorial degli studenti del Liceo Casorati di Novara.",
       tag: "In evidenza", tutorialId: null
@@ -1767,7 +1780,7 @@ function heroSlides() {
     .sort((a, b) => (Number(Boolean(b.t.in_evidenza)) - Number(Boolean(a.t.in_evidenza))) ||
       stamp(b.t) - stamp(a.t))
     .map(({ t, cover }) => ({
-      kind: "opera", src: cover.src, tipo: cover.tipo,
+      kind: "opera", src: cover.src, thumb: cover.thumb || "", tipo: cover.tipo,
       titolo: t.pubblico.titolo || "Senza titolo",
       testo: t.pubblico.descrizione || "",
       tag: t.in_evidenza ? "In evidenza"
@@ -1825,10 +1838,10 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261225au" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261225av" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? `<video class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" muted loop playsinline preload="metadata"></video>`
-        : `<img class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" alt="${escapeHtml(sl.titolo || "")}" decoding="async" ${i ? 'loading="lazy" fetchpriority="low"' : 'fetchpriority="high"'} />`;
+        : `<img class="hero-media" src="${escapeHtml(safeUrl(thumbSrc(sl)))}"${corsAttr(thumbSrc(sl))}${thumbFallback(sl)} alt="${escapeHtml(sl.titolo || "")}" decoding="async" ${i ? 'loading="lazy" fetchpriority="low"' : 'fetchpriority="high"'} />`;
     const hint = sl.kind === "opera" ? "Tocca per aprire l'opera"
       : sl.kind === "admin" ? (sl.tipo === "video" ? "Tocca per guardare il video" : "Tocca per ingrandire")
       : "Tocca per vedere i tutorial";
@@ -2283,7 +2296,7 @@ function renderBlockContent(sec, blk) {
     } else {
       const grid = document.createElement("div");
       grid.className = "works-grid";
-      works.forEach((t) => grid.appendChild(workCard(t)));
+      works.forEach((t, i) => grid.appendChild(workCard(t, i < 4)));
       sec.appendChild(grid);
     }
     return;
@@ -2307,7 +2320,7 @@ function renderBlockContent(sec, blk) {
     for (const im of c.immagini || []) {
       const fig = document.createElement("figure");
       fig.className = "gallery-item";
-      fig.innerHTML = `${mediaHtml({ tipo: im.tipo || "image", src: im.src }, im.didascalia)}
+      fig.innerHTML = `${mediaHtml({ tipo: im.tipo || "image", src: im.src, thumb: im.thumb }, im.didascalia)}
         <figcaption>${escapeHtml(im.didascalia || "")}</figcaption>`;
       const img = fig.querySelector("img");
       if (img) img.onclick = () => openLightbox(im.src, im.didascalia || "",
@@ -2333,7 +2346,7 @@ function renderBlockContent(sec, blk) {
   }
   if (blk.tipo === "immagine" || blk.tipo === "video") {
     sec.innerHTML = `${c.titolo ? `<h3>${escapeHtml(c.titolo)}</h3>` : ""}
-      ${mediaHtml({ tipo: blk.tipo === "video" ? "video" : "image", src: c.src }, c.didascalia, "block-media")}
+      ${mediaHtml({ tipo: blk.tipo === "video" ? "video" : "image", src: c.src, thumb: c.thumb }, c.didascalia, "block-media")}
       ${c.didascalia ? `<p class="mono small">${escapeHtml(c.didascalia)}</p>` : ""}
       ${c.testo ? `<p>${escapeHtml(c.testo)}</p>` : ""}`;
     const img = sec.querySelector("img");
@@ -2533,7 +2546,7 @@ function renderDrawer(t, previewContent) {
     }
     stageIndex = Math.max(0, Math.min(idx, stageMedia.length - 1));
     const cur = stageMedia[stageIndex];
-    stageBox.innerHTML = mediaHtml(cur, (c.titolo || "") + " · " + cur.label, "detail-stage-item", true);
+    stageBox.innerHTML = mediaHtml(cur, (c.titolo || "") + " · " + cur.label, "detail-stage-item", true, true);
     stageCaption.textContent = cur.label + " · " + (stageIndex + 1) + "/" + stageMedia.length;
     drawer.querySelector("[data-stage-zoom]").classList.toggle("hidden", cur.tipo === "video");
     const img = stageBox.querySelector("img");
@@ -2548,7 +2561,7 @@ function renderDrawer(t, previewContent) {
       aria-label="Mostra ${escapeHtml(mm.label)}">
       ${mm.tipo === "video"
         ? `<video src="${escapeHtml(safeUrl(mm.src))}" muted playsinline preload="metadata"></video><span class="detail-thumb-play">${icon("play")}</span>`
-        : `<img src="${escapeHtml(safeUrl(mm.src))}" alt="" loading="lazy" decoding="async" />`}
+        : `<img src="${escapeHtml(safeUrl(thumbSrc(mm)))}"${corsAttr(thumbSrc(mm))}${thumbFallback(mm)} alt="" loading="lazy" decoding="async" fetchpriority="low" />`}
       <small>${escapeHtml(mm.label)}</small>
     </button>`).join("");
   thumbsBox.querySelectorAll("[data-thumb]").forEach((b) =>
@@ -2575,7 +2588,7 @@ function renderDrawer(t, previewContent) {
       ${s.media.length ? `<div class="step-media-list">${s.media.map((m, k) =>
         /* Solo il primo media eager: più video preload=auto insieme
            su iPad si bloccano a vicenda. */
-        `<span class="step-media-wrap">${mediaHtml(m, (c.titolo || "") + " fase " + (i + 1), "step-media-item", k === 0)}
+        `<span class="step-media-wrap">${mediaHtml(m, (c.titolo || "") + " fase " + (i + 1), "step-media-item", i === 0 && k === 0)}
           <button type="button" class="media-download-btn" data-media-download="${k}"
             title="Scarica" aria-label="Scarica foto o video della fase ${i + 1}">${iconBtn("download", "Scarica")}</button>
         </span>`).join("")}</div>` : ""}
@@ -2715,7 +2728,7 @@ function openPresentation(t, c) {
       </div>
       <div class="presentation-body">
         ${s.media.length ? `<div class="presentation-media">${s.media.map((mm) =>
-          mediaHtml(mm, (c.titolo || "") + " fase " + (idx + 1), "presentation-item", true)).join("")}</div>` : ""}
+          mediaHtml(mm, (c.titolo || "") + " fase " + (idx + 1), "presentation-item", true, true)).join("")}</div>` : ""}
         <p class="presentation-text">${escapeHtml(s.testo || "")}</p>
       </div>
       <div class="presentation-nav">
@@ -3245,7 +3258,11 @@ function showLbImage(i) {
   if (!lb.group.length) return;
   lb.index = (i + lb.group.length) % lb.group.length;
   const item = lb.group[lb.index];
-  $("lightbox-img").src = safeUrl(item.src);
+  const lbImg = $("lightbox-img");
+  if (/\.supabase\.co\//.test(item.src || "")) lbImg.crossOrigin = "anonymous";
+  else lbImg.removeAttribute("crossorigin");
+  lbImg.decoding = "async";
+  lbImg.src = safeUrl(item.src);
   $("lightbox-counter").textContent =
     lb.group.length > 1 ? (lb.index + 1) + " / " + lb.group.length : "";
   $("lightbox-prev").classList.toggle("hidden", lb.group.length < 2);
@@ -3881,6 +3898,42 @@ function mediaMime(file) {
     webm:"video/webm", heic:"image/heic", heif:"image/heif",
     jpg:"image/jpeg", jpeg:"image/jpeg", png:"image/png" }[ext] ||
     "application/octet-stream";
+}
+/* Anteprima leggera da affiancare all'originale (che resta intatto):
+   lato lungo ~800px, WebP q0.82 (JPEG su Safari vecchi). Solo per
+   liste/carte/carousel/anteprime: lightbox, palco, download e stampa
+   usano sempre l'originale. Se la foto è già piccola o la generazione
+   fallisce, niente thumb: si mostra l'originale, upload mai bloccato. */
+const THUMB_MAX_EDGE = 800;
+async function makeThumbFile(file) {
+  try {
+    if (mediaKind(file) !== "image" || file.type === "image/gif" ||
+        file.type === "image/svg+xml") return null;
+    const bmp = await decodeImage(file);
+    const edge = Math.max(bmp.width, bmp.height);
+    if (edge <= THUMB_MAX_EDGE && file.size <= 200 * 1024) { bmp.close?.(); return null; }
+    const scale = Math.min(1, THUMB_MAX_EDGE / edge);
+    const w = Math.max(1, Math.round(bmp.width * scale));
+    const h = Math.max(1, Math.round(bmp.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w; canvas.height = h;
+    canvas.getContext("2d").drawImage(bmp, 0, 0, w, h);
+    bmp.close?.();
+    let blob = await canvasToBlob(canvas, "image/webp", 0.82);
+    let type = "image/webp", ext = ".webp";
+    if (!blob) { /* Safari vecchi: JPEG su fondo bianco */
+      const flat = document.createElement("canvas");
+      flat.width = w; flat.height = h;
+      const fctx = flat.getContext("2d");
+      fctx.fillStyle = "#ffffff"; fctx.fillRect(0, 0, w, h);
+      fctx.drawImage(canvas, 0, 0);
+      blob = await canvasToBlob(flat, "image/jpeg", 0.82);
+      type = "image/jpeg"; ext = ".jpg";
+    }
+    if (!blob || blob.size >= file.size) return null;
+    const base = (file.name || "foto").replace(/\.[^.]+$/, "") || "foto";
+    return new File([blob], base + "-thumb" + ext, { type });
+  } catch (_) { return null; }
 }
 const prepareCache = new WeakMap();
 async function prepareImage(file) {
@@ -5020,8 +5073,23 @@ async function uploadMediaOnce(file, onProgress, preview) {
     token = await authToken();
     await send(token);
   }
-  return { tipo: isVideo ? "video" : "image", nome: file.name,
+  const media = { tipo: isVideo ? "video" : "image", nome: file.name,
            src: SUPABASE_URL + "/storage/v1/object/public/media/" + path };
+  /* Anteprima leggera in più (foto): se fallisce, resta l'originale
+     e l'upload è comunque riuscito. Mai bloccante, mai al posto
+     dell'originale: la qualità piena resta in src. */
+  if (!isVideo && !preview?.cancelled) {
+    try {
+      const thumbFile = await makeThumbFile(processed);
+      if (thumbFile && !preview?.cancelled) {
+        const thumbPath = path.replace(/\.[^/.]+$/, "") + "-thumb" +
+          (thumbFile.type === "image/webp" ? ".webp" : ".jpg");
+        await uploadRest(thumbFile, thumbPath, token, null, null);
+        media.thumb = SUPABASE_URL + "/storage/v1/object/public/media/" + thumbPath;
+      }
+    } catch (_) { /* niente anteprima: si mostra l'originale */ }
+  }
+  return media;
 }
 async function uploadMedia(file, onProgress, existingPreview, opts) {
   const preview = existingPreview || createUploadPreview(file);
@@ -5551,7 +5619,7 @@ function openTutorialEditor(id, restoredContent) {
           ? `<div class="cover-pick-grid">${photos.map((p, i) => `
               <button type="button" class="cover-pick-btn${normalizeMedia(c.copertina).src === p.media.src ? " selected" : ""}"
                 data-cover-photo="${i}" title="Usa come copertina">
-                <img src="${escapeHtml(safeUrl(p.media.src))}" alt="" loading="lazy" decoding="async" />
+                <img src="${escapeHtml(safeUrl(thumbSrc(p.media)))}"${corsAttr(thumbSrc(p.media))}${thumbFallback(p.media)} alt="" loading="lazy" decoding="async" fetchpriority="low" />
                 <span>${icon("image")} ${escapeHtml(p.label)}</span></button>`).join("")}</div>`
           : `<p class="muted small">Nessuna foto nelle fasi. Aggiungi prima una foto a una fase, oppure usa «Nuova foto».</p>`);
       panel.querySelectorAll("[data-cover-photo]").forEach((btn) => {
@@ -5720,7 +5788,7 @@ function openTutorialEditor(id, restoredContent) {
               <span class="step-media-cell">
                 ${m.tipo === "video"
                   ? `<video class="thumb thumb-video" src="${escapeHtml(safeUrl(m.src))}" controls preload="metadata" muted playsinline title="Anteprima video"></video>`
-                  : `<img class="thumb" src="${escapeHtml(safeUrl(m.src))}" alt="" loading="lazy" decoding="async" />`}
+                  : `<img class="thumb" src="${escapeHtml(safeUrl(thumbSrc(m)))}"${corsAttr(thumbSrc(m))}${thumbFallback(m)} alt="" loading="lazy" decoding="async" fetchpriority="low" />`}
                 <small class="media-caption">${icon(m.tipo === "video" ? "video" : "image")} ${k + 1}${m.nome ? " · " + escapeHtml(m.nome) : ""}</small>
                 <span class="step-media-actions">
                   <button type="button" class="icon-btn icon-btn-sm" data-media-left="${k}" ${k === 0 ? "disabled" : ""} title="Sposta prima" aria-label="Sposta media prima">${iconBtn("chevLeft", "Prima")}</button>
@@ -6530,6 +6598,7 @@ function mediaCaption(media) {
 function newMediaBlock(media) {
   const blk = emptyBlock(media.tipo === "video" ? "video" : "immagine");
   blk.contenuto.src = media.src;
+  blk.contenuto.thumb = media.thumb || "";
   blk.contenuto.titolo = "";
   blk.contenuto.didascalia = mediaCaption(media);
   return blk;
@@ -6551,7 +6620,7 @@ function insertMediaBlocks(medias, afterBlk) {
       const gal = emptyBlock("galleria");
       gal.contenuto.titolo = "Galleria";
       gal.contenuto.immagini = run.map((m) =>
-        ({ src: m.src, tipo: "image", didascalia: mediaCaption(m) }));
+        ({ src: m.src, thumb: m.thumb || "", tipo: "image", didascalia: mediaCaption(m) }));
       created.push(gal);
     } else created.push(newMediaBlock(run[0]));
   }
@@ -6572,7 +6641,7 @@ function applyMediasToBlock(blk, medias) {
     mutateDraft(() => {
       blk.contenuto.immagini = blk.contenuto.immagini || [];
       for (const m of medias) {
-        blk.contenuto.immagini.push({ src: m.src, tipo: m.tipo, didascalia: mediaCaption(m) });
+        blk.contenuto.immagini.push({ src: m.src, thumb: m.thumb || "", tipo: m.tipo, didascalia: mediaCaption(m) });
       }
       state.selectedBlockId = blk.id;
     });
@@ -6582,6 +6651,7 @@ function applyMediasToBlock(blk, medias) {
     mutateDraft(() => {
       const [first, ...rest] = medias;
       blk.contenuto.src = first.src;
+      blk.contenuto.thumb = first.thumb || "";
       blk.tipo = first.tipo === "video" ? "video" : "immagine";
       if (!blk.contenuto.didascalia) blk.contenuto.didascalia = mediaCaption(first);
       state.selectedBlockId = blk.id;
@@ -6955,7 +7025,7 @@ function renderCarouselAdmin(body, cfg) {
       row.innerHTML = `
         ${item.tipo === "video"
           ? `<video class="carousel-admin-thumb" src="${escapeHtml(safeUrl(item.src))}" controls muted preload="metadata" playsinline title="Anteprima video"></video>`
-          : `<img class="carousel-admin-thumb" src="${escapeHtml(safeUrl(item.src))}" alt="" loading="lazy" decoding="async" fetchpriority="low" />`}
+          : `<img class="carousel-admin-thumb" src="${escapeHtml(safeUrl(thumbSrc(item)))}"${corsAttr(thumbSrc(item))}${thumbFallback(item)} alt="" loading="lazy" decoding="async" fetchpriority="low" />`}
         <span class="carousel-admin-fields">
           <small class="media-caption">${icon("check")} Caricato ✓${item.nome ? " · " + escapeHtml(item.nome) : ""}</small>
           <input type="text" data-car-titolo value="${escapeHtml(item.titolo || "")}"
@@ -7005,7 +7075,7 @@ function renderCarouselAdmin(body, cfg) {
       if (!medias.length) return;
       mutateDraft(() => {
         for (const m of medias) {
-          cfg.carosello.push({ id: uid("car"), src: m.src, tipo: m.tipo, nome: m.nome || "",
+          cfg.carosello.push({ id: uid("car"), src: m.src, thumb: m.thumb || "", tipo: m.tipo, nome: m.nome || "",
             titolo: mediaCaption(m), testo: "" });
         }
       });
