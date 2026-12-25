@@ -123,7 +123,7 @@ body.edit-bar-open .toast-stack{
   border-bottom:1px solid var(--line)}
 .header-inner{width:100%;max-width:1240px;margin:0 auto;display:grid;
   grid-template-columns:minmax(0,1fr);
-  grid-template-areas:"brand" "tools" "filters";row-gap:10px}
+  grid-template-areas:"brand" "tools";row-gap:10px}
 .brand{grid-area:brand;display:flex;align-items:center;gap:12px;min-width:0}
 .brand-logo{flex:0 0 auto;display:block;height:34px;width:49px;min-width:49px;
   object-fit:contain;background:#fff;border-radius:8px;padding:2px 4px}
@@ -155,12 +155,12 @@ body.edit-bar-open .toast-stack{
 .header-tools{grid-area:tools;position:relative;display:flex;align-items:center;
   gap:10px;width:100%;min-width:0}
 .search-wrap{position:relative;display:flex;align-items:center;
-  flex:1 1 220px;min-width:140px;max-width:520px}
+  flex:1 1 220px;min-width:140px;max-width:520px;margin-right:auto}
 .search-wrap>.ic{position:absolute;left:12px;width:17px;height:17px;
   color:var(--muted);pointer-events:none}
 .site-header .search-wrap input{width:100%;min-width:0;height:56px;
   padding:0 14px 0 38px;border-radius:16px;font-size:.95rem}
-.site-header #category-filter{flex:0 1 180px;min-width:130px;height:56px;
+.works-filter-tools #category-filter{flex:0 1 180px;min-width:130px;height:56px;
   border-radius:16px;font-size:.9rem}
 .site-header .icon-btn{flex:0 0 auto;flex-direction:column;gap:2px;
   min-width:62px;height:56px;padding:6px 8px;border-radius:16px;
@@ -170,7 +170,6 @@ body.edit-bar-open .toast-stack{
 .site-header .icon-btn:hover:not(:disabled){background:var(--alt)}
 .site-header .icon-btn.active,.site-header .icon-btn-accent{background:var(--secondary);color:#111}
 .site-header .undo-redo.has-history{background:var(--secondary);color:#111}
-.site-header #filter-toggle{margin-left:auto}
 .site-header .btn-auth{flex:0 0 auto;flex-direction:column;gap:2px;
   min-width:72px;max-width:124px;min-height:56px;padding:6px 12px;border-radius:16px}
 .site-header .btn-auth .ic{width:20px;height:20px}
