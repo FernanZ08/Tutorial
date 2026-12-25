@@ -110,6 +110,8 @@ const ICON_PATHS = {
   shareIos: '<path d="M12 15V4M8 7.5 12 3.5l4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/>',
   refresh: '<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3v4h-4"/>',
   dots: '<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>',
+  monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 21h8"/>',
+  question: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5A2.5 2.5 0 1 1 12 12.5V14"/><path d="M12 17.5v.01"/>',
   none: '<circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/>'
 };
 const BLOCK_ICONS = {
@@ -392,47 +394,7 @@ function defaultSiteConfig() {
   cfg.pagine.forEach((p) => ensureLayers(p));
   return cfg;
 }
-function demoTutorials() {
-  const img1 = artSvg("#fffdf8", "#e62e2d", "#ffd400", "GESSO // MODULO BAUHAUS", "tri");
-  const img2 = artSvg("#eae1c8", "#1d4ed8", "#ffd400", "FILO // TENSIONE SPAZIALE", "arch");
-  const img3 = artSvg("#ffd400", "#e62e2d", "#1d4ed8", "TERRACOTTA // RILIEVO", "blocks");
-  const mk = (id, categoria, titolo, descrizione, img, autore, evidenza, passi, meta) => ({
-    id, author_id: null, stato: "approvato", nota: null, in_evidenza: evidenza,
-    bozza: null,
-    pubblico: { titolo, descrizione, categoria,
-      firma: autore === "Anonimo" ? "anonimo" : "completo", autore,
-      copertina: { tipo: "image", src: img }, nota_esposizione: "Sala A",
-      ...(meta || {}),
-      passi: passi.map((t) => ({ testo: t, media: [{ tipo: "image", src: img }] })) },
-    likes_count: 0, comments_count: 0, bookmarks_count: 0, aggiornato: null
-  });
-  return [
-    mk("demo-gesso", "gesso", "Calco geometrico modulare in gesso",
-      "Modulo scultoreo geometrico con cassaforma smontabile, colata in gesso alabastrino e rifinitura a secco.",
-      img1, "Studio", true,
-      ["Prepara la base piana e monta i pannelli perimetrali sigillando gli angoli con plastilina.",
-       "Versa il gesso miscelato lentamente lungo una parete per evitare bolle, poi sforma dopo l'indurimento."],
-      { difficolta: "principiante", tempo_minuti: 90, materiali: ["Gesso alabastrino", "Plastilina", "Pannelli in legno"],
-        tecniche: ["Calco", "Cassaforma"], classe: "3A Arti Figurative", anno_scolastico: currentSchoolYear(),
-        sicurezza: "Usa guanti e mascherina quando mescoli la polvere di gesso; non versare gesso liquido nel lavandino." }),
-    mk("demo-filo", "filo", "Armatura lineare in filo di ferro & equilibrio",
-      "Costruzione tridimensionale in filo metallico: volumi negativi, ombra proiettata e baricentro.",
-      img2, "Studio", true,
-      ["Ancora il perno verticale su una base pesante e imposta gli assi principali nello spazio.",
-       "Collega i nodi con filo sottile di legatura mantenendo rigida la geometria."],
-      { difficolta: "intermedio", tempo_minuti: 150, materiali: ["Filo di ferro", "Base in legno"],
-        tecniche: ["Armatura", "Legatura"], classe: "4B Scenografia", anno_scolastico: currentSchoolYear(),
-        sicurezza: "Piega le punte del filo verso l'interno e usa guanti spessi con le tronchesi." }),
-    mk("demo-terracotta", "terracotta", "Rilievo scavato in terracotta refrattaria",
-      "Lastra d'argilla incisa e scavata, con contrasti netti tra piani rialzati e cavità.",
-      img3, "Anonimo", false,
-      ["Spiana la lastra a spessore costante e traccia le geometrie principali."],
-      { difficolta: "avanzato", tempo_minuti: 240, materiali: ["Argilla refrattaria", "Mirette"],
-        tecniche: ["Rilievo", "Incisione"], classe: "5A Arti Figurative", anno_scolastico: currentSchoolYear(),
-        sicurezza: "Solo il docente carica il forno; lascia raffreddare completamente prima di aprire." })
-  ];
-}
-
+/* Opere di esempio rimosse: offline si mostra solo la copia vera in cache. */
 const state = {
   sb: null, demo: !CONFIGURED, configError: "", accessToken: null,
   user: null, profile: null,
@@ -444,7 +406,8 @@ const state = {
   pageId: null, selectedBlockId: null, undoStack: [], redoStack: [],
   tutorials: [], myLikes: new Set(), myBookmarks: new Set(),
   notifications: [], users: [], versions: [], logs: [],
-  drawerId: null, lockTimer: null, otherLock: null
+  drawerId: null, drawerPushed: false, offline: false, cachedAt: null,
+  lockTimer: null, otherLock: null
 };
 const isApproved = () => Boolean(state.profile?.approvato);
 const isReviewer = () => isApproved() && state.profile.ruolo === "revisore";
@@ -534,7 +497,8 @@ async function init() {
     state.demo = true; state.configError = "Libreria Supabase non caricata.";
   }
   if (state.demo) {
-    state.tutorials = demoTutorials();
+    state.offline = true;
+    if (!state.tutorials.length) loadCachedPublished();
     showConfigBanner();
   } else {
     await loadAll();
@@ -552,14 +516,52 @@ async function init() {
   renderAll();
   routeFromHash();
   window.addEventListener("hashchange", routeFromHash);
+  window.addEventListener("popstate", routeFromHash);
+}
+/* Offline onesto: niente opere finte. L'ultima lista pubblicata vista
+   su questo dispositivo resta in cache (sola lettura); senza cache si
+   mostra uno stato vuoto chiaro. Il dettaglio tecnico (config/schema)
+   lo vedono solo revisori/super, non gli studenti. */
+const PUBLISHED_CACHE_KEY = "sl-published-cache-v1";
+function cachePublished() {
+  try {
+    const items = state.tutorials.filter((t) => t.pubblico).map((t) => ({
+      id: t.id, pubblico: t.pubblico, in_evidenza: !!t.in_evidenza,
+      aggiornato: t.aggiornato || null,
+      likes_count: t.likes_count || 0, comments_count: t.comments_count || 0,
+      bookmarks_count: t.bookmarks_count || 0 }));
+    if (items.length) localStorage.setItem(PUBLISHED_CACHE_KEY,
+      JSON.stringify({ savedAt: Date.now(), items }));
+  } catch (_) { /* storage pieno: la copia offline semplicemente manca */ }
+}
+function loadCachedPublished() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PUBLISHED_CACHE_KEY) || "null");
+    if (!raw?.items?.length) return false;
+    state.cachedAt = raw.savedAt || null;
+    state.tutorials = raw.items.map((t) => ({ ...t, author_id: null,
+      bozza: null, stato: "approvato", nota: null }));
+    return true;
+  } catch (_) { return false; }
 }
 function showConfigBanner() {
   const b = $("config-banner");
   b.classList.remove("hidden");
-  b.textContent = "Modalità dimostrativa: Supabase non raggiungibile o non configurato" +
-    (state.configError ? " (" + state.configError + ")" : "") +
-    ". Stai vedendo contenuti di esempio in sola lettura; configura URL e publishable key in app.js ed esegui supabase/schema.sql per attivare account e pubblicazione.";
+  const admin = canModerate() || isSuper();
+  const when = state.cachedAt
+    ? " Ultima copia salvata: " + new Date(state.cachedAt).toLocaleString("it-IT") + "." : "";
+  const msg = admin
+    ? "Connessione a Supabase non riuscita" +
+      (state.configError ? " (" + state.configError + ")" : "") +
+      ". Controlla rete, URL/publishable key in app.js e supabase/schema.sql." + when
+    : state.tutorials.length
+      ? "Connessione non disponibile: stai vedendo l'ultima copia salvata su questo dispositivo, in sola lettura." + when + " Riprova più tardi per i contenuti aggiornati."
+      : "Connessione non disponibile e nessuna copia salvata su questo dispositivo. Riprova più tardi.";
+  b.innerHTML = `<span>${escapeHtml(msg)}</span>
+    <button type="button" class="btn btn-sm btn-alt" data-retry-conn>${icon("refresh")}<span>Riprova</span></button>`;
+  b.querySelector("[data-retry-conn]").onclick = () => location.reload();
 }
+function hideConfigBanner() { $("config-banner")?.classList.add("hidden"); }
 /* Cache locale (solo per rendere subito; il server resta la fonte vera):
    config del sito e profilo dell'ultimo utente su questo dispositivo. */
 function applyCachedSiteConfig() {
@@ -641,12 +643,14 @@ async function doLoadAll(sessionHint) {
     }
     if (pubsRes.error) throw pubsRes.error;
     applyTutorials(pubsRes.data, statsRes.data, mineRes.data);
+    state.offline = false; state.demo = false; hideConfigBanner();
+    cachePublished();
     await personalP;
   } catch (e) {
     console.warn("Caricamento Supabase fallito:", e);
-    state.demo = true;
+    state.demo = true; state.offline = true;
     state.configError = e.message || "richiesta fallita (schema non ancora eseguito?)";
-    if (!state.tutorials.length) state.tutorials = demoTutorials();
+    if (!state.tutorials.length) loadCachedPublished();
     showConfigBanner();
   }
 }
@@ -842,9 +846,12 @@ function layoutHeader() {
   } else {
     /* Ripristina le posizioni desktop/tablet. */
     const more = $("more-btn");
-    const edit = $("edit-btn"), studio = $("studio-btn");
+    const edit = $("edit-btn"), studio = $("studio-btn"), review = $("review-btn");
     if (edit && more) tools.insertBefore(edit, more);
     if (studio && more) tools.insertBefore(studio, more);
+    /* Revisione con badge in attesa sempre in barra su tablet/desktop:
+       il docente vede la coda senza aprire Altro. */
+    if (review && more) tools.insertBefore(review, more);
     /* Installa app resta sempre nel menu Altro: non occupa la barra. */
   }
   if (!first) setMoreMenu(false);
@@ -987,6 +994,8 @@ function bindChrome() {
       const el = $("filter-" + key); if (el) el.value = "";
     }
     $("search-input").value = ""; $("category-filter").value = "tutte";
+    const sf = $("status-filter"); if (sf) sf.value = "tutti";
+    const mf = $("mine-filter"); if (mf) mf.checked = false;
     animateFilterChange(); renderChromeButtons();
   });
   document.querySelectorAll("[data-bottom-tab]").forEach((b) =>
@@ -1000,8 +1009,17 @@ function bindChrome() {
   $("brand-home")?.addEventListener("click", goHome);
   $("auth-btn").addEventListener("click", () => state.user ? openAccount() : openAuth());
   $("new-tutorial-btn").addEventListener("click", () => {
-    if (!state.user) { toast("Accedi o registrati per creare un tutorial."); openAuth(); }
-    else if (!isApproved()) toast("Account in attesa di approvazione: potrai creare tutorial dopo l'approvazione.");
+    if (!state.user) openAuth("register", true);
+    else if (!isApproved()) {
+      const { body } = openModal("Account in attesa", "blue", true);
+      body.innerHTML = `<p>Il tuo account è registrato ma non ancora approvato.</p>
+        <ol class="steps-list">
+          <li><strong>Registrazione</strong> — fatta ✓</li>
+          <li><strong>Conferma email</strong> — controlla la posta e tocca il link</li>
+          <li><strong>Approvazione</strong> — l'amministratore approva da Utenti; poi potrai pubblicare</li>
+        </ol>
+        <p class="muted small">Intanto puoi consultare opere e tutorial pubblicati.</p>`;
+    }
     else openTutorialEditor(null);
   });
   $("review-btn").addEventListener("click", openReviewQueue);
@@ -1043,7 +1061,7 @@ function bindChrome() {
       else if (k === "z") { e.preventDefault(); performUndo(); }
       else if (k === "y") { e.preventDefault(); performRedo(); }
     }
-    if (e.key === "Escape") { closeDrawer(); closeLightbox(); }
+    if (e.key === "Escape" && !document.querySelector(".presentation")) { closeDrawer(); closeLightbox(); }
     /* Frecce: sposta il blocco selezionato (griglia 24px); Alt+↑/↓: livello. */
     if (state.editing && state.selectedBlockId &&
         ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key) &&
@@ -1450,8 +1468,30 @@ function renderEditBanner() {
   b.appendChild(row);
   updateUndoButtons();
 }
+function foldText(s) {
+  return String(s || "").toLowerCase().normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "").replace(/['’]/g, " ");
+}
+function editDistAtMost1(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, edits = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++edits > 1) return false;
+    if (a.length > b.length) i++;
+    else if (b.length > a.length) j++;
+    else { i++; j++; }
+  }
+  return edits + (a.length - i) + (b.length - j) <= 1;
+}
+function searchMatches(hay, query) {
+  const words = foldText(hay).split(/[^a-z0-9]+/).filter(Boolean);
+  return foldText(query).split(/\s+/).filter(Boolean).every((tok) =>
+    words.some((w) => w.includes(tok) ||
+      (tok.length >= 5 && editDistAtMost1(w, tok))));
+}
 function filteredTutorials(onlyFeatured) {
-  const q = ($("search-input").value || "").trim().toLowerCase();
+  const q = ($("search-input").value || "").trim();
   const cat = $("category-filter").value || "tutte";
   const st = canModerate() ? ($("status-filter").value || "tutti") : "tutti";
   const mine = isApproved() && $("mine-filter").checked;
@@ -1475,8 +1515,8 @@ function filteredTutorials(onlyFeatured) {
     const hay = [c.titolo, c.descrizione, c.categoria, c.autore,
       m.classe, m.anno, DIFFICULTIES[m.difficolta] || "",
       ...m.materiali, ...m.tecniche,
-      ...(c.passi || []).map((s) => s.testo)].join(" ").toLowerCase();
-    return hay.includes(q);
+      ...(c.passi || []).map((s) => s.testo)].join(" ");
+    return searchMatches(hay, q);
   }).sort((a, b) => {
     if (state.sort === "titolo") {
       return String(contentOf(a).titolo || "").localeCompare(
@@ -1547,8 +1587,8 @@ function metaChips(c) {
   const chips = [];
   if (m.difficolta) chips.push(`<span class="tag tag-blue">${escapeHtml(DIFFICULTIES[m.difficolta])}</span>`);
   if (m.tempo_minuti) chips.push(`<span class="tag">⏱ ${escapeHtml(formatTempo(m.tempo_minuti))}</span>`);
-  if (m.classe) chips.push(`<span class="tag">Classe ${escapeHtml(m.classe)}</span>`);
-  if (m.anno) chips.push(`<span class="tag">${escapeHtml(m.anno)}</span>`);
+  /* Card snella: categoria + difficoltà + tempo, niente altro.
+     Classe/anno/materiali/tecniche restano nel dettaglio. */
   return chips.join("");
 }
 /* Scheda informazioni unificata del dettaglio (per docenti/revisione):
@@ -1596,9 +1636,7 @@ function workCard(t) {
       <h3 data-open>${escapeHtml(c.titolo || "Senza titolo")}</h3>
       <p class="work-desc">${escapeHtml(c.descrizione || "")}</p>
       ${chips ? `<div class="row">${chips}</div>` : ""}
-      ${(m.materiali.length || m.tecniche.length)
-        ? `<div class="row">${[...m.materiali.slice(0, 2), ...m.tecniche.slice(0, 2)]
-            .map((x) => `<span class="tag">${escapeHtml(x)}</span>`).join("")}</div>` : ""}
+
       ${progress.size && totalSteps
         ? `<div class="progress-wrap"><div class="row between mono small">
             <span>Progresso</span><span>${Math.min(progress.size, totalSteps)}/${totalSteps} fasi</span></div>
@@ -2029,6 +2067,12 @@ function renderBlocks() {
   ensureLayers(page);
   if (page.id === activeConfig().pagine[0]?.id) {
     canvas.appendChild(renderHeroCarousel()); /* carosello sempre in home */
+    const vai = document.createElement("div");
+    vai.className = "vai-tutorial-bar no-print";
+    vai.innerHTML = `<button type="button" class="btn btn-yellow vai-tutorial-btn">
+      ${icon("grid")}<span>Vai ai tutorial</span>${icon("chevDown")}</button>`;
+    vai.querySelector("button").onclick = goToWorksPage;
+    canvas.appendChild(vai);
     const hasEventsBlock = (page.blocchi || []).some((b) => b.tipo === "eventi");
     if (!hasEventsBlock && sortedEvents().length) {
       const sec = document.createElement("section");
@@ -2219,11 +2263,35 @@ function renderBlockContent(sec, blk) {
     if (state.loading) {
       sec.appendChild(skeletonCards(6));
     } else if (!works.length) {
-      sec.insertAdjacentHTML("beforeend", `<div class="empty">${state.onlyLikes
+      const empty = document.createElement("div");
+      empty.className = "empty empty-cta";
+      const msg = state.offline && !state.tutorials.length
+        ? "Connessione non disponibile e nessuna copia salvata su questo dispositivo."
+        : state.onlyLikes
         ? "Nessuna opera con Like: apri un'opera e tocca Like."
         : state.onlyBookmarks
         ? "Nessuna opera salvata: apri un'opera e tocca Salva."
-        : "Nessuna opera corrisponde ai filtri."}</div>`);
+        : "Nessuna opera corrisponde ai filtri.";
+      empty.innerHTML = `<p>${escapeHtml(msg)}</p>
+        <span class="row" style="justify-content:center">
+        ${state.offline && !state.tutorials.length
+          ? `<button type="button" class="btn btn-yellow" data-empty-retry>${icon("refresh")}<span>Riprova</span></button>`
+          : state.onlyLikes || state.onlyBookmarks
+          ? `<button type="button" class="btn btn-yellow" data-empty-all>${icon("grid")}<span>Vedi tutte</span></button>`
+          : `<button type="button" class="btn btn-yellow" data-empty-reset>${icon("refresh")}<span>Azzera filtri</span></button>
+             <button type="button" class="btn btn-alt" data-empty-new>${icon("plus")}<span>Nuovo tutorial</span></button>`}
+        </span>`;
+      sec.appendChild(empty);
+      empty.querySelector("[data-empty-retry]")?.addEventListener("click", () => location.reload());
+      empty.querySelector("[data-empty-all]")?.addEventListener("click", () => {
+        state.onlyLikes = false; state.onlyBookmarks = false;
+        animateFilterChange(); renderChromeButtons();
+      });
+      empty.querySelector("[data-empty-reset]")?.addEventListener("click", () => {
+        $("filter-reset")?.click();
+      });
+      empty.querySelector("[data-empty-new]")?.addEventListener("click", () =>
+        $("new-tutorial-btn")?.click());
     } else {
       const grid = document.createElement("div");
       grid.className = "works-grid";
@@ -2318,18 +2386,50 @@ function renderBlockContent(sec, blk) {
 }
 
 /* ================= Dettaglio, commenti, esposizione, QR ================= */
-function openDrawer(id) {
+function openDrawer(id, fromRoute) {
   const t = state.tutorials.find((x) => x.id === id);
   if (!t) return;
   state.drawerId = id;
+  /* Link condivisibile per opera: #opera=<id>. pushState = il tasto
+     Indietro del browser torna alla lista, non esce dal sito. */
+  if (!fromRoute && t.pubblico && location.hash !== "#opera=" + encodeURIComponent(id)) {
+    try { history.pushState(null, "", "#opera=" + encodeURIComponent(id));
+      state.drawerPushed = true; } catch (_) { /* file:// ecc. */ }
+  }
+  updateShareMeta(t);
   renderDrawer(t);
   loadComments(t);
 }
-function closeDrawer() {
+function closeDrawer(fromRoute) {
+  if (!fromRoute && /^#opera=/.test(location.hash)) {
+    if (state.drawerPushed) { state.drawerPushed = false; history.back(); return; }
+    try { history.replaceState(null, "", location.pathname + location.search); }
+    catch (_) { location.hash = ""; }
+  }
+  state.drawerPushed = false;
   state.drawerId = null;
   $("detail-drawer").classList.add("hidden");
   $("drawer-backdrop").classList.add("hidden");
   document.body.classList.remove("drawer-open");
+}
+function operaUrl(id) {
+  return location.href.split("#")[0] + "#opera=" + encodeURIComponent(id);
+}
+function updateShareMeta(t) {
+  const c = contentOf(t);
+  const cover = coverMedia(c);
+  const set = (sel, val) => { const el = document.querySelector(sel);
+    if (el && val) el.setAttribute("content", val); };
+  const title = (c.titolo || "Opera") + " · " + activeConfig().nome_sito;
+  set('meta[property="og:title"]', title);
+  set('meta[name="twitter:title"]', title);
+  set('meta[property="og:description"]', c.descrizione || "");
+  set('meta[name="twitter:description"]', c.descrizione || "");
+  if (cover.src && cover.tipo !== "video") {
+    set('meta[property="og:image"]', cover.src);
+    set('meta[name="twitter:image"]', cover.src);
+  }
+  set('meta[property="og:url"]', operaUrl(t.id));
 }
 function renderDrawer(t, previewContent) {
   const c = previewContent || contentOf(t);
@@ -2375,21 +2475,15 @@ function renderDrawer(t, previewContent) {
       </section>
       <aside class="detail-side">
       <div><h2>${escapeHtml(c.titolo || "Senza titolo")}</h2></div>
-      ${infoCardHtml(c, cat)}
-      ${(m.sicurezza || siteSafety) ? `<div class="safety-box" role="note">
-        <strong>${icon("shield")} Sicurezza</strong>
-        ${m.sicurezza ? `<p>${escapeHtml(m.sicurezza)}</p>` : ""}
-        ${siteSafety && siteSafety !== m.sicurezza ? `<p class="small">${escapeHtml(siteSafety)}</p>` : ""}
-      </div>` : ""}
       ${t.stato === "rifiutato" && t.nota && canEditTutorial(t)
         ? `<div class="warn">Motivo del rifiuto: ${escapeHtml(t.nota)}</div>` : ""}
-      <p class="drawer-desc">${escapeHtml(c.descrizione || "")}</p>
       <div class="drawer-actions">
         <button type="button" class="btn btn-sm ${liked ? "btn-primary" : "btn-alt"}" data-like data-like-for="${t.id}" title="Mi piace" aria-label="Mi piace">${icon("heart")}<span>${t.likes_count || 0}</span></button>
         <button type="button" class="btn btn-sm ${saved ? "btn-yellow" : "btn-alt"}" data-bookmark data-bookmark-for="${t.id}">${icon("bookmark")}<span>${saved ? "Salvato" : "Salva"}</span></button>
         <button type="button" class="icon-btn" data-print title="Stampa / PDF" aria-label="Stampa o PDF">${iconBtn("printer", "Stampa")}</button>
         <button type="button" class="btn btn-sm btn-blue" data-share>${icon("share")}<span>Condividi</span></button>
         <a class="btn btn-sm btn-green" data-whatsapp target="_blank" rel="noopener" title="Condividi su WhatsApp" aria-label="Condividi su WhatsApp">${icon("share")}<span>WhatsApp</span></a>
+        ${totalSteps ? `<button type="button" class="btn btn-sm btn-dark" data-present title="Modalità presentazione per la classe" aria-label="Presentazione in classe">${icon("monitor")}<span>Presenta</span></button>` : ""}
         ${hasPermesso("in_evidenza") ? `<button type="button" class="icon-btn ${t.in_evidenza ? "icon-btn-accent" : ""}" data-feature title="${t.in_evidenza ? "Rimuovi dall'evidenza" : "Metti in evidenza"}" aria-label="${t.in_evidenza ? "Rimuovi dall'evidenza" : "Metti in evidenza"}">${iconBtn("star", "Evidenza")}</button>` : ""}
       </div>
       <div class="row between">
@@ -2400,6 +2494,13 @@ function renderDrawer(t, previewContent) {
       ${totalSteps ? `<div class="progress-track"><div class="progress-bar" data-progress-bar
         style="width:${Math.round(doneSteps / totalSteps * 100)}%"></div></div>` : ""}
       <div data-steps></div>
+      ${c.descrizione ? `<p class="drawer-desc">${escapeHtml(c.descrizione)}</p>` : ""}
+      ${infoCardHtml(c, cat)}
+      ${(m.sicurezza || siteSafety) ? `<div class="safety-box" role="note">
+        <strong>${icon("shield")} Sicurezza</strong>
+        ${m.sicurezza ? `<p>${escapeHtml(m.sicurezza)}</p>` : ""}
+        ${siteSafety && siteSafety !== m.sicurezza ? `<p class="small">${escapeHtml(siteSafety)}</p>` : ""}
+      </div>` : ""}
       <div data-related></div>
       <h3 class="section-title">Commenti</h3>
       <div data-comments><p class="muted small">Caricamento…</p></div>
@@ -2489,7 +2590,9 @@ function renderDrawer(t, previewContent) {
         `<span class="step-media-wrap">${mediaHtml(m, (c.titolo || "") + " fase " + (i + 1), "step-media-item", k === 0)}
           <button type="button" class="media-download-btn" data-media-download="${k}"
             title="Scarica" aria-label="Scarica foto o video della fase ${i + 1}">${iconBtn("download", "Scarica")}</button>
-        </span>`).join("")}</div>` : ""}`;
+        </span>`).join("")}</div>` : ""}
+      <div class="row"><button type="button" class="btn btn-sm btn-alt step-question"
+        data-step-question>${icon("question")}<span>Domanda su questa fase</span></button></div>`;
     box.querySelector("[data-step-done]").onchange = (e) => {
       if (e.target.checked) progress.add(i); else progress.delete(i);
       saveProgress(t.id, progress);
@@ -2512,6 +2615,16 @@ function renderDrawer(t, previewContent) {
       const m = s.media[Number(b.dataset.mediaDownload)];
       if (m) downloadMedia(m.src, (c.titolo || "opera") + "-fase-" + (i + 1));
     });
+    box.querySelector("[data-step-question]").onclick = (e) => {
+      e.stopPropagation();
+      if (!t.pubblico) { toast("Le domande sono attive dopo la pubblicazione."); return; }
+      if (!requireApproved("fare una domanda")) return;
+      const input = drawer.querySelector("[data-comment-form] input");
+      if (!input) return;
+      input.value = "Fase " + (i + 1) + ": ";
+      input.scrollIntoView({ behavior: "smooth", block: "center" });
+      setTimeout(() => input.focus(), 350);
+    };
     box.onclick = (e) => {
       if (e.target.closest("button,input,label,a,video")) return;
       const first = s.media[0];
@@ -2523,6 +2636,22 @@ function renderDrawer(t, previewContent) {
     steps.appendChild(box);
   });
   selectStage(0);
+  const presentBtn = drawer.querySelector("[data-present]");
+  if (presentBtn) presentBtn.onclick = () => openPresentation(t, c);
+  /* Swipe orizzontale sul dettaglio: media/fase precedente-successiva. */
+  let swipeStart = null;
+  drawer.ontouchstart = (e) => {
+    if (e.target.closest("input,textarea,select,video,.detail-thumbs")) { swipeStart = null; return; }
+    const p = e.touches[0]; swipeStart = { x: p.clientX, y: p.clientY };
+  };
+  drawer.ontouchend = (e) => {
+    if (!swipeStart || stageMedia.length < 2) { swipeStart = null; return; }
+    const p = e.changedTouches[0];
+    const dx = p.clientX - swipeStart.x, dy = p.clientY - swipeStart.y;
+    swipeStart = null;
+    if (Math.abs(dx) > 70 && Math.abs(dy) < 50)
+      selectStage(stageIndex + (dx < 0 ? 1 : -1));
+  };
   const delBtn = drawer.querySelector("[data-delete]");
   if (delBtn) delBtn.onclick = () => deleteTutorial(t);
   drawer.querySelector("[data-close]").onclick = closeDrawer;
@@ -2575,6 +2704,63 @@ function renderDrawer(t, previewContent) {
     t.comments_count = (t.comments_count || 0) + 1;
     loadComments(t); renderBlocks();
   };
+}
+/* Modalità presentazione/classe: una fase per schermata, testo grande,
+   frecce/tasti/swipe per cambiare. Pensata per proiettore e LIM. */
+function openPresentation(t, c) {
+  const passi = contentSteps(c);
+  if (!passi.length) { toast("Nessuna fase da presentare."); return; }
+  document.querySelector(".presentation")?.remove();
+  const root = document.createElement("section");
+  root.className = "presentation";
+  root.setAttribute("role", "dialog");
+  root.setAttribute("aria-label", "Presentazione: " + (c.titolo || "opera"));
+  document.body.appendChild(root);
+  document.body.classList.add("presentation-open");
+  let idx = 0;
+  const render = () => {
+    const s = passi[idx];
+    root.innerHTML = `
+      <div class="presentation-head">
+        <span class="mono">${escapeHtml(c.titolo || "Opera")} · Fase ${idx + 1}/${passi.length}</span>
+        <button type="button" class="btn btn-dark" data-pres-close>${icon("x")}<span>Chiudi</span></button>
+      </div>
+      <div class="presentation-body">
+        ${s.media.length ? `<div class="presentation-media">${s.media.map((mm) =>
+          mediaHtml(mm, (c.titolo || "") + " fase " + (idx + 1), "presentation-item", true)).join("")}</div>` : ""}
+        <p class="presentation-text">${escapeHtml(s.testo || "")}</p>
+      </div>
+      <div class="presentation-nav">
+        <button type="button" class="btn btn-dark presentation-arrow" data-pres-prev ${idx === 0 ? "disabled" : ""}>${icon("chevLeft")}<span>Prima</span></button>
+        <span class="presentation-dots">${passi.map((_, k) =>
+          `<span class="${k === idx ? "on" : ""}"></span>`).join("")}</span>
+        <button type="button" class="btn btn-yellow presentation-arrow" data-pres-next ${idx === passi.length - 1 ? "disabled" : ""}><span>Dopo</span>${icon("chevRight")}</button>
+      </div>`;
+    root.querySelector("[data-pres-close]").onclick = close;
+    root.querySelector("[data-pres-prev]").onclick = () => { if (idx > 0) { idx--; render(); } };
+    root.querySelector("[data-pres-next]").onclick = () => { if (idx < passi.length - 1) { idx++; render(); } };
+  };
+  const onKey = (e) => {
+    if (e.key === "Escape") close();
+    else if (e.key === "ArrowRight" && idx < passi.length - 1) { idx++; render(); }
+    else if (e.key === "ArrowLeft" && idx > 0) { idx--; render(); }
+  };
+  let touchX = null;
+  root.addEventListener("touchstart", (e) => { touchX = e.touches[0].clientX; }, { passive: true });
+  root.addEventListener("touchend", (e) => {
+    if (touchX === null) return;
+    const dx = e.changedTouches[0].clientX - touchX; touchX = null;
+    if (dx < -60 && idx < passi.length - 1) { idx++; render(); }
+    else if (dx > 60 && idx > 0) { idx--; render(); }
+  }, { passive: true });
+  function close() {
+    document.removeEventListener("keydown", onKey);
+    document.body.classList.remove("presentation-open");
+    root.remove();
+  }
+  document.addEventListener("keydown", onKey);
+  render();
+  try { root.requestFullscreen?.().catch(() => {}); } catch (_) { /* niente fullscreen: va bene lo stesso */ }
 }
 function relatedTutorials(t, c) {
   const m = tutorialMeta(c);
@@ -2710,7 +2896,7 @@ async function loadComments(t) {
   const box = document.querySelector("#detail-drawer [data-comments]");
   if (!box) return;
   if (state.demo || !t.pubblico) {
-    box.innerHTML = `<p class="muted small">Nessun commento.</p>`; return;
+    box.innerHTML = `<p class="muted small">${state.offline ? "Commenti non disponibili senza connessione." : "Nessun commento."}</p>`; return;
   }
   const { data, error } = await state.sb.from("tutorial_comments")
     .select("*").eq("tutorial_id", t.id).order("creato", { ascending: true });
@@ -2740,7 +2926,7 @@ async function loadComments(t) {
   }
 }
 function requireApproved(action) {
-  if (state.demo) { toast("Modalità dimostrativa: configura Supabase per " + action + "."); return false; }
+  if (state.demo) { toast("Connessione non disponibile: impossibile " + action + " ora. Riprova più tardi."); return false; }
   if (!state.user) {
     toast("Accedi per " + action + ": serve un account approvato.");
     openAuth(); return false;
@@ -2877,7 +3063,7 @@ async function toggleFeatured(t) {
 }
 async function shareTutorial(t) {
   const c = contentOf(t);
-  const url = t.pubblico ? exhibitionUrl(t.id) : location.href.split("#")[0];
+  const url = t.pubblico ? operaUrl(t.id) : location.href.split("#")[0];
   const data = { title: c.titolo || activeConfig().nome_sito,
     text: (c.titolo || "Opera") + " · " + activeConfig().nome_sito, url };
   if (navigator.share) {
@@ -2893,7 +3079,7 @@ async function shareTutorial(t) {
 }
 function whatsappShareUrl(t) {
   const c = contentOf(t);
-  const url = t.pubblico ? exhibitionUrl(t.id) : location.href.split("#")[0];
+  const url = t.pubblico ? operaUrl(t.id) : location.href.split("#")[0];
   return "https://wa.me/?text=" + encodeURIComponent(
     (c.titolo || "Opera") + " · " + activeConfig().nome_sito + " " + url);
 }
@@ -2901,9 +3087,15 @@ function exhibitionUrl(id) {
   return location.href.split("#")[0] + "#esposizione=" + encodeURIComponent(id);
 }
 function routeFromHash() {
-  const m = location.hash.match(/^#esposizione=(.+)$/);
-  if (m) openExhibition(decodeURIComponent(m[1]));
-  else closeExhibition();
+  const exh = location.hash.match(/^#esposizione=(.+)$/);
+  const opera = location.hash.match(/^#opera=(.+)$/);
+  if (exh) { closeDrawer(true); openExhibition(decodeURIComponent(exh[1])); }
+  else if (opera) {
+    closeExhibition();
+    const id = decodeURIComponent(opera[1]);
+    if (state.drawerId !== id) openDrawer(id, true);
+    else if ($("detail-drawer").classList.contains("hidden")) openDrawer(id, true);
+  } else { closeExhibition(); if (state.drawerId) closeDrawer(true); }
 }
 function closeExhibition() {
   $("exhibition-view").classList.add("hidden");
@@ -3223,14 +3415,20 @@ function choiceDialog(message, choices) {
 }
 
 /* ================= Account ================= */
-function openAuth() {
+function openAuth(startMode, explainFlow) {
   if (state.demo) {
-    toast("Modalità dimostrativa: configura Supabase in app.js per accedere.");
+    toast("Connessione non disponibile: accesso impossibile ora. Riprova più tardi.");
     return;
   }
   const { body } = openModal("Account & accesso studio", "blue", true);
-  let mode = "login";
+  let mode = startMode === "register" ? "register" : "login";
   body.innerHTML = `
+    ${explainFlow ? `<div class="warn"><strong>Per pubblicare un tutorial:</strong>
+      <ol class="steps-list">
+        <li><strong>Registrati</strong> con email e password</li>
+        <li><strong>Conferma l'email</strong> dal link che ricevi</li>
+        <li><strong>Attendi l'approvazione</strong> dell'amministratore, poi tocca ＋ Nuovo</li>
+      </ol></div>` : ""}
     <div class="row">
       <button type="button" class="btn btn-sm btn-yellow" data-tab="login">Accedi</button>
       <button type="button" class="btn btn-sm btn-alt" data-tab="register">Registrati</button>
@@ -3254,12 +3452,13 @@ function openAuth() {
     </div>`;
   const tabs = body.querySelectorAll("[data-tab]");
   const submit = body.querySelector("[data-submit]");
-  tabs.forEach((tab) => tab.onclick = () => {
-    mode = tab.dataset.tab;
-    tabs.forEach((t) => t.className = "btn btn-sm " + (t === tab ? "btn-dark" : "btn-alt"));
+  const applyMode = () => {
+    tabs.forEach((t) => t.className = "btn btn-sm " + (t.dataset.tab === mode ? "btn-dark" : "btn-alt"));
     body.querySelector("[data-extra]").classList.toggle("hidden", mode !== "register");
     submit.textContent = mode === "register" ? "Registrati (in attesa)" : "Accedi";
-  });
+  };
+  tabs.forEach((tab) => tab.onclick = () => { mode = tab.dataset.tab; applyMode(); });
+  applyMode();
   submit.onclick = async () => {
     const email = body.querySelector("[data-email]").value.trim().toLowerCase();
     const password = body.querySelector("[data-pass]").value;
@@ -3461,12 +3660,78 @@ async function openUsers() {
     list.appendChild(row);
   }
 }
+function reviewDiffHtml(t) {
+  if (!t.pubblico) return `<p class="muted small">Nuova opera: nessuna versione online da confrontare.</p>`;
+  const a = t.pubblico, b = t.bozza || {};
+  const fmt = (v) => Array.isArray(v) ? v.join(", ") : String(v ?? "");
+  const fields = [["Titolo", a.titolo, b.titolo], ["Descrizione", a.descrizione, b.descrizione],
+    ["Categoria", CATEGORIES[a.categoria]?.label || a.categoria, CATEGORIES[b.categoria]?.label || b.categoria],
+    ["Materiali", asList(a.materiali), asList(b.materiali)],
+    ["Tecniche", asList(a.tecniche), asList(b.tecniche)],
+    ["Classe", a.classe, b.classe], ["Anno", a.anno_scolastico || a.anno, b.anno_scolastico || b.anno],
+    ["Difficoltà", DIFFICULTIES[a.difficolta] || a.difficolta, DIFFICULTIES[b.difficolta] || b.difficolta],
+    ["Tempo (min)", a.tempo_minuti, b.tempo_minuti],
+    ["Fasi", contentSteps(a).length, contentSteps(b).length],
+    ["Copertina", coverMedia(a).src ? "foto" : "—", coverMedia(b).src ? "foto" : "—"]];
+  const changed = fields.filter(([, x, y]) => fmt(x) !== fmt(y));
+  const stepTextsA = contentSteps(a).map((s) => s.testo).join("\n");
+  const stepTextsB = contentSteps(b).map((s) => s.testo).join("\n");
+  if (stepTextsA !== stepTextsB) changed.push(["Testi delle fasi", "versione online", "modificati"]);
+  if (!changed.length) return `<p class="muted small">Nessuna differenza nei campi principali rispetto alla versione online.</p>`;
+  return `<table class="diff-table"><thead><tr><th>Campo</th><th>Online</th><th>Nuova</th></tr></thead>
+    <tbody>${changed.map(([label, x, y]) => `<tr><td><strong>${escapeHtml(label)}</strong></td>
+      <td>${escapeHtml(fmt(x) || "—")}</td><td>${escapeHtml(fmt(y) || "—")}</td></tr>`).join("")}</tbody></table>`;
+}
+const REJECT_TEMPLATES = [
+  "Copertina/foto da migliorare: carica una foto più chiara dell'opera finita.",
+  "Fasi poco chiare o incomplete: aggiungi testo e foto per ogni passaggio.",
+  "Materiali e sicurezza mancanti: completa materiali e note di sicurezza.",
+  "Titolo/descrizione da sistemare: rendili più chiari e completi."];
 function openReviewQueue() {
   if (!canModerate()) return;
   const { body } = openModal("Coda di revisione", "");
   const waiting = state.tutorials.filter((t) => t.stato === "attesa");
   const rejected = state.tutorials.filter((t) => t.stato === "rifiutato");
-  const renderList = (title, items) => {
+  const approveOne = async (t) => {
+    const { error } = await state.sb.rpc("modera",
+      { tid: t.id, ok: true, motivo: null, contenuto: t.bozza });
+    if (error) throw error;
+  };
+  if (waiting.length) {
+    const bar = document.createElement("div");
+    bar.className = "row between review-batch-bar";
+    bar.innerHTML = `<label class="mono small"><input type="checkbox" data-select-all /> Seleziona tutte (${waiting.length})</label>
+      <button type="button" class="btn btn-sm btn-green" data-approve-selected disabled>✓ Approva selezionate (0)</button>`;
+    body.appendChild(bar);
+    const syncBatch = () => {
+      const n = body.querySelectorAll("[data-review-check]:checked").length;
+      const btn = bar.querySelector("[data-approve-selected]");
+      btn.disabled = !n;
+      btn.textContent = "✓ Approva selezionate (" + n + ")";
+    };
+    bar.querySelector("[data-select-all]").onchange = (e) => {
+      body.querySelectorAll("[data-review-check]").forEach((cb) => cb.checked = e.target.checked);
+      syncBatch();
+    };
+    bar.querySelector("[data-approve-selected]").onclick = async (e) => {
+      const ids = [...body.querySelectorAll("[data-review-check]:checked")]
+        .map((cb) => cb.dataset.reviewCheck);
+      const items = waiting.filter((t) => ids.includes(t.id));
+      if (!items.length) return;
+      if (!await confirmDialog("Approvare e pubblicare " + items.length + " opere selezionate?")) return;
+      e.currentTarget.disabled = true;
+      let ok = 0; const failed = [];
+      for (const t of items) {
+        try { await approveOne(t); ok++; }
+        catch (err) { failed.push((t.bozza?.titolo || t.id) + ": " + err.message); }
+      }
+      toast("Approvate " + ok + "/" + items.length + (failed.length ? " · Fallite: " + failed.join("; ") : ""));
+      await loadTutorials(); renderAll(); openReviewQueue();
+    };
+    bar._syncBatch = syncBatch;
+    body._syncBatch = syncBatch;
+  }
+  const renderList = (title, items, selectable) => {
     const h = document.createElement("h3");
     h.className = "section-title"; h.textContent = title + " (" + items.length + ")";
     body.appendChild(h);
@@ -3477,43 +3742,55 @@ function openReviewQueue() {
     for (const t of items) {
       const c = t.bozza || {};
       const row = document.createElement("div");
-      row.className = "list-item";
-      row.innerHTML = `<div style="flex:1;min-width:200px">
+      row.className = "list-item review-item";
+      row.innerHTML = `<div style="flex:1;min-width:220px">
+          ${selectable ? `<label class="mono small"><input type="checkbox" data-review-check="${escapeHtml(t.id)}" /> Seleziona</label>` : ""}
           <strong>${escapeHtml(c.titolo || "Senza titolo")}</strong>
           <div class="mono small muted">${escapeHtml(CATEGORIES[c.categoria]?.label || c.categoria || "")}
           ${t.pubblico ? " · modifica di opera già online" : " · nuova opera"}</div>
-          <div class="small">${escapeHtml(c.descrizione || "")}</div></div>
+          <div class="small">${escapeHtml(c.descrizione || "")}</div>
+          <details class="review-diff"><summary>Differenze con la versione online</summary>
+            ${reviewDiffHtml(t)}</details></div>
         <div class="row">
           <button type="button" class="btn btn-sm btn-alt" data-preview>Anteprima</button>
           <button type="button" class="btn btn-sm btn-yellow" data-edit>${icon("pencil")}<span>Modifica</span></button>
           <button type="button" class="btn btn-sm btn-green" data-approve>✓ Approva</button>
           <button type="button" class="btn btn-sm btn-primary" data-reject>↩ Rifiuta</button>
         </div>`;
+      row.querySelector("[data-review-check]")?.addEventListener("change", () => body._syncBatch?.());
       row.querySelector("[data-preview]").onclick = () => {
         closeModal(); state.drawerId = t.id; renderDrawer(t, t.bozza); loadComments(t);
       };
       row.querySelector("[data-edit]").onclick = () => { closeModal(); openTutorialEditor(t.id); };
       row.querySelector("[data-approve]").onclick = async () => {
-        const { error } = await state.sb.rpc("modera",
-          { tid: t.id, ok: true, motivo: null, contenuto: t.bozza });
-        if (error) return toast("Errore: " + error.message);
+        try { await approveOne(t); }
+        catch (error) { return toast("Errore: " + error.message); }
         toast("Approvato e pubblicato.");
         await loadTutorials(); renderAll(); openReviewQueue();
       };
       row.querySelector("[data-reject]").onclick = async () => {
-        const motivo = await confirmDialog("Motivo del rifiuto (facoltativo):", true, "Nota per l'autore…");
-        if (motivo === null) return;
+        const picked = await choiceDialog("Motivo del rifiuto (obbligatorio):", [
+          ...REJECT_TEMPLATES.map((label, i) => ({ label, value: i, cls: "btn-alt" })),
+          { label: "Altro: scrivi tu…", value: "altro", cls: "btn-yellow" }]);
+        if (picked === null || picked === undefined) return;
+        let motivo = picked === "altro" ? "" : REJECT_TEMPLATES[picked];
+        if (picked === "altro") {
+          motivo = await confirmDialog("Scrivi il motivo del rifiuto (obbligatorio):", true, "Nota per l'autore…");
+          if (motivo === null) return;
+          motivo = String(motivo || "").trim();
+          if (!motivo) { toast("Motivo obbligatorio: rifiuto annullato."); return; }
+        }
         const { error } = await state.sb.rpc("modera",
-          { tid: t.id, ok: false, motivo: motivo || null, contenuto: t.bozza });
+          { tid: t.id, ok: false, motivo, contenuto: t.bozza });
         if (error) return toast("Errore: " + error.message);
-        toast("Rifiutato; l'autore ha ricevuto una notifica.");
+        toast("Rifiutato; l'autore ha ricevuto una notifica con il motivo.");
         await loadTutorials(); renderAll(); openReviewQueue();
       };
       body.appendChild(row);
     }
   };
-  renderList("In attesa di revisione", waiting);
-  renderList("Rifiutati di recente", rejected);
+  renderList("In attesa di revisione", waiting, true);
+  renderList("Rifiutati di recente", rejected, false);
 }
 
 /* ================= Upload con progresso reale ================= */
@@ -5114,6 +5391,9 @@ function openTutorialEditor(id, restoredContent) {
         </div>
       </div>
     </details>
+    <p class="muted small checklist-hint">${icon("check")} Per inviare in revisione servono:
+      <strong>foto di copertina</strong> · <strong>almeno 2 fasi</strong> ·
+      <strong>materiali</strong> (in Altre opzioni). La bozza si salva sempre.</p>
     <p class="muted small" data-autosave-note>Bozza automatica <strong>solo su questo dispositivo</strong> (non è un backup cloud: altro dispositivo o cache svuotata = bozza persa). Max 50 MB per file; consigliato sotto 15 MB per non riempire lo spazio gratuito.</p>`;
   const foot = document.createElement("div");
   foot.className = "modal-foot";
@@ -5519,6 +5799,23 @@ function openTutorialEditor(id, restoredContent) {
       .map((s) => ({ testo: s.testo, media: normalizeMediaList(s.media) }))
       .filter((s) => s.testo.trim() || s.media.length);
     if (!c.passi.length) c.passi = [{ testo: "", media: [] }];
+    /* Porta di qualità per l'invio in revisione (la bozza resta libera):
+       copertina foto + almeno 2 fasi con contenuto + materiali. */
+    if (stato === "attesa") {
+      const missing = [];
+      const cov = normalizeMedia(c.copertina);
+      if (!cov.src || cov.tipo !== "image") missing.push("foto di copertina");
+      const realSteps = c.passi.filter((s) => s.testo.trim() || s.media.length);
+      if (realSteps.length < 2) missing.push("almeno 2 fasi (ora " + realSteps.length + ")");
+      if (!asList(c.materiali).length) missing.push("materiali (in Altre opzioni)");
+      if (missing.length) {
+        if (missing.some((x) => x.startsWith("materiali")))
+          body.querySelector(".more-options")?.setAttribute("open", "");
+        toast("Per inviare in revisione manca: " + missing.join(", ") + ". Puoi salvare come bozza.");
+        renderSteps();
+        return null;
+      }
+    }
     let res;
     if (draftTutorial.id) {
       res = await state.sb.from("tutorials")
@@ -6583,7 +6880,8 @@ async function openStudio(tab) {
   const tabs = document.createElement("div");
   tabs.className = "tabs";
   const tabDefs = [["sito", "Sito"], ["pagine", "Pagine & blocchi"], ["eventi", "Eventi"],
-    ["dati", "Dati"], ["versioni", "Versioni"], ["registro", "Registro"], ["backup", "Backup · Cestino"]];
+    ["dati", "Dati"], ["versioni", "Versioni"], ["registro", "Registro"], ["backup", "Backup · Cestino"],
+    ["passaggio", "Passaggio"]];
   for (const [key, label] of tabDefs) {
     const b = document.createElement("button");
     b.type = "button";
@@ -6607,6 +6905,7 @@ async function openStudio(tab) {
   else if (tab === "dati") renderStudioStats(body);
   else if (tab === "versioni") renderStudioVersions(body);
   else if (tab === "registro") renderStudioLogs(body);
+  else if (tab === "passaggio") renderStudioHandover(body);
   else renderStudioBackup(body);
 }
 /* Gestione foto carosello home (config.carosello, nella bozza del sito).
@@ -6890,8 +7189,8 @@ function collectReferencedMedia() {
   };
   for (const t of state.tutorials) { scan(t.pubblico); scan(t.bozza); }
   scan(activeConfig().carosello);
-  const list = [...urls];
-  return { total: list.length,
+  const list = [...urls].sort();
+  return { total: list.length, list,
     videos: list.filter((u) => /\.(mp4|mov|m4v|webm)(\?|$)/i.test(u)),
     photos: list.filter((u) => !/\.(mp4|mov|m4v|webm)(\?|$)/i.test(u)).length };
 }
@@ -7262,6 +7561,50 @@ async function trashRestore(entry) {
 }
 const TRASH_TYPE_LABEL = { opera: "Opera", elemento: "Elemento", pagina: "Pagina",
   evento: "Evento", carosello: "Carosello" };
+
+/* Passaggio di consegne: il sito non deve dipendere da una sola persona.
+   Qui c'è tutto per aggiungere un secondo super admin e ritrovare
+   account, schema e backup. La scelta della persona resta umana. */
+function renderStudioHandover(body) {
+  const ref = (() => { try { return new URL(SUPABASE_URL).hostname.split(".")[0]; }
+    catch (_) { return "—"; } })();
+  body.innerHTML = `
+    <h3 class="section-title">${icon("users")} Secondo amministratore (da fare subito)</h3>
+    <div class="warn">Oggi approvazioni, revisione, GitHub e Supabase dipendono da una sola persona.
+    Se quella persona si diploma, si ammala o perde l'email, nessuno può più approvare account o ripristinare il sito.
+    Aggiungi un <strong>secondo super amministratore</strong> (es. un docente) e verifica che riesca a entrare.</div>
+    <ol class="steps-list">
+      <li>La persona si <strong>registra dal sito</strong> con la sua email e conferma l'email.</li>
+      <li>Tu apri <strong>Altro → Utenti</strong>, la approvi e imposti il ruolo su <strong>super</strong>, poi Salva.</li>
+      <li>La persona accede e controlla di vedere <strong>Studio, Revisione e Utenti</strong>.</li>
+      <li>Condividi con lei (fuori dal sito) gli accessi a <strong>GitHub</strong> e <strong>Supabase</strong> qui sotto.</li>
+    </ol>
+    ${isSuper() ? `<div class="row"><button type="button" class="btn btn-yellow" data-handover-users>
+      ${icon("users")}<span>Apri Utenti per aggiungere il secondo admin</span></button></div>`
+      : `<p class="muted small">Solo il super amministratore può assegnare il ruolo super da Utenti.</p>`}
+    <h3 class="section-title">${icon("book")} Dove sta tutto</h3>
+    <table class="diff-table"><tbody>
+      <tr><td><strong>Sito</strong></td><td>https://fernanz08.github.io/Tutorial/</td></tr>
+      <tr><td><strong>Codice</strong></td><td>GitHub: FernanZ08/Tutorial (branch main, GitHub Pages)</td></tr>
+      <tr><td><strong>Database/media</strong></td><td>Supabase progetto <span class="mono">${escapeHtml(ref)}</span> (${escapeHtml(SUPABASE_URL)}), bucket Storage <span class="mono">media</span></td></tr>
+      <tr><td><strong>Schema</strong></td><td>Nel repo: <span class="mono">supabase/schema.sql</span> — si esegue intero in Supabase → SQL Editor → Run (idempotente). Autocontrollo in Studio → Dati.</td></tr>
+      <tr><td><strong>Backup</strong></td><td>Studio → Backup · Cestino → Esporta backup ora (JSON + elenco media). Conservalo fuori dal browser; prova il ripristino almeno una volta a quadrimestre.</td></tr>
+      <tr><td><strong>Super admin iniziale</strong></td><td>fernandozhiyu.zhu@gmail.com (automatico da schema)</td></tr>
+      <tr><td><strong>Limiti gratuiti</strong></td><td>Supabase: circa 1 GB Storage, 5 GB egress cache/mese; progetto in pausa dopo circa 7 giorni senza attività (ripristino da dashboard entro 1 anno, dati conservati).</td></tr>
+    </tbody></table>
+    <h3 class="section-title">${icon("shield")} Regole da non perdere</h3>
+    <ul class="steps-list">
+      <li>Mai mettere la chiave <span class="mono">service_role</span> nel sito o nel repo: nel frontend sta solo la publishable key.</li>
+      <li>Prima di cambiare schema: backup esportato, poi SQL Editor, poi autocontrollo in Studio → Dati.</li>
+      <li>Ogni quadrimestre: esporta backup, verifica l'elenco media, fai la prova di ripristino (Backup · Cestino).</li>
+      <li>Lascia una copia di questa pagina (stampa/screenshot) in un posto che la scuola ritrova.</li>
+    </ul>
+    <div class="row"><button type="button" class="btn btn-alt" data-handover-print>
+      ${icon("printer")}<span>Stampa questa pagina</span></button></div>`;
+  body.querySelector("[data-handover-users]")?.addEventListener("click", () => openUsers());
+  body.querySelector("[data-handover-print]").onclick = () => window.print();
+}
+
 function renderStudioBackup(body) {
   const lastExport = Number(localStorage.getItem("laboratorio_ultimo_backup") || 0);
   const lastTxt = lastExport
@@ -7276,8 +7619,14 @@ function renderStudioBackup(body) {
     e il Cestino locale. Non contiene chiavi, password o dati degli utenti.
     Conservalo fuori dal browser (es. Drive/chiavetta): è la copia di
     sicurezza gratuita. ${escapeHtml(lastTxt)}</p>
+    <div class="warn">Il JSON contiene testi e <strong>link</strong> ai media, non i file foto/video:
+    se Supabase sparisce, senza i file restano link morti. Per questo il backup include
+    l'<strong>elenco media</strong>: scaricalo e conserva i file originali fuori da Supabase.</div>
     <div class="row">
       <button type="button" class="btn btn-yellow" data-export>${icon("download")}<span>Esporta backup ora</span></button>
+      <button type="button" class="btn btn-alt" data-export-media>${icon("image")}<span>Elenco media (.txt)</span></button>
+      <button type="button" class="btn btn-alt" data-verify-backup>${icon("check")}<span>Verifica un backup</span></button>
+      <input type="file" accept="application/json,.json" data-verify-file class="hidden" />
       ${isSuper() ? `<button type="button" class="btn btn-alt" data-import>${icon("upload")}<span>Importa sito</span></button>
       <input type="file" accept="application/json,.json" data-import-file class="hidden" />` : ""}
     </div>
@@ -7293,14 +7642,32 @@ function renderStudioBackup(body) {
     <div data-trash-list style="display:flex;flex-direction:column;gap:.5rem"></div>
     ${trash.length ? `<div class="row"><button type="button" class="btn btn-sm btn-alt" data-trash-empty>${icon("trash")}<span>Svuota cestino</span></button></div>` : ""}
     <pre class="json" data-preview></pre>`;
+  const mediaManifest = () => {
+    const ref = collectReferencedMedia();
+    return { generato_il: new Date().toISOString(), totale: ref.total,
+      foto: ref.photos, video: ref.videos.length, urls: ref.list,
+      nota: "Elenco dei file media referenziati: il JSON non contiene i file. " +
+        "Conserva gli originali fuori da Supabase e usa questo elenco per ritrovarli." };
+  };
   const backup = () => ({
     esportato_il: new Date().toISOString(),
+    elenco_media: mediaManifest(),
     sito_pubblico: state.sitePublic,
     sito_bozza: state.siteDraft,
     opere: state.tutorials.map((t) => ({ id: t.id, stato: t.stato,
       in_evidenza: t.in_evidenza, bozza: t.bozza || null, pubblico: t.pubblico || null })),
     cestino_locale: trashLoad()
   });
+  const drill = document.createElement("div");
+  drill.innerHTML = `<h3 class="section-title">${icon("refresh")} Prova di ripristino (una volta a quadrimestre)</h3>
+    <ol class="steps-list">
+      <li>Esporta il backup qui sopra e scarica l'elenco media.</li>
+      <li>Tocca <strong>Verifica un backup</strong> e scegli il JSON: deve dire pagine, opere ed elenco media coerenti.</li>
+      <li>Controlla a campione 3 link media dell'elenco: devono aprirsi.</li>
+      <li>Solo in emergenza: <strong>Importa sito</strong> rimette la configurazione in bozza; le opere si ricreano dal JSON e i media vanno ricaricati dagli originali.</li>
+    </ol>
+    <div data-verify-result></div>`;
+  body.insertBefore(drill, body.querySelector("[data-preview]"));
   body.querySelector("[data-preview]").textContent =
     JSON.stringify(backup(), null, 2).slice(0, 4000) + "\n…";
   const list = body.querySelector("[data-trash-list]");
@@ -7361,6 +7728,44 @@ function renderStudioBackup(body) {
     }
     toast("Backup esportato: conservalo fuori dal browser.");
     openStudio("backup");
+  };
+  body.querySelector("[data-export-media]").onclick = () => {
+    const man = mediaManifest();
+    const txt = "Laboratorio Casorati — elenco media\nGenerato: " + man.generato_il +
+      "\nTotale: " + man.totale + " (foto " + man.foto + ", video " + man.video + ")\n" +
+      man.nota + "\n\n" + man.urls.join("\n") + "\n";
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([txt], { type: "text/plain" }));
+    a.download = "laboratorio-casorati-media-" + new Date().toISOString().slice(0, 10) + ".txt";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast("Elenco media scaricato: " + man.totale + " file.");
+  };
+  const verifyInput = body.querySelector("[data-verify-file]");
+  body.querySelector("[data-verify-backup]").onclick = () => verifyInput.click();
+  verifyInput.onchange = async () => {
+    const f = verifyInput.files?.[0];
+    const out = body.querySelector("[data-verify-result]");
+    if (!f || !out) return;
+    try {
+      const parsed = JSON.parse(await f.text());
+      const pagine = parsed.sito_bozza?.pagine?.length || parsed.sito_pubblico?.pagine?.length || 0;
+      const opere = Array.isArray(parsed.opere) ? parsed.opere.length : 0;
+      const pubblicate = Array.isArray(parsed.opere)
+        ? parsed.opere.filter((o) => o.pubblico).length : 0;
+      const media = parsed.elenco_media?.urls?.length ?? parsed.elenco_media?.totale ?? 0;
+      const ok = pagine > 0 && Array.isArray(parsed.opere);
+      out.innerHTML = `<div class="${ok ? "warn" : "warn"}">
+        <strong>${ok ? "Backup leggibile ✓" : "Backup incompleto ✗"}</strong>
+        Esportato: ${escapeHtml(parsed.esportato_il || "—")} · Pagine sito: ${pagine} ·
+        Opere: ${opere} (${pubblicate} pubblicate) · Media in elenco: ${media}.
+        ${media ? "Controlla a campione qualche link media." :
+          "Nessun elenco media: riesporta con la versione attuale."}</div>`;
+      toast(ok ? "Verifica backup riuscita." : "Backup incompleto: controlla il file.");
+    } catch (e) {
+      out.innerHTML = `<div class="warn"><strong>Verifica fallita ✗</strong> ${escapeHtml(e.message || e)}</div>`;
+    }
+    verifyInput.value = "";
   };
   const importBtn = body.querySelector("[data-import]");
   if (importBtn) {

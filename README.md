@@ -341,3 +341,35 @@ come un'app. 安装后点主屏幕上的 Laboratorio Casorati 图标即可全屏
      bundler: script classici in ordine in index.html, cache `?v=`
      allineata. styles.css: convergere una sezione alla volta
      (header già unica), senza riscritture globali.
+
+## Passaggio di consegne (secondo amministratore)
+
+Il sito non deve dipendere da una sola persona. In **Studio → Passaggio**
+trovi la pagina completa; in breve:
+
+1. Un docente (o chi la scuola sceglie) si registra dal sito e conferma l'email.
+2. Il super amministratore lo approva da **Altro → Utenti** e imposta il ruolo
+   su **super**.
+3. Il nuovo admin verifica di vedere Studio, Revisione e Utenti.
+4. Condividete fuori dal sito gli accessi a GitHub (`FernanZ08/Tutorial`) e
+   Supabase (progetto `dzusojwmstgcjkczjlpk`, bucket `media`).
+5. Schema: `supabase/schema.sql`, eseguito intero in Supabase → SQL Editor
+   (idempotente); autocontrollo in Studio → Dati.
+6. Backup: Studio → Backup · Cestino → **Esporta backup ora** (JSON con
+   elenco media) + **Elenco media (.txt)**. Il JSON non contiene i file
+   foto/video: conserva gli originali fuori da Supabase. Una volta a
+   quadrimestre fai la **prova di ripristino** (Verifica un backup).
+7. Mai mettere la chiave `service_role` nel sito o nel repo.
+
+Altre note operative:
+
+- **Offline**: senza connessione il sito mostra l'ultima lista pubblicata
+  salvata sul dispositivo (sola lettura), mai opere di esempio. Senza copia
+  salvata mostra uno stato vuoto onesto con Riprova.
+- **Link opera**: ogni opera pubblicata si condivide con `#opera=<id>`
+  (apre il dettaglio; Indietro torna alla lista). La guida espositiva QR
+  resta `#esposizione=<id>`.
+- **Presentazione in classe**: nel dettaglio, **Presenta** mostra una fase
+  per schermata a testo grande (frecce/tasti/swipe).
+- **Invio in revisione**: servono foto di copertina, almeno 2 fasi e
+  materiali; la bozza si salva sempre senza questi requisiti.
