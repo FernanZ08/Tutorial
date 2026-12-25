@@ -439,7 +439,7 @@ const state = {
   sitePublic: defaultSiteConfig(), siteDraft: null, savedDraftJson: null,
   editing: false, previewDraft: false, dragMode: false,
   layersOpen: false, layersCollapsed: false, panelSide: "right", panelWidth: 320, filtersOpen: false,
-  loading: true, onlyBookmarks: false, bottomTab: "home",
+  loading: true, onlyBookmarks: false, onlyLikes: false, bottomTab: "home",
   filters: { materiale: "", tecnica: "", classe: "", anno: "", difficolta: "" }, sort: "recenti",
   pageId: null, selectedBlockId: null, undoStack: [], redoStack: [],
   tutorials: [], myLikes: new Set(), myBookmarks: new Set(),
@@ -477,7 +477,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261225aq";
+const APP_VERSION = "20261225ar";
 async function checkForNewVersion() {
   if (!location.protocol.startsWith("http")) return;
   try {
@@ -982,7 +982,7 @@ function bindChrome() {
   });
   $("filter-reset")?.addEventListener("click", () => {
     state.filters = { materiale: "", tecnica: "", classe: "", anno: "", difficolta: "" };
-    state.onlyBookmarks = false;
+    state.onlyBookmarks = false; state.onlyLikes = false;
     for (const key of Object.keys(state.filters)) {
       const el = $("filter-" + key); if (el) el.value = "";
     }
@@ -997,6 +997,7 @@ function bindChrome() {
   $("layers-close")?.addEventListener("click", () => {
     state.layersOpen = false; renderAll();
   });
+  $("brand-home")?.addEventListener("click", goHome);
   $("auth-btn").addEventListener("click", () => state.user ? openAccount() : openAuth());
   $("new-tutorial-btn").addEventListener("click", () => {
     if (!state.user) { toast("Accedi o registrati per creare un tutorial."); openAuth(); }
@@ -1211,7 +1212,7 @@ function renderNav() {
     b.title = p.titolo; b.setAttribute("aria-label", "Pagina " + p.titolo);
     b.onclick = () => {
       state.pageId = p.id; state.selectedBlockId = null;
-      state.onlyBookmarks = false;
+      state.onlyBookmarks = false; state.onlyLikes = false;
       state.bottomTab = p.id === activeConfig().pagine[0]?.id ? "home" : "tutorial";
       renderAll(); window.scrollTo({ top: 0 });
     };
@@ -1265,7 +1266,7 @@ function updateFilterOptions() {
       sel.closest("label")?.classList.toggle("hidden", !values.length);
     }
   }
-  const anyFilter = Object.values(state.filters).some(Boolean) || state.onlyBookmarks;
+  const anyFilter = Object.values(state.filters).some(Boolean) || state.onlyBookmarks || state.onlyLikes;
   $("filter-reset")?.classList.toggle("hidden", !anyFilter);
 }
 function renderChromeButtons() {
@@ -1323,7 +1324,7 @@ function renderChromeButtons() {
     authBtn.title = "Accedi / Registrati";
     authBtn.setAttribute("aria-label", "Accedi o registrati");
   }
-  const anyFilterActive = Object.values(state.filters).some(Boolean) || state.onlyBookmarks ||
+  const anyFilterActive = Object.values(state.filters).some(Boolean) || state.onlyBookmarks || state.onlyLikes ||
     ($("search-input").value || "").trim() ||
     (($("category-filter").value || "tutte") !== "tutte");
   $("filter-bar")?.classList.toggle("collapsed", !state.filtersOpen);
@@ -1338,7 +1339,7 @@ function renderChromeButtons() {
   const moreBtn = $("more-btn");
   if (moreBtn) {
     const secondaryFilterActive = Object.values(state.filters).some(Boolean) ||
-      state.onlyBookmarks ||
+      state.onlyBookmarks || state.onlyLikes ||
       (($("category-filter").value || "tutte") !== "tutte");
     moreBtn.classList.toggle("has-dot",
       isMobileHeader() && secondaryFilterActive && !(waiting + unread));
@@ -1368,19 +1369,25 @@ function goToWorksPage() {
       ?.scrollIntoView({ behavior: "smooth", block: "start" });
   });
 }
+function goHome() {
+  state.onlyBookmarks = false; state.onlyLikes = false;
+  state.pageId = activeConfig().pagine[0]?.id;
+  state.selectedBlockId = null; state.bottomTab = "home";
+  closeDrawer(); renderAll(); window.scrollTo({ top: 0, behavior: "smooth" });
+}
 function goBottomTab(tab) {
   state.bottomTab = tab;
   if (tab === "home") {
-    state.onlyBookmarks = false;
+    state.onlyBookmarks = false; state.onlyLikes = false;
     state.pageId = activeConfig().pagine[0]?.id;
     state.selectedBlockId = null;
     renderAll(); window.scrollTo({ top: 0, behavior: "smooth" });
   } else if (tab === "tutorial") {
-    state.onlyBookmarks = false;
+    state.onlyBookmarks = false; state.onlyLikes = false;
     goToWorksPage();
   } else if (tab === "preferiti") {
     if (!requireApproved("vedere i preferiti")) { state.bottomTab = "home"; renderChromeButtons(); return; }
-    state.onlyBookmarks = true;
+    state.onlyBookmarks = true; state.onlyLikes = false;
     goToWorksPage();
     if (state.personalError) toast(likeBookmarkError(state.personalError, "Salvataggi"));
     else if (!state.myBookmarks.size) toast("Nessuna opera salvata: tocca Salva su un'opera.");
@@ -1451,6 +1458,7 @@ function filteredTutorials(onlyFeatured) {
     if (!t.pubblico && !canEditTutorial(t)) return false;
     if (onlyFeatured && !t.in_evidenza) return false;
     if (state.onlyBookmarks && !state.myBookmarks.has(t.id)) return false;
+    if (state.onlyLikes && !state.myLikes.has(t.id)) return false;
     if (mine && t.author_id !== state.user?.id) return false;
     if (cat !== "tutte" && c.categoria !== cat) return false;
     if (st === "evidenza" && !t.in_evidenza) return false;
@@ -1789,7 +1797,7 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261225aq" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261225ar" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? `<video class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" muted loop playsinline preload="metadata"></video>`
         : `<img class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" alt="${escapeHtml(sl.titolo || "")}" decoding="async" ${i ? 'loading="lazy" fetchpriority="low"' : 'fetchpriority="high"'} />`;
@@ -2177,6 +2185,27 @@ function renderBlockContent(sec, blk) {
       <span class="count-chip" title="${works.length} opere">${works.length}</span>
       <span class="works-filter-tools"></span>`;
     sec.appendChild(head);
+    /* Area personale (tablet/desktop e telefono): i miei Like e Salvati.
+       Solo con account approvato, icona + piccola etichetta + conteggio. */
+    if (isApproved() && !filtersClaimed) {
+      const personal = document.createElement("div");
+      personal.className = "personal-bar";
+      personal.setAttribute("aria-label", "Le mie opere");
+      const mode = state.onlyLikes ? "like" : state.onlyBookmarks ? "salvati" : "tutti";
+      personal.innerHTML = `
+        <button type="button" class="personal-btn ${mode === "tutti" ? "active" : ""}" data-personal="tutti">${iconBtn("grid", "Tutte")}</button>
+        <button type="button" class="personal-btn ${mode === "like" ? "active" : ""}" data-personal="like">${iconBtn("heart", "Mi piace · " + state.myLikes.size)}</button>
+        <button type="button" class="personal-btn ${mode === "salvati" ? "active" : ""}" data-personal="salvati">${iconBtn("bookmark", "Salvati · " + state.myBookmarks.size)}</button>`;
+      personal.querySelectorAll("[data-personal]").forEach((b) => b.onclick = () => {
+        state.onlyLikes = b.dataset.personal === "like";
+        state.onlyBookmarks = b.dataset.personal === "salvati";
+        state.bottomTab = state.onlyBookmarks ? "preferiti" : "tutorial";
+        if (state.onlyLikes && !state.myLikes.size) toast("Nessun like ancora: tocca Like su un'opera.");
+        if (state.onlyBookmarks && !state.myBookmarks.size) toast("Nessuna opera salvata: tocca Salva su un'opera.");
+        animateFilterChange(); renderChromeButtons();
+      });
+      sec.appendChild(personal);
+    }
     if (!filtersClaimed) {
       filtersClaimed = true;
       const tools = head.querySelector(".works-filter-tools");
@@ -2188,7 +2217,9 @@ function renderBlockContent(sec, blk) {
     if (state.loading) {
       sec.appendChild(skeletonCards(6));
     } else if (!works.length) {
-      sec.insertAdjacentHTML("beforeend", `<div class="empty">${state.onlyBookmarks
+      sec.insertAdjacentHTML("beforeend", `<div class="empty">${state.onlyLikes
+        ? "Nessuna opera con Like: apri un'opera e tocca Like."
+        : state.onlyBookmarks
         ? "Nessuna opera salvata: apri un'opera e tocca Salva."
         : "Nessuna opera corrisponde ai filtri."}</div>`);
     } else {
@@ -2296,6 +2327,7 @@ function closeDrawer() {
   state.drawerId = null;
   $("detail-drawer").classList.add("hidden");
   $("drawer-backdrop").classList.add("hidden");
+  document.body.classList.remove("drawer-open");
 }
 function renderDrawer(t, previewContent) {
   const c = previewContent || contentOf(t);
@@ -2303,6 +2335,7 @@ function renderDrawer(t, previewContent) {
   const drawer = $("detail-drawer");
   drawer.classList.remove("hidden");
   $("drawer-backdrop").classList.remove("hidden");
+  document.body.classList.add("drawer-open");
   const liked = state.myLikes.has(t.id);
   const saved = state.myBookmarks.has(t.id);
   const m = tutorialMeta(c);
@@ -2326,6 +2359,19 @@ function renderDrawer(t, previewContent) {
     </div>
     <div class="drawer-progress" aria-hidden="true"><span data-drawer-progress></span></div>
     <div class="drawer-body">
+     <div class="detail-layout">
+      <section class="detail-stage" aria-label="Media dell'opera">
+        <div class="detail-stage-media" data-stage></div>
+        <div class="detail-stage-bar">
+          <span class="detail-stage-caption" data-stage-caption></span>
+          <span class="row">
+            <button type="button" class="icon-btn" data-stage-zoom title="Ingrandisci" aria-label="Ingrandisci">${iconBtn("image", "Ingrandisci")}</button>
+            <button type="button" class="icon-btn" data-stage-download title="Scarica foto o video" aria-label="Scarica foto o video">${iconBtn("download", "Scarica")}</button>
+          </span>
+        </div>
+        <div class="detail-thumbs" data-thumbs aria-label="Tutti i media"></div>
+      </section>
+      <aside class="detail-side">
       <div><h2>${escapeHtml(c.titolo || "Senza titolo")}</h2></div>
       ${infoCardHtml(c, cat)}
       ${(m.sicurezza || siteSafety) ? `<div class="safety-box" role="note">
@@ -2336,7 +2382,6 @@ function renderDrawer(t, previewContent) {
       ${t.stato === "rifiutato" && t.nota && canEditTutorial(t)
         ? `<div class="warn">Motivo del rifiuto: ${escapeHtml(t.nota)}</div>` : ""}
       <p class="drawer-desc">${escapeHtml(c.descrizione || "")}</p>
-      ${cover.src ? `<div class="drawer-cover">${mediaHtml(cover, c.titolo, "", true)}</div>` : ""}
       <div class="drawer-actions">
         <button type="button" class="btn btn-sm ${liked ? "btn-primary" : "btn-alt"}" data-like data-like-for="${t.id}" title="Mi piace" aria-label="Mi piace">${icon("heart")}<span>${t.likes_count || 0}</span></button>
         <button type="button" class="btn btn-sm ${saved ? "btn-yellow" : "btn-alt"}" data-bookmark data-bookmark-for="${t.id}">${icon("bookmark")}<span>${saved ? "Salvato" : "Salva"}</span></button>
@@ -2360,6 +2405,8 @@ function renderDrawer(t, previewContent) {
           <input type="text" maxlength="2000" placeholder="Scrivi un commento…" aria-label="Commento" />
           <button type="submit" class="btn btn-sm btn-yellow">Invia</button></form>`
         : `<p class="muted small">${t.pubblico ? "Accedi con un account approvato per commentare, mettere like o salvare." : "I commenti sono attivi dopo la pubblicazione."}</p>`}
+      </aside>
+     </div>
     </div>`;
   const imageGroup = [];
   if (cover.src && cover.tipo !== "video") {
@@ -2372,6 +2419,58 @@ function renderDrawer(t, previewContent) {
       }
     });
   });
+  /* Palco a sinistra: copertina + tutti i media delle fasi (senza doppioni).
+     Toccare una fase a destra o una miniatura cambia il media grande. */
+  const stageMedia = [];
+  if (cover.src) stageMedia.push({ ...cover, label: "Copertina", fase: -1 });
+  passi.forEach((s, i) => s.media.forEach((mm) => {
+    if (!stageMedia.some((x) => x.src === mm.src && x.tipo === mm.tipo))
+      stageMedia.push({ ...mm, label: "Fase " + (i + 1), fase: i });
+  }));
+  let stageIndex = 0;
+  const stageBox = drawer.querySelector("[data-stage]");
+  const stageCaption = drawer.querySelector("[data-stage-caption]");
+  const thumbsBox = drawer.querySelector("[data-thumbs]");
+  const stepBoxes = [];
+  function selectStage(idx, fase) {
+    if (!stageMedia.length) {
+      stageBox.innerHTML = `<div class="empty">Nessun media per questa opera.</div>`;
+      stageCaption.textContent = "";
+      drawer.querySelector("[data-stage-zoom]").classList.add("hidden");
+      drawer.querySelector("[data-stage-download]").classList.add("hidden");
+      return;
+    }
+    stageIndex = Math.max(0, Math.min(idx, stageMedia.length - 1));
+    const cur = stageMedia[stageIndex];
+    stageBox.innerHTML = mediaHtml(cur, (c.titolo || "") + " · " + cur.label, "detail-stage-item", true);
+    stageCaption.textContent = cur.label + " · " + (stageIndex + 1) + "/" + stageMedia.length;
+    drawer.querySelector("[data-stage-zoom]").classList.toggle("hidden", cur.tipo === "video");
+    const img = stageBox.querySelector("img");
+    if (img) img.onclick = () => openLightbox(cur.src, (c.titolo || "") + " · " + cur.label, imageGroup);
+    thumbsBox.querySelectorAll("[data-thumb]").forEach((b, k) =>
+      b.classList.toggle("active", k === stageIndex));
+    const activeFase = fase !== undefined ? fase : cur.fase;
+    stepBoxes.forEach((b, k) => b.classList.toggle("step-active", k === activeFase));
+  }
+  thumbsBox.innerHTML = stageMedia.map((mm, k) => `
+    <button type="button" class="detail-thumb" data-thumb="${k}" title="${escapeHtml(mm.label)}"
+      aria-label="Mostra ${escapeHtml(mm.label)}">
+      ${mm.tipo === "video"
+        ? `<video src="${escapeHtml(safeUrl(mm.src))}" muted playsinline preload="metadata"></video><span class="detail-thumb-play">${icon("play")}</span>`
+        : `<img src="${escapeHtml(safeUrl(mm.src))}" alt="" loading="lazy" decoding="async" />`}
+      <small>${escapeHtml(mm.label)}</small>
+    </button>`).join("");
+  thumbsBox.querySelectorAll("[data-thumb]").forEach((b) =>
+    b.onclick = () => selectStage(Number(b.dataset.thumb)));
+  drawer.querySelector("[data-stage-download]").onclick = () => {
+    const cur = stageMedia[stageIndex];
+    if (cur) downloadMedia(cur.src, (c.titolo || "opera") + "-" + cur.label);
+  };
+  drawer.querySelector("[data-stage-zoom]").onclick = () => {
+    const cur = stageMedia[stageIndex];
+    if (cur && cur.tipo !== "video")
+      openLightbox(cur.src, (c.titolo || "") + " · " + cur.label, imageGroup);
+  };
   const steps = drawer.querySelector("[data-steps]");
   passi.forEach((s, i) => {
     const box = document.createElement("div");
@@ -2385,7 +2484,10 @@ function renderDrawer(t, previewContent) {
       ${s.media.length ? `<div class="step-media-list">${s.media.map((m, k) =>
         /* Solo il primo media eager: più video preload=auto insieme
            su iPad si bloccano a vicenda. */
-        mediaHtml(m, (c.titolo || "") + " fase " + (i + 1), "step-media-item", k === 0)).join("")}</div>` : ""}`;
+        `<span class="step-media-wrap">${mediaHtml(m, (c.titolo || "") + " fase " + (i + 1), "step-media-item", k === 0)}
+          <button type="button" class="media-download-btn" data-media-download="${k}"
+            title="Scarica" aria-label="Scarica foto o video della fase ${i + 1}">${iconBtn("download", "Scarica")}</button>
+        </span>`).join("")}</div>` : ""}`;
     box.querySelector("[data-step-done]").onchange = (e) => {
       if (e.target.checked) progress.add(i); else progress.delete(i);
       saveProgress(t.id, progress);
@@ -2403,10 +2505,22 @@ function renderDrawer(t, previewContent) {
       if (m) img.onclick = () => openLightbox(m.src,
         (c.titolo || "") + " · Fase " + (i + 1), imageGroup);
     });
+    box.querySelectorAll("[data-media-download]").forEach((b) => b.onclick = (e) => {
+      e.stopPropagation();
+      const m = s.media[Number(b.dataset.mediaDownload)];
+      if (m) downloadMedia(m.src, (c.titolo || "opera") + "-fase-" + (i + 1));
+    });
+    box.onclick = (e) => {
+      if (e.target.closest("button,input,label,a,video")) return;
+      const first = s.media[0];
+      const idx = first ? stageMedia.findIndex((x) => x.src === first.src && x.tipo === first.tipo) : -1;
+      if (idx >= 0) selectStage(idx, i);
+      else stepBoxes.forEach((b, k) => b.classList.toggle("step-active", k === i));
+    };
+    stepBoxes.push(box);
     steps.appendChild(box);
   });
-  const coverImg = drawer.querySelector(".drawer-cover img");
-  if (coverImg) coverImg.onclick = () => openLightbox(cover.src, c.titolo || "", imageGroup);
+  selectStage(0);
   const delBtn = drawer.querySelector("[data-delete]");
   if (delBtn) delBtn.onclick = () => deleteTutorial(t);
   drawer.querySelector("[data-close]").onclick = closeDrawer;
@@ -2415,16 +2529,25 @@ function renderDrawer(t, previewContent) {
   const editBtn = drawer.querySelector("[data-edit]");
   if (editBtn) editBtn.onclick = () => { closeDrawer(); openTutorialEditor(t.id); };
   const drawerBody = drawer.querySelector(".drawer-body");
+  const detailSide = drawer.querySelector(".detail-side");
   const drawerBar = drawer.querySelector("[data-drawer-progress]");
   const paintDrawerProgress = rafCoalesce(() => {
-    const max = drawerBody.scrollHeight - drawerBody.clientHeight;
+    const el = detailSide.scrollHeight > detailSide.clientHeight + 4 ? detailSide : drawerBody;
+    const max = el.scrollHeight - el.clientHeight;
     if (drawerBar) drawerBar.style.transform =
-      `scaleX(${max > 0 ? Math.min(1, drawerBody.scrollTop / max) : 0})`;
+      `scaleX(${max > 0 ? Math.min(1, el.scrollTop / max) : 0})`;
   });
   drawerBody.onscroll = paintDrawerProgress;
+  detailSide.onscroll = paintDrawerProgress;
   const authorBtn = drawer.querySelector("[data-author]");
   if (authorBtn) authorBtn.onclick = () => openAuthorPage(c.autore);
-  drawer.querySelector("[data-print]").onclick = () => printTutorial(t, c);
+  drawer.querySelector("[data-print]").onclick = async () => {
+    const mode = await choiceDialog("Cosa vuoi stampare?", [
+      { label: "Solo foto", value: "foto", icon: "image", cls: "btn-yellow" },
+      { label: "Tutto il documento", value: "tutto", icon: "book", cls: "btn-alt" }
+    ]);
+    if (mode) printTutorial(t, c, mode);
+  };
   drawer.querySelector("[data-share]").onclick = () => shareTutorial(t);
   drawer.querySelector("[data-whatsapp]").href = whatsappShareUrl(t);
   const resetBtn = drawer.querySelector("[data-progress-reset]");
@@ -2477,7 +2600,74 @@ function renderRelated(box, t, c) {
   const grid = box.querySelector(".related-grid");
   related.forEach((x) => grid.appendChild(workCard(x)));
 }
-function printTutorial(t, c) {
+/* Scarica un singolo media (foto/video): fetch -> blob -> a[download].
+   Su iPad Safari il download diretto puo' fallire: fallback condivisione
+   file, poi apertura in nuova scheda (tocco lungo per salvare). */
+function mediaFilename(src, hint) {
+  let name = "";
+  try { name = decodeURIComponent(new URL(src, location.href).pathname.split("/").pop() || ""); }
+  catch (_) { name = ""; }
+  name = name.replace(/[^\w.\- ]+/g, "_").trim();
+  if (!name || !/\.[a-z0-9]{2,5}$/i.test(name)) {
+    const ext = /\.mp4/i.test(src) ? ".mp4" : /\.mov/i.test(src) ? ".mov"
+      : /\.webm/i.test(src) ? ".webm" : ".jpg";
+    name = String(hint || "media").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").toLowerCase() + ext;
+  }
+  return name;
+}
+async function downloadMedia(src, hint) {
+  const url = safeUrl(src);
+  if (!url || url === "#") { toast("Media non disponibile per il download."); return; }
+  const filename = mediaFilename(url, hint);
+  toast("Download in corso…");
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const blob = await res.blob();
+    const obj = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = obj; link.download = filename;
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(obj), 4000);
+    toast("Scaricato ✓ " + filename);
+  } catch (err) {
+    try {
+      const res = await fetch(url);
+      const blob = await res.blob();
+      const file = new File([blob], filename, { type: blob.type || "application/octet-stream" });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: filename });
+        return;
+      }
+      throw err;
+    } catch (e2) {
+      if (e2 && e2.name === "AbortError") return;
+      window.open(url, "_blank", "noopener");
+      toast("Download diretto non riuscito: ho aperto il file, tocca a lungo per salvarlo.");
+    }
+  }
+}
+function printTutorial(t, c, mode) {
+  if (mode === "foto") {
+    const seen = new Set(); const photos = [];
+    const cover = coverMedia(c);
+    if (cover.src && cover.tipo !== "video") { seen.add(cover.src); photos.push({ src: cover.src, label: "Copertina" }); }
+    contentSteps(c).forEach((s, i) => s.media.forEach((mm) => {
+      if (mm.tipo !== "video" && !seen.has(mm.src)) { seen.add(mm.src); photos.push({ src: mm.src, label: "Fase " + (i + 1) }); }
+    }));
+    if (!photos.length) { toast("Nessuna foto da stampare in questa opera."); return; }
+    const area = $("print-area");
+    area.innerHTML = `<h1>${escapeHtml(c.titolo || "Opera")}</h1>
+      <p class="print-meta">${escapeHtml(activeConfig().nome_sito)} · Solo foto</p>
+      <div class="print-photos">${photos.map((p) =>
+        `<figure><img src="${escapeHtml(safeUrl(p.src))}" alt="" /><figcaption>${escapeHtml(p.label)}</figcaption></figure>`).join("")}</div>`;
+    document.body.classList.add("printing-tutorial");
+    const cleanup = () => { document.body.classList.remove("printing-tutorial");
+      area.innerHTML = ""; window.removeEventListener("afterprint", cleanup); };
+    window.addEventListener("afterprint", cleanup);
+    setTimeout(() => { window.print(); setTimeout(cleanup, 600); }, 60);
+    return;
+  }
   const m = tutorialMeta(c);
   const progress = loadProgress(t.id);
   const area = $("print-area");
@@ -2636,6 +2826,7 @@ async function toggleLike(t) {
     }
     if (error) throw error;
     toast(wasLiked ? "Like rimosso." : "Mi piace ✓");
+    if (state.onlyLikes) renderBlocks();
   } catch (error) {
     if (wasLiked) { state.myLikes.add(t.id); t.likes_count = (t.likes_count || 0) + 1; }
     else { state.myLikes.delete(t.id); t.likes_count = Math.max(0, (t.likes_count || 1) - 1); }
@@ -2900,6 +3091,10 @@ function initLightbox() {
   document.querySelectorAll(".lb-zoom").forEach((b) =>
     b.onclick = () => setLbScale(Number(b.dataset.zoom)));
   $("lightbox-close").onclick = closeLightbox;
+  $("lightbox-download").onclick = () => {
+    const item = lb.group[lb.index];
+    if (item) downloadMedia(item.src, item.caption || "foto");
+  };
   $("lightbox-prev").onclick = () => showLbImage(lb.index - 1);
   $("lightbox-next").onclick = () => showLbImage(lb.index + 1);
   const centerOffset = (clientX, clientY) => {
@@ -3140,7 +3335,7 @@ async function performLogout(btn) {
   state.user = null; state.profile = null; state.accessToken = null;
   state.myLikes = new Set(); state.myBookmarks = new Set(); state.notifications = [];
   state.editing = false; state.previewDraft = false; state.selectedBlockId = null;
-  state.dragMode = false; state.layersOpen = false; state.onlyBookmarks = false;
+  state.dragMode = false; state.layersOpen = false; state.onlyBookmarks = false; state.onlyLikes = false;
   closeModal(); closeDrawer(); renderAll(); toast("Disconnesso.");
   /* Se in memoria resta una sessione (signOut andato in timeout), ricarica pulita. */
   let stillIn = false;

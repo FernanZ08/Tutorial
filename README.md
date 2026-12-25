@@ -298,3 +298,18 @@ come un'app. 安装后点主屏幕上的 Laboratorio Casorati 图标即可全屏
   modifica pagina e, toccato di nuovo (come **Fine modifica**),
   ne esce. Se la bozza ha modifiche non ancora salvate chiede
   **Salva e chiudi / Chiudi senza salvare / Resta in modifica**.
+
+- **Dettaglio a tutto schermo**: aprendo un'opera, a sinistra il media
+  grande (copertina + media delle fasi, miniatura per cambiare, tocchi
+  una fase a destra e il palco segue), a destra titolo, informazioni,
+  azioni, tutte le fasi, correlati e commenti; su telefono sopra/sotto.
+  Logo e nome in alto riportano alla Home (pulsante Home resta).
+- **Stampa a scelta**: **Stampa** chiede **Solo foto** (griglia foto
+  con didascalia Fase) o **Tutto il documento** (testo, materiali,
+  sicurezza, fasi e foto).
+- **Scarica media**: pulsante **Scarica** sul palco, su ogni foto/video
+  di fase e nel lightbox; scarica il singolo file originale, con
+  fallback condivisione/apertura su iPad se il download diretto fallisce.
+- **Area personale**: con account approvato, sopra le opere compaiono
+  **Tutte / Mi piace · n / Salvati · n** per vedere solo le opere con
+  Like o salvate (anche su tablet, dove la barra inferiore non c'è).
