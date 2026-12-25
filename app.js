@@ -477,7 +477,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261224an";
+const APP_VERSION = "20261225ap";
 async function checkForNewVersion() {
   if (!location.protocol.startsWith("http")) return;
   try {
@@ -723,6 +723,13 @@ async function loadPersonal() {
   (likes.data || []).forEach((r) => state.myLikes.add(r.tutorial_id));
   (marks.data || []).forEach((r) => state.myBookmarks.add(r.tutorial_id));
   state.notifications = notes.data || [];
+  /* Non ingoiare gli errori: se tabelle/policy like-salvataggi mancano,
+     l'utente deve saperlo (prima sembrava solo "non funziona"). */
+  const personalErr = likes.error || marks.error;
+  if (personalErr) {
+    console.warn("Like/salvataggi non caricati:", personalErr);
+    state.personalError = personalErr;
+  } else state.personalError = null;
 }
 async function completePendingProfile() {
   try {
@@ -829,17 +836,13 @@ function layoutHeader() {
        categoria, Installa app (appendChild sposta i nodi esistenti:
        listener e stato restano attaccati). */
     for (const id of ["edit-btn", "studio-btn", "review-btn", "users-btn",
-        "notifications-btn", "filter-toggle", "category-filter",
-        "install-btn"]) {
+        "notifications-btn", "install-btn"]) {
       const el = $(id); if (el) menu.appendChild(el);
     }
   } else {
     /* Ripristina le posizioni desktop/tablet. */
-    const undo = $("undo-btn"), more = $("more-btn");
-    const category = $("category-filter"), filter = $("filter-toggle");
+    const more = $("more-btn");
     const edit = $("edit-btn"), studio = $("studio-btn"), install = $("install-btn");
-    if (category && undo) tools.insertBefore(category, undo);
-    if (filter && undo) tools.insertBefore(filter, undo);
     if (edit && more) tools.insertBefore(edit, more);
     if (studio && more) tools.insertBefore(studio, more);
     if (install) brand.appendChild(install);
@@ -1379,7 +1382,8 @@ function goBottomTab(tab) {
     if (!requireApproved("vedere i preferiti")) { state.bottomTab = "home"; renderChromeButtons(); return; }
     state.onlyBookmarks = true;
     goToWorksPage();
-    if (!state.myBookmarks.size) toast("Nessuna opera salvata: tocca Salva su un'opera.");
+    if (state.personalError) toast(likeBookmarkError(state.personalError, "Salvataggi"));
+    else if (!state.myBookmarks.size) toast("Nessuna opera salvata: tocca Salva su un'opera.");
   } else if (tab === "notifiche") {
     if (!requireApproved("vedere le notifiche")) { state.bottomTab = "home"; renderChromeButtons(); return; }
     renderChromeButtons(); openNotifications();
@@ -1608,6 +1612,21 @@ function workCard(t) {
   };
   addBtn("qr", "Codice QR mostra", "icon-btn-qr", () => openQr(t), "QR");
   addBtn("share", "Condividi", "", () => shareTutorial(t));
+  /* Like e Salva anche sulla card (prima solo nel dettaglio, e sulla card
+     il cuore era solo un conteggio non cliccabile: sembrava rotto). */
+  if (t.pubblico) {
+    const likeB = document.createElement("button");
+    likeB.type = "button";
+    likeB.dataset.likeFor = t.id;
+    likeB.onclick = (e) => { e.stopPropagation(); toggleLike(t); };
+    actions.appendChild(likeB);
+    const saveB = document.createElement("button");
+    saveB.type = "button";
+    saveB.dataset.bookmarkFor = t.id;
+    saveB.onclick = (e) => { e.stopPropagation(); toggleBookmark(t); };
+    actions.appendChild(saveB);
+    paintLikeBookmarkButtons(t, card);
+  }
   if (hasPermesso("in_evidenza")) {
     addBtn("star", t.in_evidenza ? "Rimuovi dall'evidenza" : "Metti in evidenza",
       t.in_evidenza ? "icon-btn-accent" : "", () => toggleFeatured(t), "Evidenza");
@@ -1770,7 +1789,7 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261224an" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261225ap" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? `<video class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" muted loop playsinline preload="metadata"></video>`
         : `<img class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" alt="${escapeHtml(sl.titolo || "")}" decoding="async" ${i ? 'loading="lazy" fetchpriority="low"' : 'fetchpriority="high"'} />`;
@@ -1978,7 +1997,19 @@ function skeletonCards(n) {
   }
   return grid;
 }
+/* Filtri accanto a "Opere & tutorial" (non in alto a destra): i nodi
+   vivono in #filter-home e vengono spostati nel blocco opere; prima di
+   ogni re-render tornano a casa, cosi' canvas.innerHTML non li distrugge. */
+let filtersClaimed = false;
+function parkFilters() {
+  const home = $("filter-home"); if (!home) return;
+  for (const id of ["category-filter", "filter-toggle", "filter-bar"]) {
+    const el = $(id); if (el) home.appendChild(el);
+  }
+  filtersClaimed = false;
+}
 function renderBlocks() {
+  parkFilters();
   const canvas = $("page-canvas");
   clearInterval(heroTimer); heroTimer = null;
   canvas.innerHTML = "";
@@ -2143,8 +2174,17 @@ function renderBlockContent(sec, blk) {
     const head = document.createElement("div");
     head.className = "works-head";
     head.innerHTML = `<h2>${c.icona ? icon(c.icona, "ic-title") : ""}${escapeHtml(c.titolo || "Opere & tutorial")}</h2>
-      <span class="count-chip" title="${works.length} opere">${works.length}</span>`;
+      <span class="count-chip" title="${works.length} opere">${works.length}</span>
+      <span class="works-filter-tools"></span>`;
     sec.appendChild(head);
+    if (!filtersClaimed) {
+      filtersClaimed = true;
+      const tools = head.querySelector(".works-filter-tools");
+      const cat = $("category-filter"), tog = $("filter-toggle"), bar = $("filter-bar");
+      if (cat) tools.appendChild(cat);
+      if (tog) tools.appendChild(tog);
+      if (bar) sec.appendChild(bar);
+    }
     if (state.loading) {
       sec.appendChild(skeletonCards(6));
     } else if (!works.length) {
@@ -2298,8 +2338,8 @@ function renderDrawer(t, previewContent) {
       <p class="drawer-desc">${escapeHtml(c.descrizione || "")}</p>
       ${cover.src ? `<div class="drawer-cover">${mediaHtml(cover, c.titolo, "", true)}</div>` : ""}
       <div class="drawer-actions">
-        <button type="button" class="btn btn-sm ${liked ? "btn-primary" : "btn-alt"}" data-like title="Mi piace" aria-label="Mi piace">${icon("heart")}<span>${t.likes_count || 0}</span></button>
-        <button type="button" class="btn btn-sm ${saved ? "btn-yellow" : "btn-alt"}" data-bookmark>${icon("bookmark")}<span>${saved ? "Salvato" : "Salva"}</span></button>
+        <button type="button" class="btn btn-sm ${liked ? "btn-primary" : "btn-alt"}" data-like data-like-for="${t.id}" title="Mi piace" aria-label="Mi piace">${icon("heart")}<span>${t.likes_count || 0}</span></button>
+        <button type="button" class="btn btn-sm ${saved ? "btn-yellow" : "btn-alt"}" data-bookmark data-bookmark-for="${t.id}">${icon("bookmark")}<span>${saved ? "Salvato" : "Salva"}</span></button>
         <button type="button" class="icon-btn" data-print title="Stampa / PDF" aria-label="Stampa o PDF">${iconBtn("printer", "Stampa")}</button>
         <button type="button" class="btn btn-sm btn-blue" data-share>${icon("share")}<span>Condividi</span></button>
         <a class="btn btn-sm btn-green" data-whatsapp target="_blank" rel="noopener" title="Condividi su WhatsApp" aria-label="Condividi su WhatsApp">${icon("share")}<span>WhatsApp</span></a>
@@ -2394,6 +2434,7 @@ function renderDrawer(t, previewContent) {
   renderRelated(drawer.querySelector("[data-related]"), t, c);
   drawer.querySelector("[data-like]").onclick = () => toggleLike(t);
   drawer.querySelector("[data-bookmark]").onclick = () => toggleBookmark(t);
+  paintLikeBookmarkButtons(t, drawer);
   const feat = drawer.querySelector("[data-feature]");
   if (feat) feat.onclick = () => toggleFeatured(t);
   const form = drawer.querySelector("[data-comment-form]");
@@ -2508,37 +2549,129 @@ async function loadComments(t) {
 }
 function requireApproved(action) {
   if (state.demo) { toast("Modalità dimostrativa: configura Supabase per " + action + "."); return false; }
-  if (!isApproved()) { toast("Accedi con un account approvato per " + action + "."); openAuth(); return false; }
+  if (!state.user) {
+    toast("Accedi per " + action + ": serve un account approvato.");
+    openAuth(); return false;
+  }
+  if (!isApproved()) {
+    toast("Account in attesa di approvazione: potrai " + action +
+      " dopo l'approvazione dell'amministratore.");
+    return false;
+  }
   return true;
 }
+/* Errori like/salvataggi in italiano chiaro, non il messaggio grezzo.
+   Il caso reale visto online (2026-12-25): tutorial_stats senza
+   bookmarks_count = schema nuovo non ancora eseguito su Supabase. */
+function likeBookmarkError(error, what) {
+  const code = String(error?.code || "");
+  const msg = String(error?.message || error || "");
+  if (code === "42P01" || code === "PGRST205" || /does not exist|schema cache/i.test(msg)) {
+    return what + " non attivi sul database: l'amministratore deve eseguire " +
+      "la sezione 9 di supabase/schema.sql in Supabase → SQL Editor → Run, poi ricaricare la pagina.";
+  }
+  if (code === "42501" || /row-level security|permission denied/i.test(msg)) {
+    return what + " non permessi per questo account (serve un account approvato; " +
+      "se sei già approvato, l'amministratore deve eseguire la sezione 9 di supabase/schema.sql).";
+  }
+  if (code === "23503") {
+    return what + " non riusciti: profilo o opera non trovati sul database. Ricarica la pagina e riprova.";
+  }
+  return "Errore " + what.toLowerCase() + ": " + msg + (code ? " (" + code + ")" : "");
+}
+/* Aggiorna TUTTI i pulsanti Like/Salva di un'opera (card + dettaglio)
+   sul posto: niente re-render del drawer, niente scroll che salta. */
+function paintLikeBookmarkButtons(t, root) {
+  const liked = state.myLikes.has(t.id);
+  const saved = state.myBookmarks.has(t.id);
+  const scope = root || document;
+  scope.querySelectorAll(`[data-like-for="${CSS.escape(t.id)}"]`).forEach((b) => {
+    const inDrawer = b.hasAttribute("data-like");
+    b.className = inDrawer
+      ? "btn btn-sm " + (liked ? "btn-primary" : "btn-alt")
+      : "icon-btn" + (liked ? " icon-btn-accent" : "");
+    b.innerHTML = inDrawer
+      ? icon("heart") + `<span>Like · ${t.likes_count || 0}</span>`
+      : iconBtn("heart", "Like " + (t.likes_count || 0));
+    b.title = liked ? "Togli il like" : "Mi piace";
+    b.setAttribute("aria-label", b.title);
+    b.setAttribute("aria-pressed", String(liked));
+  });
+  scope.querySelectorAll(`[data-bookmark-for="${CSS.escape(t.id)}"]`).forEach((b) => {
+    const inDrawer = b.hasAttribute("data-bookmark");
+    b.className = inDrawer
+      ? "btn btn-sm " + (saved ? "btn-yellow" : "btn-alt")
+      : "icon-btn" + (saved ? " icon-btn-accent" : "");
+    b.innerHTML = inDrawer
+      ? icon("bookmark") + `<span>${saved ? "Salvato" : "Salva"}</span>`
+      : iconBtn("bookmark", saved ? "Salvato" : "Salva");
+    b.title = saved ? "Togli dai preferiti" : "Salva nei preferiti";
+    b.setAttribute("aria-label", b.title);
+    b.setAttribute("aria-pressed", String(saved));
+  });
+}
+const likeBookmarkPending = new Set();
 async function toggleLike(t) {
   if (!requireApproved("mettere like")) return;
   if (!t.pubblico) { toast("Disponibile dopo la pubblicazione."); return; }
-  if (state.myLikes.has(t.id)) {
-    const { error } = await state.sb.from("tutorial_likes").delete()
-      .eq("tutorial_id", t.id).eq("user_id", state.user.id);
-    if (error) return toast("Errore: " + error.message);
-    state.myLikes.delete(t.id); t.likes_count = Math.max(0, (t.likes_count || 1) - 1);
-  } else {
-    const { error } = await state.sb.from("tutorial_likes").insert({ tutorial_id: t.id });
-    if (error) return toast("Errore: " + error.message);
-    state.myLikes.add(t.id); t.likes_count = (t.likes_count || 0) + 1;
-  }
-  renderDrawer(t); loadComments(t); renderBlocks();
+  const key = "like:" + t.id;
+  if (likeBookmarkPending.has(key)) return; /* anti doppio tap */
+  likeBookmarkPending.add(key);
+  const wasLiked = state.myLikes.has(t.id);
+  /* Ottimistico: il pulsante cambia subito, il server conferma dopo. */
+  if (wasLiked) { state.myLikes.delete(t.id); t.likes_count = Math.max(0, (t.likes_count || 1) - 1); }
+  else { state.myLikes.add(t.id); t.likes_count = (t.likes_count || 0) + 1; }
+  paintLikeBookmarkButtons(t);
+  try {
+    let error = null;
+    if (wasLiked) {
+      ({ error } = await state.sb.from("tutorial_likes").delete()
+        .eq("tutorial_id", t.id).eq("user_id", state.user.id));
+    } else {
+      /* user_id esplicito: non dipendere dal default auth.uid() della
+         tabella (se lo schema online è vecchio, il default può mancare). */
+      ({ error } = await state.sb.from("tutorial_likes")
+        .insert({ tutorial_id: t.id, user_id: state.user.id }));
+      if (error && String(error.code) === "23505") error = null; /* già presente */
+    }
+    if (error) throw error;
+    toast(wasLiked ? "Like rimosso." : "Mi piace ✓");
+  } catch (error) {
+    if (wasLiked) { state.myLikes.add(t.id); t.likes_count = (t.likes_count || 0) + 1; }
+    else { state.myLikes.delete(t.id); t.likes_count = Math.max(0, (t.likes_count || 1) - 1); }
+    paintLikeBookmarkButtons(t);
+    toast(likeBookmarkError(error, "Like"));
+  } finally { likeBookmarkPending.delete(key); }
 }
 async function toggleBookmark(t) {
-  if (!requireApproved("salvare")) return;
-  if (state.myBookmarks.has(t.id)) {
-    const { error } = await state.sb.from("tutorial_bookmarks").delete()
-      .eq("tutorial_id", t.id).eq("user_id", state.user.id);
-    if (error) return toast("Errore: " + error.message);
-    state.myBookmarks.delete(t.id);
-  } else {
-    const { error } = await state.sb.from("tutorial_bookmarks").insert({ tutorial_id: t.id });
-    if (error) return toast("Errore: " + error.message);
-    state.myBookmarks.add(t.id);
-  }
-  renderDrawer(t); loadComments(t);
+  if (!requireApproved("salvare nei preferiti")) return;
+  if (!t.pubblico) { toast("Disponibile dopo la pubblicazione."); return; }
+  const key = "bookmark:" + t.id;
+  if (likeBookmarkPending.has(key)) return;
+  likeBookmarkPending.add(key);
+  const wasSaved = state.myBookmarks.has(t.id);
+  if (wasSaved) { state.myBookmarks.delete(t.id); t.bookmarks_count = Math.max(0, (t.bookmarks_count || 1) - 1); }
+  else { state.myBookmarks.add(t.id); t.bookmarks_count = (t.bookmarks_count || 0) + 1; }
+  paintLikeBookmarkButtons(t);
+  try {
+    let error = null;
+    if (wasSaved) {
+      ({ error } = await state.sb.from("tutorial_bookmarks").delete()
+        .eq("tutorial_id", t.id).eq("user_id", state.user.id));
+    } else {
+      ({ error } = await state.sb.from("tutorial_bookmarks")
+        .insert({ tutorial_id: t.id, user_id: state.user.id }));
+      if (error && String(error.code) === "23505") error = null;
+    }
+    if (error) throw error;
+    toast(wasSaved ? "Rimosso dai preferiti." : "Salvato nei preferiti ✓");
+    if (state.onlyBookmarks) renderBlocks(); /* lista Preferiti aggiornata */
+  } catch (error) {
+    if (wasSaved) { state.myBookmarks.add(t.id); t.bookmarks_count = (t.bookmarks_count || 0) + 1; }
+    else { state.myBookmarks.delete(t.id); t.bookmarks_count = Math.max(0, (t.bookmarks_count || 1) - 1); }
+    paintLikeBookmarkButtons(t);
+    toast(likeBookmarkError(error, "Salvataggi"));
+  } finally { likeBookmarkPending.delete(key); }
 }
 async function toggleFeatured(t) {
   if (!hasPermesso("in_evidenza")) return;

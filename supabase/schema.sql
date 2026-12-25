@@ -554,3 +554,73 @@ create or replace view public.tutorial_stats as
   where t.pubblico is not null
   group by t.id;
 grant select on public.tutorial_stats to anon, authenticated;
+
+-- ============================================================
+-- 9. Riparazione like + salvataggi (2026-12-25, idempotente)
+--    Sintomo: "like e salvataggi non funzionano" e tutorial_stats
+--    online senza bookmarks_count (schema nuovo mai eseguito tutto).
+--    Questa sezione da sola basta: incollarla in Supabase ->
+--    SQL Editor -> Run. Non cancella nessun dato.
+-- ============================================================
+create table if not exists public.tutorial_likes (
+  tutorial_id uuid not null references public.tutorials(id) on delete cascade,
+  user_id uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  creato timestamptz not null default now(),
+  primary key (tutorial_id, user_id)
+);
+create table if not exists public.tutorial_bookmarks (
+  tutorial_id uuid not null references public.tutorials(id) on delete cascade,
+  user_id uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  creato timestamptz not null default now(),
+  primary key (tutorial_id, user_id)
+);
+-- Se le tabelle esistevano gia' senza default su user_id, aggiungilo.
+alter table public.tutorial_likes alter column user_id set default auth.uid();
+alter table public.tutorial_bookmarks alter column user_id set default auth.uid();
+
+create or replace function public.sono_approvato()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and approvato)
+$$;
+create or replace function public.tutorial_pubblicato(tid uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.tutorials where id = tid and pubblico is not null)
+$$;
+grant execute on function public.sono_approvato() to anon, authenticated;
+grant execute on function public.tutorial_pubblicato(uuid) to anon, authenticated;
+
+alter table public.tutorial_likes enable row level security;
+alter table public.tutorial_bookmarks enable row level security;
+grant select, insert, delete on public.tutorial_likes to authenticated;
+grant select, insert, delete on public.tutorial_bookmarks to authenticated;
+
+drop policy if exists likes_select on public.tutorial_likes;
+create policy likes_select on public.tutorial_likes for select to authenticated
+  using (user_id = auth.uid());
+drop policy if exists likes_insert on public.tutorial_likes;
+create policy likes_insert on public.tutorial_likes for insert to authenticated
+  with check (user_id = auth.uid() and public.sono_approvato()
+              and public.tutorial_pubblicato(tutorial_id));
+drop policy if exists likes_delete on public.tutorial_likes;
+create policy likes_delete on public.tutorial_likes for delete to authenticated
+  using (user_id = auth.uid());
+
+drop policy if exists bookmarks_all on public.tutorial_bookmarks;
+create policy bookmarks_all on public.tutorial_bookmarks for all to authenticated
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid() and public.sono_approvato()
+              and public.tutorial_pubblicato(tutorial_id));
+
+-- Conteggi pubblici (include bookmarks_count, assente nella vista vecchia)
+create or replace view public.tutorial_stats as
+  select t.id as tutorial_id,
+         count(distinct l.user_id)::int as likes_count,
+         count(distinct c.id)::int as comments_count,
+         count(distinct b.user_id)::int as bookmarks_count
+  from public.tutorials t
+  left join public.tutorial_likes l on l.tutorial_id = t.id
+  left join public.tutorial_comments c on c.tutorial_id = t.id
+  left join public.tutorial_bookmarks b on b.tutorial_id = t.id
+  where t.pubblico is not null
+  group by t.id;
+grant select on public.tutorial_stats to anon, authenticated;

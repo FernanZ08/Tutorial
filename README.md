@@ -41,10 +41,12 @@ Interfaccia in italiano.
   `icon.svg` — logo della scuola e PWA installabile (vedi sotto)
 - `supabase/schema.sql` — schema unico e rieseguibile: tabelle, RLS, RPC,
   bucket Storage. Sostituisce i vecchi `setup.sql` e `media` (da eliminare).
-  In fondo trovi la **sezione 8**: migrazione idempotente che aggiunge
-  `bookmarks_count` alla vista `tutorial_stats` (ordinamento "Più
-  apprezzati"). Puoi rieseguire solo quella sezione; senza, il sito
-  funziona uguale usando like + commenti.
+  In fondo trovi la **sezione 8** (aggiunge `bookmarks_count` a
+  `tutorial_stats`) e la **sezione 9** (riparazione like + salvataggi:
+  tabelle, policy RLS e conteggi). Entrambe idempotenti e rieseguibili
+  da sole. **Se like/salvataggi non funzionano**, esegui la sezione 9
+  in Supabase → SQL Editor → Run, poi ricarica il sito: il frontend
+  mostra un avviso in italiano quando il database non è aggiornato.
 
 > La publishable key è pubblica per design e può stare nel frontend:
 > la sicurezza è nelle policy Row Level Security. **Non inserire mai**

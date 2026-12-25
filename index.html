@@ -12,16 +12,16 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Space+Grotesk:wght@400;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=20261224an" />
+<link rel="stylesheet" href="styles.css?v=20261225ap" />
 <link rel="manifest" href="manifest.webmanifest" />
 <meta name="theme-color" content="#17171c" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="apple-mobile-web-app-title" content="Laboratorio Casorati" />
-<link rel="icon" href="icon.svg?v=20261224an" type="image/svg+xml" sizes="192x192" />
-<link rel="icon" href="logo-casorati.svg?v=20261224an" type="image/svg+xml" />
-<link rel="apple-touch-icon" href="icon.svg?v=20261224an" />
+<link rel="icon" href="icon.svg?v=20261225ap" type="image/svg+xml" sizes="192x192" />
+<link rel="icon" href="logo-casorati.svg?v=20261225ap" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="icon.svg?v=20261225ap" />
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 </head>
 <body data-theme="chiaro">
@@ -36,7 +36,7 @@
   <header class="site-header no-print">
     <div class="header-inner">
       <div class="brand">
-        <img class="brand-logo" src="logo-casorati.svg?v=20261224an" width="49" height="34" fetchpriority="high" decoding="async" alt="Liceo Artistico Felice Casorati" onerror="this.outerHTML='<span class=\'logo-fallback\' role=\'img\' aria-label=\'Liceo Artistico Felice Casorati\'>FC</span>'" />
+        <img class="brand-logo" src="logo-casorati.svg?v=20261225ap" width="49" height="34" fetchpriority="high" decoding="async" alt="Liceo Artistico Felice Casorati" onerror="this.outerHTML='<span class=\'logo-fallback\' role=\'img\' aria-label=\'Liceo Artistico Felice Casorati\'>FC</span>'" />
         <span id="site-name" class="site-name">Laboratorio Casorati</span>
         <nav id="main-nav" class="main-nav" aria-label="Pagine"></nav>
         <button id="install-btn" type="button" class="btn btn-sm nav-btn install-btn hidden"
@@ -48,16 +48,13 @@
           <svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
           <input id="search-input" type="search" placeholder="Cerca…" aria-label="Cerca opera, tecnica, materiale" />
         </span>
-        <select id="category-filter" aria-label="Categoria"></select>
-        <button id="filter-toggle" type="button" class="icon-btn" aria-expanded="false"
-          aria-controls="filter-bar" title="Filtri" aria-label="Filtri"></button>
         <button id="undo-btn" type="button" class="icon-btn undo-redo hidden" data-undo-btn title="Annulla (Ctrl+Z)" aria-label="Annulla"></button>
         <button id="redo-btn" type="button" class="icon-btn undo-redo hidden" data-redo-btn title="Ripeti (Ctrl+Shift+Z)" aria-label="Ripeti"></button>
         <button id="edit-btn" type="button" class="icon-btn hidden" aria-pressed="false" title="Modifica sito" aria-label="Modifica sito"></button>
         <button id="studio-btn" type="button" class="icon-btn icon-btn-accent hidden" title="Studio" aria-label="Studio"></button>
         <!-- Le icone secondarie stanno nel menu Altro a ogni larghezza;
              su telefono (<=640px) app.js sposta qui dentro anche Modifica, Studio,
-             Filtri, categoria e Installa app: in barra restano solo
+             Installa app: in barra restano solo
              ricerca, Accedi/Profilo e Altro. -->
         <button id="more-btn" type="button" class="icon-btn hidden" aria-haspopup="true"
           aria-expanded="false" aria-controls="more-menu" title="Altro" aria-label="Altro"></button>
@@ -68,6 +65,13 @@
         </div>
         <button id="auth-btn" type="button" class="btn btn-yellow btn-auth" title="Accedi / Registrati" aria-label="Accedi o registrati"></button>
       </div>
+    </div>
+  </header>
+
+  <div id="filter-home" class="hidden" aria-hidden="true">
+        <select id="category-filter" aria-label="Categoria"></select>
+        <button id="filter-toggle" type="button" class="icon-btn" aria-expanded="false"
+          aria-controls="filter-bar" title="Filtri" aria-label="Filtri"></button>
       <div id="filter-bar" class="filter-bar collapsed" aria-label="Filtri opere">
       <label>Materiale <select id="filter-materiale"><option value="">Tutti</option></select></label>
       <label>Tecnica <select id="filter-tecnica"><option value="">Tutte</option></select></label>
@@ -97,16 +101,14 @@
         </label>
         <button id="filter-reset" type="button" class="btn btn-sm btn-alt hidden" title="Azzera filtri" aria-label="Azzera filtri">Azzera</button>
       </div>
-    </div>
-  </header>
-
+  </div>
   <main id="page-canvas" class="page-canvas"></main>
 
   <footer id="site-footer" class="site-footer no-print">
     <span class="footer-brand">
       <a href="https://www.liceodellearticasorati.edu.it/" target="_blank" rel="noopener"
          title="Sito ufficiale della scuola">
-        <img class="footer-logo" src="logo-casorati.svg?v=20261224an" width="49" height="34" alt="Liceo Artistico Felice Casorati" loading="lazy" onerror="this.outerHTML='<span class=\'logo-fallback\' role=\'img\' aria-label=\'Liceo Artistico Felice Casorati\'>FC</span>'" />
+        <img class="footer-logo" src="logo-casorati.svg?v=20261225ap" width="49" height="34" alt="Liceo Artistico Felice Casorati" loading="lazy" onerror="this.outerHTML='<span class=\'logo-fallback\' role=\'img\' aria-label=\'Liceo Artistico Felice Casorati\'>FC</span>'" />
       </a>
       <p id="footer-text"></p>
     </span>
@@ -192,6 +194,6 @@
 <button id="back-to-top" type="button" class="back-to-top no-print hidden" aria-label="Torna su" title="Torna su"></button>
 <section id="print-area" class="print-area" aria-hidden="true"></section>
 
-<script defer src="app.js?v=20261224an"></script>
+<script defer src="app.js?v=20261225ap"></script>
 </body>
 </html>
