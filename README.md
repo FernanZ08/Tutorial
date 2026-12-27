@@ -47,6 +47,17 @@ Interfaccia in italiano.
   da sole. **Se like/salvataggi non funzionano**, esegui la sezione 9
   in Supabase → SQL Editor → Run, poi ricarica il sito: il frontend
   mostra un avviso in italiano quando il database non è aggiornato.
+  In fondo ci sono anche la **sezione 10** (notifiche cliccabili),
+  la **sezione 11** (pulizia media orfani: il super elimina file di
+  altri) e la **sezione 12** (limiti anti-spam commenti/like nel
+  database + registro di ogni scrittura su `site_config`). Tutte
+  idempotenti: eseguile una volta in SQL Editor.
+
+> **App sulla schermata Home**: gli aggiornamenti del sito arrivano
+> da soli (controllo versione a ogni ritorno in primo piano, service
+> worker network-first): non cancellare e ricreare l'icona. Solo se
+> cambiano icona o nome dell'app, su iPhone/iPad vanno riaggiunti
+> alla Home, perché iOS li fotografa al momento dell'aggiunta.
 
 > La publishable key è pubblica per design e può stare nel frontend:
 > la sicurezza è nelle policy Row Level Security. **Non inserire mai**

@@ -4,19 +4,19 @@
   "display": "standalone",
   "icons": [
     {
-      "src": "icon.svg",
+      "src": "icon.svg?v=20261227b",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "icon.svg",
+      "src": "icon.svg?v=20261227b",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "maskable"
     },
     {
-      "src": "logo-casorati.svg",
+      "src": "logo-casorati.svg?v=20261227b",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
@@ -28,5 +28,6 @@
   "scope": "./",
   "short_name": "Laboratorio Casorati",
   "start_url": "./",
-  "theme_color": "#17171c"
+  "theme_color": "#17171c",
+  "id": "./"
 }

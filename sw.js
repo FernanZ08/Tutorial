@@ -6,7 +6,7 @@
    e immutabili, quindi niente versioni vecchie; la seconda visita è
    istantanea anche per le foto vecchie senza anteprima leggera.
    Video e file grandi NON vengono mai cachati. */
-const CACHE = "laboratorio-casorati-shell-v49";
+const CACHE = "laboratorio-casorati-shell-v50";
 const MEDIA_CACHE = "laboratorio-casorati-media-v1";
 const MEDIA_MAX_ENTRIES = 150;
 const MEDIA_MAX_BYTES = 8 * 1024 * 1024;
@@ -16,8 +16,8 @@ const SHELL = [
   "./styles.css",
   "./app.js",
   "./manifest.webmanifest",
-  "./icon.svg?v=20261227a",
-  "./logo-casorati.svg?v=20261227a"
+  "./icon.svg?v=20261227b",
+  "./logo-casorati.svg?v=20261227b"
 ];
 
 self.addEventListener("install", (event) => {
@@ -80,7 +80,10 @@ self.addEventListener("fetch", (event) => {
     (path === "./" && url.pathname.endsWith("/")));
   if (!isShell && event.request.mode !== "navigate") return;
   event.respondWith(
-    fetch(event.request)
+    /* no-store: GitHub Pages manda cache HTTP; senza, l'app dalla
+       Home puo' riaprire la shell vecchia. Rete prima, cache solo
+       offline (sotto). */
+    fetch(event.request, { cache: "no-store" })
       .then((response) => {
         if (response && response.ok) {
           const copy = response.clone();

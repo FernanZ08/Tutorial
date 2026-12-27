@@ -8,7 +8,8 @@
   --shadow:0 10px 30px rgba(23,23,28,.08);
   --shadow-sm:0 4px 14px rgba(23,23,28,.08);
   --shadow-lg:0 22px 50px rgba(23,23,28,.16);
-  --radius:18px; --radius-sm:12px;
+  --radius:18px; --radius-sm:12px; --radius-lg:24px;
+  --card-radius:var(--radius); --card-shadow:var(--shadow-sm); --card-shadow-hover:var(--shadow);
   --font-display:'Syne','Space Grotesk',sans-serif;
   --font-body:'Space Grotesk',system-ui,sans-serif;
   --font-mono:'JetBrains Mono',ui-monospace,monospace;
@@ -43,9 +44,9 @@ h1,h2,h3{font-family:var(--font-display);letter-spacing:-.02em;line-height:1.12}
 
 /* Banner */
 .banner{padding:.55rem 1rem;font-family:var(--font-mono);font-size:.78rem;font-weight:700}
-.banner-config{background:var(--tertiary);color:#fff}
+.banner-config{background:var(--ink);color:var(--bg)}
 .banner-pending{background:var(--secondary);color:#111}
-.banner-lock{background:var(--primary);color:#fff}
+.banner-lock{background:var(--alt);color:var(--ink);border-bottom:1px solid var(--line)}
 /* Barra modifica flottante: sempre visibile in basso a ogni scroll,
    sopra la barra inferiore mobile, a sinistra della colonna FAB/Torna su.
    I pulsanti scorrono in orizzontale se lo spazio non basta (telefono). */
@@ -71,7 +72,7 @@ body[data-theme="scuro"] #edit-banner{background:color-mix(in srgb,#000 94%,tran
 #edit-banner .edit-banner-row::-webkit-scrollbar{display:none}
 #edit-banner .btn{flex:0 0 auto;flex-direction:column;gap:.12rem;
   min-width:62px;min-height:52px;padding:.32rem .55rem;border-radius:15px;
-  font-size:.66rem;line-height:1.15;white-space:nowrap}
+  font-size:.68rem;line-height:1.15;white-space:nowrap}
 #edit-banner .btn .ic{width:20px;height:20px}
 #edit-banner .undo-redo-btn{font-weight:800}
 /* Spazio riservato in fondo alla pagina: la barra non copre mai il contenuto */
@@ -141,7 +142,7 @@ body.edit-bar-open .toast-stack{
   gap:6px;min-width:0}
 .site-header .nav-btn{flex:0 0 auto;flex-direction:column;gap:1px;min-width:52px;
   min-height:48px;padding:4px 8px;border-radius:12px;box-shadow:none}
-.site-header .nav-btn .ic-label{font-size:.62rem}
+.site-header .nav-btn .ic-label{font-size:.68rem}
 /* Installa app: al posto di Mostra & QR. Su desktop/tablet sta nella riga
    brand; su telefono app.js lo sposta nel menu Altro (vedi sotto). */
 .site-header .install-btn{background:transparent;color:inherit;border-color:transparent}
@@ -169,7 +170,7 @@ body.edit-bar-open .toast-stack{
   min-width:52px;height:48px;padding:4px 6px;border-radius:12px;
   background:color-mix(in srgb,var(--alt) 55%,transparent)}
 .site-header .icon-btn .ic{width:21px;height:21px}
-.site-header .icon-btn .ic-label{font-size:.62rem}
+.site-header .icon-btn .ic-label{font-size:.68rem}
 .site-header .icon-btn:hover:not(:disabled){background:var(--alt)}
 .site-header .icon-btn.active{background:var(--ink);color:var(--bg)}
 .site-header .icon-btn-accent{background:color-mix(in srgb,var(--alt) 55%,transparent);color:inherit}
@@ -177,7 +178,7 @@ body.edit-bar-open .toast-stack{
 .site-header .btn-auth{flex:0 0 auto;flex-direction:column;gap:1px;
   min-width:64px;max-width:118px;min-height:48px;padding:4px 10px;border-radius:12px;box-shadow:none}
 .site-header .btn-auth .ic{width:20px;height:20px}
-.site-header .btn-auth .ic-label{font-size:.62rem}
+.site-header .btn-auth .ic-label{font-size:.68rem}
 .auth-name{max-width:96px;overflow:hidden;text-overflow:ellipsis}
 /* Menu Altro: tendina a ogni larghezza, raccoglie le azioni secondarie.
    Su telefono contiene anche Modifica/Studio/Filtri/categoria/Installa app. */
@@ -253,7 +254,7 @@ body.edit-bar-open .toast-stack{
 .filter-bar label{display:inline-flex;align-items:center;gap:.4rem;
   font-family:var(--font-mono);font-size:.7rem;font-weight:700;
   text-transform:uppercase;color:var(--muted)}
-.filter-bar select{min-height:42px;border-radius:999px;padding:.38rem .6rem;
+.filter-bar select{min-height:44px;border-radius:999px;padding:.38rem .6rem;
   font-size:.82rem;max-width:190px}
 input,select,textarea{background:var(--surface);color:var(--ink);
   border:1.5px solid var(--line);padding:.5rem .7rem;font-size:.88rem;border-radius:10px;
@@ -282,7 +283,7 @@ label.field input,label.field select{width:100%}
 .btn-alt{background:var(--alt)}
 .btn-dark{background:#2c2e38;color:#fff;border-color:transparent}
 .btn-green{background:#16a34a;color:#fff;border-color:transparent}
-.btn-sm{padding:.32rem .7rem;font-size:.7rem}
+.btn-sm{padding:.32rem .7rem;font-size:.7rem;min-height:44px}
 .badge{background:var(--primary);color:#fff;border-radius:999px;padding:0 .45rem;font-size:.7rem}
 .tag{display:inline-block;border:1px solid var(--line);border-radius:999px;background:var(--alt);
   padding:.12rem .6rem;font-family:var(--font-mono);font-size:.7rem;font-weight:700;text-transform:uppercase}
@@ -341,7 +342,7 @@ body.drag-mode .block{cursor:grab;touch-action:none}
 /* Carosello opere in evidenza: scorrimento SOLO orizzontale (asse X).
    Niente zoom lento sulle foto: dava l'impressione che l'immagine
    salisse/si muovesse in verticale durante la permanenza. */
-.hero-carousel{position:relative;border-radius:24px;overflow:hidden;box-shadow:var(--shadow-lg);
+.hero-carousel{position:relative;border-radius:var(--radius-lg);overflow:hidden;box-shadow:var(--shadow-lg);
   background:#17171c;aspect-ratio:16/8;min-height:320px;outline-offset:4px;touch-action:pan-y}
 .hero-track{display:flex;flex-direction:row;height:100%;will-change:transform;
   transition:transform .65s var(--ease)}
@@ -614,7 +615,7 @@ pre.json{background:#17171c;color:#ffd400;border-radius:var(--radius-sm);
     border-top:1px solid var(--line);
     padding:.35rem .4rem calc(.35rem + env(safe-area-inset-bottom))}
   .bottom-nav button{flex:1;position:relative;border:none;background:none;cursor:pointer;
-    color:var(--muted);font-family:var(--font-mono);font-size:.66rem;font-weight:700;
+    color:var(--muted);font-family:var(--font-mono);font-size:.68rem;font-weight:700;
     display:flex;flex-direction:column;align-items:center;gap:.12rem;padding:.4rem 0 .3rem;
     border-radius:12px;transition:color .18s,background .18s}
   .bottom-nav button span:first-child{font-size:1.15rem;line-height:1}
@@ -746,7 +747,7 @@ img{background:var(--alt)}
 .btn .ic,.tag .ic{width:17px;height:17px}
 .btn{font-family:var(--font-body);text-transform:none;letter-spacing:0;font-weight:600;
   font-size:.88rem;border-radius:999px;min-height:44px;padding:.55rem 1.05rem;box-shadow:none}
-.btn-sm{min-height:40px;padding:.42rem .85rem;font-size:.82rem}
+.btn-sm{min-height:44px;padding:.42rem .85rem;font-size:.82rem}
 .icon-btn{position:relative;width:44px;height:44px;border-radius:50%;flex:0 0 auto;
   border:1px solid transparent;background:transparent;color:var(--ink);cursor:pointer;
   display:inline-flex;align-items:center;justify-content:center;
@@ -757,16 +758,16 @@ img{background:var(--alt)}
 .icon-btn.active{background:var(--ink);color:var(--bg)}
 .icon-btn-accent{background:var(--alt);color:inherit}
 .icon-btn-danger:hover:not(:disabled){background:color-mix(in srgb,var(--primary) 14%,transparent);color:var(--primary)}
-.icon-btn-sm{width:38px;height:38px}
+.icon-btn-sm{width:44px;height:44px}
 .icon-btn-sm .ic{width:18px;height:18px}
 .badge-dot{position:absolute;top:2px;right:2px;min-width:18px;height:18px;padding:0 4px;
-  display:inline-flex;align-items:center;justify-content:center;font-size:.64rem}
+  display:inline-flex;align-items:center;justify-content:center;font-size:.68rem}
 .icon-btn.has-dot::after{content:"";position:absolute;top:7px;right:7px;width:8px;height:8px;
   border-radius:50%;background:var(--primary);border:2px solid var(--surface)}
 
 /* Prima schermata: respiro, hero più basso, opere protagoniste */
 .page-canvas{gap:1.4rem;padding-top:1.1rem}
-.hero-carousel{aspect-ratio:16/6.4;min-height:260px;border-radius:24px}
+.hero-carousel{aspect-ratio:16/6.4;min-height:260px;border-radius:var(--radius-lg)}
 .block{box-shadow:none}
 .block:hover{box-shadow:var(--shadow-sm)}
 .works-head{border-bottom:none;padding-bottom:.2rem}
@@ -781,7 +782,7 @@ img{background:var(--alt)}
 .block-icon-badge{position:absolute;top:.9rem;left:.9rem;z-index:5;width:44px;height:44px;
   border-radius:14px;background:var(--secondary);color:#111;display:inline-flex;
   align-items:center;justify-content:center;box-shadow:var(--shadow-sm)}
-.drag-handle{display:inline-flex;align-items:center;gap:.3rem;min-height:40px;padding:.35rem .7rem}
+.drag-handle{display:inline-flex;align-items:center;gap:.3rem;min-height:44px;padding:.35rem .7rem}
 .drag-handle .ic{width:17px;height:17px}
 .block-add-media .icon-btn{background:color-mix(in srgb,var(--surface) 92%,transparent);
   border-color:var(--line);box-shadow:var(--shadow-sm)}
@@ -915,7 +916,7 @@ body.panel-open .page-canvas,body.panel-open .site-footer{transition:margin .3s 
 .more-options[open ] summary::after{transform:rotate(225deg)}
 .more-options-body{padding:0 1rem 1rem;display:flex;flex-direction:column;gap:.8rem}
 .modal-head{padding:.75rem 1.1rem}
-.tabs .btn{min-height:40px}
+.tabs .btn{min-height:44px}
 .bottom-nav button .ic{width:23px;height:23px}
 .bottom-nav button{min-height:52px}
 @media print{.fab,.editor-panel{display:none!important}}
@@ -923,19 +924,19 @@ body.panel-open .page-canvas,body.panel-open .site-footer{transition:margin .3s 
 /* ===== Icone con etichetta sotto + FAB capsula + carosello sempre presente =====
    Ogni pulsante-icona: icona sopra, piccola parola sotto (italiano). */
 :root{--fab-h:52px;--fab-gap:14px;--nav-h:0px}
-.ic-label{display:block;font-size:.62rem;font-weight:700;line-height:1.15;
+.ic-label{display:block;font-size:.68rem;font-weight:700;line-height:1.15;
   letter-spacing:.01em;white-space:nowrap;text-align:center}
 .icon-btn{width:auto;min-width:54px;height:54px;border-radius:16px;padding:.3rem .35rem;
   flex-direction:column;gap:.14rem}
 .icon-btn .ic{width:21px;height:21px}
 .icon-btn-sm{min-width:50px;height:50px;border-radius:14px}
 .icon-btn-sm .ic{width:19px;height:19px}
-.icon-btn-sm .ic-label{font-size:.58rem}
+.icon-btn-sm .ic-label{font-size:.68rem}
 .badge-dot{top:1px;right:4px}
 .icon-btn.has-dot::after{top:5px;right:8px}
 .btn-labeled{flex-direction:column;gap:.12rem;min-height:54px;
   padding:.35rem .8rem;border-radius:16px}
-.btn-labeled .ic-label{font-size:.62rem}
+.btn-labeled .ic-label{font-size:.68rem}
 .panel-head .row{gap:.25rem}
 .panel-head .icon-btn-sm{min-width:52px}
 .sel-actions{gap:.35rem}
@@ -944,7 +945,7 @@ body.panel-open .page-canvas,body.panel-open .site-footer{transition:margin .3s 
 .layer-tools .icon-btn-sm{min-width:58px}
 .icon-grid{grid-template-columns:repeat(auto-fill,minmax(58px,1fr))}
 .icon-pick{width:auto;height:56px;flex-direction:column;gap:.15rem;padding:.3rem .2rem}
-.icon-pick .ic-label{font-size:.56rem;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.icon-pick .ic-label{font-size:.68rem;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .color-field .icon-btn-sm{min-width:50px}
 .quick-bar{max-width:min(96vw,720px)}
 .quick-bar .icon-btn{min-width:56px}
@@ -954,8 +955,8 @@ body.panel-open .page-canvas,body.panel-open .site-footer{transition:margin .3s 
 .modal-close{min-width:54px}
 .lb-nav{width:56px;height:56px;border-radius:18px;display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:0;line-height:1}
-.lb-nav .ic-label{font-size:.58rem}
-.bottom-nav button .ic-label{font-size:.66rem}
+.lb-nav .ic-label{font-size:.68rem}
+.bottom-nav button .ic-label{font-size:.68rem}
 
 /* FAB capsula "＋ Nuovo": sempre con parola, mai sopra nav / torna-su.
    Pila verticale a destra: [Torna su] sopra, [Nuovo] sotto, gap --fab-gap.
@@ -995,7 +996,7 @@ body.panel-open .page-canvas,body.panel-open .site-footer{transition:margin .3s 
 .hero-arrow{width:58px;height:56px;top:calc(50% - 28px);border-radius:18px;display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:0;line-height:1}
 .hero-arrow-glyph{font-size:1.45rem;line-height:.95}
-.hero-arrow .ic-label{font-size:.58rem}
+.hero-arrow .ic-label{font-size:.68rem}
 .hero-placeholder.grad-a{background:linear-gradient(125deg,#17171c 0%,#7a1616 52%,#e62e2d 100%)}
 .hero-placeholder.grad-b{background:linear-gradient(125deg,#101d4d 0%,#1d4ed8 55%,#3b82c4 100%)}
 .hero-placeholder.grad-c{background:linear-gradient(125deg,#3a2c00 0%,#a97b00 52%,#ffd400 115%)}
@@ -1205,7 +1206,7 @@ body.resizing{cursor:nwse-resize;user-select:none}
 .work-actions .icon-btn-qr{min-width:44px;width:44px;height:44px;margin-top:.35rem;
   border-radius:13px;padding:.22rem .2rem}
 .work-actions .icon-btn-qr .ic{width:17px;height:17px}
-.work-actions .icon-btn-qr .ic-label{font-size:.5rem}
+.work-actions .icon-btn-qr .ic-label{font-size:.68rem}
 
 /* Caricamenti ben visibili: sopra modali/pannello, barra animata in preparazione */
 .upload-progress{z-index:130;border:2px solid var(--secondary)}
@@ -1254,13 +1255,13 @@ body.resizing{cursor:nwse-resize;user-select:none}
 .detail-stage-bar .icon-btn{background:rgba(255,255,255,.12);color:#fff;min-width:62px;height:52px;
   flex-direction:column;gap:2px;border-radius:14px}
 .detail-stage-bar .icon-btn:hover{background:var(--secondary);color:#111}
-.detail-stage-bar .ic-label{font-size:.62rem}
+.detail-stage-bar .ic-label{font-size:.68rem}
 .detail-thumbs{display:flex;gap:.55rem;overflow-x:auto;padding-bottom:.25rem;scrollbar-width:thin}
 .detail-thumb{position:relative;flex:0 0 auto;width:92px;padding:0;border:2px solid transparent;
   border-radius:12px;background:#1c1c22;color:#fff;cursor:pointer;overflow:hidden;
   display:flex;flex-direction:column}
 .detail-thumb img,.detail-thumb video{width:100%;height:62px;object-fit:cover;display:block;pointer-events:none}
-.detail-thumb small{font-family:var(--font-mono);font-size:.62rem;font-weight:700;padding:.25rem .2rem}
+.detail-thumb small{font-family:var(--font-mono);font-size:.68rem;font-weight:700;padding:.25rem .2rem}
 .detail-thumb.active{border-color:var(--secondary)}
 .detail-thumb-play{position:absolute;top:14px;left:50%;transform:translateX(-50%);color:#fff;
   filter:drop-shadow(0 1px 4px rgba(0,0,0,.8))}
@@ -1276,7 +1277,7 @@ body.resizing{cursor:nwse-resize;user-select:none}
   background:rgba(16,16,20,.78);color:#fff;cursor:pointer;font:inherit}
 .media-download-btn:hover{background:var(--secondary);color:#111}
 .media-download-btn .ic{width:18px;height:18px}
-.media-download-btn .ic-label{font-size:.6rem;font-weight:700}
+.media-download-btn .ic-label{font-size:.68rem;font-weight:700}
 @media (max-width:900px){.detail-layout{grid-template-columns:minmax(0,1.35fr) minmax(300px,.9fr)}
   .detail-side{padding:1rem}.detail-stage{padding:.7rem}}
 @media (max-width:700px){
@@ -1356,9 +1357,24 @@ body.presentation-open{overflow:hidden}
 .continue-text small .ic{width:14px;height:14px}
 .continue-remove{position:absolute;top:.35rem;right:.35rem;display:inline-flex;flex-direction:column;align-items:center;
   min-width:44px;min-height:44px;padding:.25rem;border:0;border-radius:12px;background:transparent;color:var(--ink);cursor:pointer;font:inherit}
-.continue-remove .ic-label{font-size:.65rem}
+.continue-remove .ic-label{font-size:.68rem}
 @media (max-width:640px){.continue-row{grid-template-columns:1fr}}
 
 .orphan-item{display:flex;align-items:center;gap:.6rem;cursor:pointer}
 .orphan-item input{width:22px;height:22px;flex:none}
 .orphan-path{flex:1;min-width:0;word-break:break-all}
+
+/* Convergenza visiva (2026-12-27): carte/blocchi stessi raggio e
+   ombra via variabili; niente cambi di layout. */
+.work-card,.block{border-radius:var(--card-radius)}
+.work-card{box-shadow:var(--card-shadow)}
+.work-card:hover{box-shadow:var(--card-shadow-hover)}
+.toast-error{display:flex;align-items:center;gap:.6rem}
+/* Telefono: titolo/testo di apertura più compatti, opere prima.
+   Il carosello non viene toccato. */
+@media (max-width:640px){
+  .page-canvas{gap:1rem;padding-top:.7rem}
+  .block{padding:1rem}
+  .block h2{font-size:clamp(1.35rem,6vw,1.7rem);margin:.3rem 0}
+  .block h3{font-size:1.1rem;margin-bottom:.5rem}
+}

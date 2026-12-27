@@ -176,6 +176,47 @@ function toast(msg) {
   $("toast-stack").appendChild(el);
   setTimeout(() => el.remove(), 3600);
 }
+/* Scritture localStorage sempre protette: quota piena o Safari in
+   navigazione privata non devono interrompere il flusso. */
+function safeSet(key, value) {
+  try { localStorage.setItem(key, value); return true; } catch (_) { return false; }
+}
+/* Rete di sicurezza globale: un errore JS imprevisto mostra un avviso
+   con Ricarica invece di lasciare la pagina silenziosamente ferma.
+   Stesso errore = un solo avviso (niente raffica di toast). */
+const seenGlobalErrors = new Set();
+function globalErrorNotice(msg) {
+  const key = String(msg || "errore").slice(0, 160);
+  if (seenGlobalErrors.has(key)) return;
+  seenGlobalErrors.add(key);
+  try {
+    const stack = $("toast-stack");
+    if (!stack || document.querySelector("[data-global-error]")) return;
+    const el = document.createElement("div");
+    el.className = "toast toast-error"; el.dataset.globalError = "1";
+    el.innerHTML = "<span>Qualcosa non ha funzionato. </span>" +
+      '<button type="button" class="btn btn-sm btn-alt">Ricarica</button>';
+    el.querySelector("button").onclick = () => location.reload();
+    stack.appendChild(el);
+    setTimeout(() => el.remove(), 12000);
+  } catch (_) { /* mai far fallire il gestore d'errori */ }
+}
+window.addEventListener("error", (e) => {
+  if (e?.target && e.target !== window) return; /* img/script falliti: già gestiti */
+  globalErrorNotice(e?.message);
+});
+window.addEventListener("unhandledrejection", (e) => {
+  globalErrorNotice(e?.reason?.message || e?.reason);
+});
+/* Anti-spam lato client (il limite vero è nel DB, sezione 12):
+   commenti max 1 ogni 5s, like/salva max 20 azioni al minuto. */
+const rateHits = new Map();
+function rateLimited(key, max, windowMs) {
+  const now = Date.now();
+  const hits = (rateHits.get(key) || []).filter((t) => now - t < windowMs);
+  if (hits.length >= max) { rateHits.set(key, hits); return true; }
+  hits.push(now); rateHits.set(key, hits); return false;
+}
 /* Cestino locale anti-eliminazione-accidentale (gratis, nessun DB nuovo):
    prima di eliminare opera/elemento/pagina/evento/foto carosello se ne
    salva una copia in localStorage di QUESTO browser (max 50 voci).
@@ -193,11 +234,9 @@ function trashLoad() {
 function trashSave(list) {
   let items = list.slice(0, TRASH_MAX);
   for (;;) {
-    try { localStorage.setItem(TRASH_KEY, JSON.stringify(items)); return true; }
-    catch (_) {
-      if (!items.length) return false;
-      items = items.slice(0, Math.floor(items.length / 2)); /* quota piena: tieni i recenti */
-    }
+    if (safeSet(TRASH_KEY, JSON.stringify(items))) return true;
+    if (!items.length) return false;
+    items = items.slice(0, Math.floor(items.length / 2)); /* quota piena: tieni i recenti */
   }
 }
 function trashAdd(tipo, titolo, payload) {
@@ -429,7 +468,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261227a";
+const APP_VERSION = "20261227b";
 async function checkForNewVersion() {
   if (!location.protocol.startsWith("http")) return;
   try {
@@ -441,8 +480,11 @@ async function checkForNewVersion() {
     if (sessionStorage.getItem("sl-version-reload") === m[1]) return;
     sessionStorage.setItem("sl-version-reload", m[1]);
     if ("caches" in window) {
+      /* Solo la shell vecchia: la cache foto resta (nomi immutabili). */
       const keys = await caches.keys();
-      await Promise.all(keys.map((k) => caches.delete(k)));
+      await Promise.all(keys
+        .filter((k) => k.startsWith("laboratorio-casorati-shell-"))
+        .map((k) => caches.delete(k)));
     }
     location.reload();
   } catch (_) { /* offline: si continua con la versione caricata */ }
@@ -466,12 +508,42 @@ function unlockAudio() {
   } catch (_) { /* la compressione riproverà / caricherà l'originale */ }
 }
 async function init() {
+  if (window.__sbReady) { try { await window.__sbReady; } catch (_) {} }
   ["pointerdown", "touchend", "click"].forEach((ev) =>
     document.addEventListener(ev, unlockAudio, { passive: true, capture: true }));
   buildFilters();
   bindChrome();
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("sw.js").then((reg) => reg.update()).catch(() => {});
+    navigator.serviceWorker.register("sw.js").then((reg) => {
+      reg.update().catch(() => {});
+      /* App dalla schermata Home (specie iOS): riaprirla spesso
+         riprende la pagina sospesa senza ricaricare. A ogni ritorno
+         in primo piano si ricontrolla: SW nuovo -> ricarica una
+         volta sola; versione nuova sul server -> idem. Niente
+         bisogno di cancellare e ricreare l'icona. */
+      let lastCheck = 0;
+      const recheck = () => {
+        if (document.visibilityState === "hidden") return;
+        const now = Date.now();
+        if (now - lastCheck < 60000) return;
+        lastCheck = now;
+        reg.update().catch(() => {});
+        checkForNewVersion();
+      };
+      document.addEventListener("visibilitychange", recheck);
+      window.addEventListener("pageshow", recheck);
+      window.addEventListener("focus", recheck);
+    }).catch(() => {});
+    let swReloaded = false;
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      /* Prima installazione: niente ricarica, non c'e' versione vecchia. */
+      if (!hadController || swReloaded) return;
+      if (sessionStorage.getItem("sl-sw-reload") === APP_VERSION) return;
+      swReloaded = true;
+      sessionStorage.setItem("sl-sw-reload", APP_VERSION);
+      location.reload();
+    });
   }
   checkForNewVersion();
   applyCachedSiteConfig(); /* config in cache: home subito, refresh in background */
@@ -519,7 +591,7 @@ function cachePublished() {
       aggiornato: t.aggiornato || null,
       likes_count: t.likes_count || 0, comments_count: t.comments_count || 0,
       bookmarks_count: t.bookmarks_count || 0 }));
-    if (items.length) localStorage.setItem(PUBLISHED_CACHE_KEY,
+    if (items.length) safeSet(PUBLISHED_CACHE_KEY,
       JSON.stringify({ savedAt: Date.now(), items }));
   } catch (_) { /* storage pieno: la copia offline semplicemente manca */ }
 }
@@ -570,7 +642,7 @@ function cachedProfile(userId) {
 }
 function cacheProfile() {
   try {
-    if (state.profile) localStorage.setItem("sl-profile-cache", JSON.stringify(state.profile));
+    if (state.profile) safeSet("sl-profile-cache", JSON.stringify(state.profile));
     else localStorage.removeItem("sl-profile-cache");
   } catch (_) {}
 }
@@ -627,7 +699,7 @@ async function doLoadAll(sessionHint) {
     if (cfgErr) throw cfgErr;
     if (cfgRow?.config?.pagine?.length) {
       state.sitePublic = normalizeConfig(cfgRow.config);
-      try { localStorage.setItem("sl-site-config-cache", JSON.stringify(state.sitePublic)); }
+      try { safeSet("sl-site-config-cache", JSON.stringify(state.sitePublic)); }
       catch (_) {}
     }
     if (pubsRes.error) throw pubsRes.error;
@@ -795,7 +867,7 @@ function bindPanelResize() {
       handle.removeEventListener("pointerup", up);
       handle.removeEventListener("pointercancel", up);
       document.body.classList.remove("resizing-panel");
-      try { localStorage.setItem("sl-panel-width", String(Math.round(state.panelWidth))); } catch (_) {}
+      try { safeSet("sl-panel-width", String(Math.round(state.panelWidth))); } catch (_) {}
     };
     handle.addEventListener("pointermove", onMove);
     handle.addEventListener("pointerup", up);
@@ -876,11 +948,11 @@ function renderInstallBtn() {
 window.addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
   deferredInstallPrompt = e;
-  renderInstallBtn();
+  renderInstallBtn(); renderChromeButtons();
 });
 window.addEventListener("appinstalled", () => {
   deferredInstallPrompt = null;
-  renderInstallBtn();
+  renderInstallBtn(); renderChromeButtons();
   toast("App installata: trovi Laboratorio Casorati sulla schermata Home.");
 });
 async function onInstallClick() {
@@ -920,6 +992,10 @@ function openInstallHelp() {
           <span class="install-step-icon">${icon(ic)}</span>
           <span><strong>${title}</strong><br /><span class="muted small">${text}</span></span></li>`).join("")}
     </ol>
+    <p class="muted small">Gli aggiornamenti del sito arrivano da soli:
+      non serve cancellare e ricreare l'icona. Solo se cambiano
+      <strong>icona o nome</strong> dell'app, su iPhone/iPad vanno
+      riaggiunti alla Home (iOS li fotografa al momento dell'aggiunta).</p>
     ${apple ? `<p class="muted small">Su iPhone/iPad funziona solo da <strong>Safari</strong>:
       se sei in un'altra app, apri prima questa pagina in Safari.</p>` : ""}`;
 }
@@ -964,7 +1040,7 @@ function bindChrome() {
   });
   $("panel-side")?.addEventListener("click", () => {
     state.panelSide = state.panelSide === "left" ? "right" : "left";
-    try { localStorage.setItem("sl-panel-side", state.panelSide); } catch (_) {}
+    try { safeSet("sl-panel-side", state.panelSide); } catch (_) {}
     renderLayersPanel();
   });
   bindPanelResize();
@@ -1312,10 +1388,14 @@ function renderChromeButtons() {
   const unread = state.notifications.filter((n) => !n.letto).length;
   setText($("notifications-count"), unread);
   $("notifications-count").classList.toggle("hidden", !unread);
-  /* Altro esiste solo se contiene almeno un'azione: su telefono contiene
-     sempre Filtri/categoria/Installa app (anche da ospite); sopra i 640px
-     solo con azioni secondarie. Badge = revisione in attesa + avvisi. */
-  const hasSecondary = isMobileHeader() || canModerate() || isSuper() || isApproved();
+  /* Altro esiste solo se contiene almeno un'azione VERA e visibile:
+     da ospite (specie su telefono / app installata, dove anche
+     Installa app sparisce) il menu sarebbe vuoto: niente bottone.
+     Badge = revisione in attesa + avvisi. */
+  renderInstallBtn();
+  const menuItems = [...($("more-menu")?.querySelectorAll("button") || [])]
+    .filter((b) => !b.classList.contains("hidden"));
+  const hasSecondary = !!state.user && menuItems.length > 0;
   $("more-btn")?.classList.toggle("hidden", !hasSecondary);
   if (!hasSecondary && moreMenuOpen) setMoreMenu(false);
   const moreBadge = $("more-count");
@@ -1540,7 +1620,7 @@ function loadProgress(tid) {
   } catch (_) { return new Set(); }
 }
 function saveProgress(tid, set) {
-  try { localStorage.setItem("sl-progress-" + tid, JSON.stringify([...set])); }
+  try { safeSet("sl-progress-" + tid, JSON.stringify([...set])); }
   catch (_) { /* storage non disponibile */ }
 }
 /* Continua dove eri: ultimi tutorial aperti su QUESTO dispositivo,
@@ -1560,10 +1640,10 @@ function recordRecent(t, fase) {
   f = total ? Math.max(0, Math.min(f, total - 1)) : 0;
   const list = [{ id: t.id, fase: f, ts: Date.now() },
     ...loadRecent().filter((r) => r.id !== t.id)].slice(0, 8);
-  try { localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch (_) {}
+  try { safeSet(RECENT_KEY, JSON.stringify(list)); } catch (_) {}
 }
 function removeRecent(id) {
-  try { localStorage.setItem(RECENT_KEY,
+  try { safeSet(RECENT_KEY,
     JSON.stringify(loadRecent().filter((r) => r.id !== id))); } catch (_) {}
 }
 function renderContinue() {
@@ -1698,7 +1778,8 @@ function workCard(t, eagerCover) {
   const cover = coverMedia(c);
   const chips = metaChips(c);
   card.innerHTML = `
-    <div class="work-media" data-open>
+    <div class="work-media" data-open role="button" tabindex="0"
+      title="Apri il tutorial" aria-label="Apri il tutorial ${escapeHtml(c.titolo || "")}">
       ${cover.tipo === "video"
         ? `<video src="${escapeHtml(safeUrl(cover.src))}" muted playsinline preload="metadata"></video>`
         : cover.src ? `<img src="${escapeHtml(safeUrl(thumbSrc(cover)))}"${corsAttr(thumbSrc(cover))}${thumbFallback(cover)} alt="${escapeHtml(c.titolo || "")}" loading="${eagerCover ? "eager" : "lazy"}" decoding="async" fetchpriority="${eagerCover ? "high" : "low"}" />` : ""}
@@ -1722,7 +1803,14 @@ function workCard(t, eagerCover) {
       <span class="card-counts">${icon("heart")} ${t.likes_count || 0} ${icon("book")} ${t.comments_count || 0}</span></div>
       <div class="work-actions"></div>
     </div>`;
-  card.querySelectorAll("[data-open]").forEach((el) => el.onclick = () => openDrawer(t.id));
+  /* Copertina e titolo aprono il DETTAGLIO del tutorial, mai il
+     lightbox (quello resta solo per le foto dentro il dettaglio). */
+  card.querySelectorAll("[data-open]").forEach((el) => {
+    el.onclick = () => openDrawer(t.id);
+    el.onkeydown = (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDrawer(t.id); }
+    };
+  });
   const authorBtn = card.querySelector("[data-author]");
   if (authorBtn) authorBtn.onclick = (e) => { e.stopPropagation(); openAuthorPage(c.autore); };
   const actions = card.querySelector(".work-actions");
@@ -1911,7 +1999,7 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261227a" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261227b" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? `<video class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" muted loop playsinline preload="metadata"></video>`
         : `<img class="hero-media" src="${escapeHtml(safeUrl(thumbSrc(sl)))}"${corsAttr(thumbSrc(sl))}${thumbFallback(sl)} alt="${escapeHtml(sl.titolo || "")}" decoding="async" ${i ? 'loading="lazy" fetchpriority="low"' : 'fetchpriority="high"'} />`;
@@ -2786,6 +2874,9 @@ function renderDrawer(t, previewContent, resumeFase) {
     const input = form.querySelector("input");
     const text = input.value.trim();
     if (!text) return;
+    if (rateLimited("commento", 1, 5000)) {
+      toast("Aspetta qualche secondo tra un commento e l'altro."); return;
+    }
     const { error } = await state.sb.from("tutorial_comments")
       .insert({ tutorial_id: t.id, corpo: text });
     if (error) { toast("Errore: " + error.message); return; }
@@ -3079,6 +3170,9 @@ function paintLikeBookmarkButtons(t, root) {
 }
 const likeBookmarkPending = new Set();
 async function toggleLike(t) {
+  if (rateLimited("like-salva", 20, 60000)) {
+    toast("Troppe azioni di fila: aspetta un minuto."); return;
+  }
   if (!requireApproved("mettere like")) return;
   if (!t.pubblico) { toast("Disponibile dopo la pubblicazione."); return; }
   const key = "like:" + t.id;
@@ -3112,6 +3206,9 @@ async function toggleLike(t) {
   } finally { likeBookmarkPending.delete(key); }
 }
 async function toggleBookmark(t) {
+  if (rateLimited("like-salva", 20, 60000)) {
+    toast("Troppe azioni di fila: aspetta un minuto."); return;
+  }
   if (!requireApproved("salvare nei preferiti")) return;
   if (!t.pubblico) { toast("Disponibile dopo la pubblicazione."); return; }
   const key = "bookmark:" + t.id;
@@ -3565,7 +3662,7 @@ function openAuth(startMode, explainFlow) {
         const nome = body.querySelector("[data-nome]").value.trim();
         const identita = body.querySelector("[data-identita]").value.trim();
         const classe = body.querySelector("[data-classe]").value.trim();
-        localStorage.setItem("sculpture_pending_profile",
+        safeSet("sculpture_pending_profile",
           JSON.stringify({ email, nome, identita, classe }));
         const { data, error } = await state.sb.auth.signUp({
           email, password,
@@ -3977,6 +4074,26 @@ function mediaKind(file) {
   const ext = (file?.name || "").toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] || "";
   if (["mp4","mov","m4v","webm","3gp","3gpp","avi","mkv"].includes(ext)) return "video";
   if (["jpg","jpeg","png","webp","gif","heic","heif","avif","bmp","svg"].includes(ext)) return "image";
+  return "";
+}
+/* Formati che il bucket rifiuta (whitelist sezione 7: jpeg/png/
+   webp/gif + mp4/webm/quicktime): avvisa PRIMA di caricare, senza
+   convertire nulla — l'originale resta intatto, decide l'utente. */
+function unsupportedUploadReason(file) {
+  const type = (file?.type || "").toLowerCase();
+  const ext = (file?.name || "").toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] || "";
+  if (type === "image/heic" || type === "image/heif" ||
+      ext === "heic" || ext === "heif")
+    return "Foto HEIC/HEIF: il server la rifiuta. Su iPhone/iPad: " +
+      "Impostazioni → Fotocamera → Formati → Più compatibile, " +
+      "oppure esporta/condividi la foto come JPEG e ricaricala.";
+  if (type === "image/svg+xml" || ext === "svg")
+    return "File SVG: il server lo rifiuta. Carica la stessa " +
+      "immagine come PNG o JPEG.";
+  if (type === "image/avif" || type === "image/bmp" ||
+      ext === "avif" || ext === "bmp")
+    return "Formato " + ext.toUpperCase() + " non accettato dal " +
+      "server: carica la foto come JPEG, PNG o WebP.";
   return "";
 }
 function mediaMime(file) {
@@ -5180,6 +5297,13 @@ async function uploadMediaOnce(file, onProgress, preview) {
   return media;
 }
 async function uploadMedia(file, onProgress, existingPreview, opts) {
+  const unsupported = unsupportedUploadReason(file);
+  if (unsupported) {
+    const preview0 = existingPreview || createUploadPreview(file);
+    preview0.setError(new Error(unsupported));
+    toast(unsupported);
+    throw new Error(unsupported);
+  }
   const preview = existingPreview || createUploadPreview(file);
   preview.started = true;
   /* Annullato mentre era in coda nelle corsie: salta subito,
@@ -6101,7 +6225,7 @@ function openTutorialEditor(id, restoredContent) {
     if (!document.body.contains(card) || draftTutorial.justSaved) return;
     try {
       syncInputs();
-      localStorage.setItem(draftKey,
+      safeSet(draftKey,
         JSON.stringify({ savedAt: Date.now(), content: clone(c) }));
       const note = body.querySelector("[data-autosave-note]");
       if (note) note.textContent = "Bozza salvata alle " +
@@ -6295,6 +6419,18 @@ function scheduleSaveDraft() {
   clearTimeout(saveDraftTimer);
   saveDraftTimer = setTimeout(() => saveSiteDraft(false), 1200);
 }
+/* Registro azioni sito: chi salva/pubblica la bozza finisce in
+   audit_logs (visibile in Studio). Limite onesto: è il client a
+   scrivere il log; chi scrive site_config via API diretta bypassa
+   questo registro — la sezione 12 aggiunge un trigger nel DB che
+   registra comunque ogni scrittura su site_config. */
+async function logSiteAction(azione, dettaglio) {
+  if (!state.user || state.demo) return;
+  try {
+    await state.sb.from("audit_logs").insert({
+      attore_email: state.user.email, azione, dettaglio });
+  } catch (_) { /* il log non deve bloccare il salvataggio */ }
+}
 async function saveSiteDraft(notify) {
   if (!state.siteDraft || !canEditSite()) return false;
   const sentJson = JSON.stringify(state.siteDraft);
@@ -6302,6 +6438,8 @@ async function saveSiteDraft(notify) {
     .upsert({ id: "bozza", config: state.siteDraft });
   if (error) { toast("Salvataggio bozza fallito: " + error.message); return false; }
   state.savedDraftJson = sentJson;
+  if (!isSuper()) logSiteAction("SALVA_BOZZA_SITO",
+    "Bozza sito salvata da " + (state.profile?.ruolo || "revisore"));
   if (notify) toast("Bozza del sito salvata.");
   return true;
 }
@@ -6310,6 +6448,8 @@ async function publishSite() {
   if (!await confirmDialog("Pubblicare la bozza del sito? La versione precedente resta nello storico (10 versioni).")) return;
   const { error } = await state.sb.rpc("pubblica_sito");
   if (error) return toast("Pubblicazione fallita: " + error.message);
+  logSiteAction("PUBBLICA_SITO", "Sito pubblicato da " +
+    (state.profile?.ruolo || "utente"));
   state.sitePublic = clone(state.siteDraft);
   state.previewDraft = false;
   renderAll(); toast("Sito pubblicato.");
@@ -8024,7 +8164,7 @@ function renderStudioBackup(body) {
       new Date().toISOString().slice(0, 10) + ".json";
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    try { localStorage.setItem("laboratorio_ultimo_backup", String(Date.now())); } catch (_) {}
+    try { safeSet("laboratorio_ultimo_backup", String(Date.now())); } catch (_) {}
     if (state.user) {
       await state.sb.from("audit_logs").insert({
         attore_email: state.user.email, azione: "EXPORT_BACKUP",

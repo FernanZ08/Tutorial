@@ -647,3 +647,66 @@ alter table public.notifications
 drop policy if exists media_delete_super on storage.objects;
 create policy media_delete_super on storage.objects for delete to authenticated
   using (bucket_id = 'media' and public.mio_ruolo() = 'super');
+
+-- ============================================================
+-- 12. Limiti anti-spam + registro scritture site_config
+--     (2026-12-27, idempotente: rieseguibile da sola)
+-- Da eseguire una volta in Supabase -> SQL Editor -> Run.
+-- Senza questa sezione il sito funziona uguale, ma commenti/like
+-- non hanno limite nel database e le scritture dirette su
+-- site_config (via API, fuori dal sito) non lasciano traccia.
+-- Limiti: commenti max 5/minuto per utente; like+salvataggi
+-- max 30/minuto per utente (insert; togliere resta libero).
+-- ============================================================
+create or replace function public.limite_commenti()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if (select count(*) from public.tutorial_comments
+      where user_id = auth.uid()
+        and creato > now() - interval '1 minute') >= 5 then
+    raise exception 'Troppi commenti di fila: aspetta un minuto.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists t_limite_commenti on public.tutorial_comments;
+create trigger t_limite_commenti before insert on public.tutorial_comments
+  for each row execute function public.limite_commenti();
+
+create or replace function public.limite_like_salva()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  select (select count(*) from public.tutorial_likes
+          where user_id = auth.uid() and creato > now() - interval '1 minute')
+       + (select count(*) from public.tutorial_bookmarks
+          where user_id = auth.uid() and creato > now() - interval '1 minute')
+    into n;
+  if n >= 30 then
+    raise exception 'Troppe azioni di fila: aspetta un minuto.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists t_limite_like on public.tutorial_likes;
+create trigger t_limite_like before insert on public.tutorial_likes
+  for each row execute function public.limite_like_salva();
+drop trigger if exists t_limite_salva on public.tutorial_bookmarks;
+create trigger t_limite_salva before insert on public.tutorial_bookmarks
+  for each row execute function public.limite_like_salva();
+
+-- Ogni scrittura su site_config (bozza o pubblico, anche via API
+-- diretta) lascia una riga in audit_logs con chi l'ha fatta.
+-- Non blocca nulla e non isola i campi: rende visibile l'azione.
+create or replace function public.registra_scrittura_sito()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.audit_logs(attore_email, azione, dettaglio)
+  values (coalesce(public.mia_email(), 'sconosciuto'),
+          case when new.id = 'pubblico' then 'SCRITTURA_SITO_PUBBLICO'
+               else 'SCRITTURA_BOZZA_SITO' end,
+          'Ruolo: ' || coalesce(public.mio_ruolo(), 'nessuno') ||
+          ' · riga site_config: ' || new.id);
+  return new;
+end $$;
+drop trigger if exists t_registra_sito on public.site_config;
+create trigger t_registra_sito after insert or update on public.site_config
+  for each row execute function public.registra_scrittura_sito();
