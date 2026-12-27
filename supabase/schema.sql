@@ -636,3 +636,14 @@ grant select on public.tutorial_stats to anon, authenticated;
 alter table public.notifications
   add column if not exists tutorial_id uuid
   references public.tutorials(id) on delete set null;
+
+-- ============================================================
+-- 11. Pulizia media orfani (2026-12-27, idempotente)
+-- Il super amministratore puo' eliminare dal bucket media anche
+-- file caricati da altri (per la pulizia degli orfani in
+-- Studio -> Dati). Gli altri utenti restano limitati alla
+-- propria cartella (sezione 7).
+-- ============================================================
+drop policy if exists media_delete_super on storage.objects;
+create policy media_delete_super on storage.objects for delete to authenticated
+  using (bucket_id = 'media' and public.mio_ruolo() = 'super');

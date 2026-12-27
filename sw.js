@@ -6,7 +6,7 @@
    e immutabili, quindi niente versioni vecchie; la seconda visita è
    istantanea anche per le foto vecchie senza anteprima leggera.
    Video e file grandi NON vengono mai cachati. */
-const CACHE = "laboratorio-casorati-shell-v48";
+const CACHE = "laboratorio-casorati-shell-v49";
 const MEDIA_CACHE = "laboratorio-casorati-media-v1";
 const MEDIA_MAX_ENTRIES = 150;
 const MEDIA_MAX_BYTES = 8 * 1024 * 1024;
@@ -16,8 +16,8 @@ const SHELL = [
   "./styles.css",
   "./app.js",
   "./manifest.webmanifest",
-  "./icon.svg?v=20261225av",
-  "./logo-casorati.svg?v=20261225av"
+  "./icon.svg?v=20261227a",
+  "./logo-casorati.svg?v=20261227a"
 ];
 
 self.addEventListener("install", (event) => {

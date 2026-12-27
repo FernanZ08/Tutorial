@@ -429,7 +429,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261225av";
+const APP_VERSION = "20261227a";
 async function checkForNewVersion() {
   if (!location.protocol.startsWith("http")) return;
   try {
@@ -1543,6 +1543,79 @@ function saveProgress(tid, set) {
   try { localStorage.setItem("sl-progress-" + tid, JSON.stringify([...set])); }
   catch (_) { /* storage non disponibile */ }
 }
+/* Continua dove eri: ultimi tutorial aperti su QUESTO dispositivo,
+   con la fase in cui ci si era fermati. Solo opere pubblicate. */
+const RECENT_KEY = "sl-recent";
+function loadRecent() {
+  try {
+    const v = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+    return Array.isArray(v) ? v.filter((r) => r && r.id) : [];
+  } catch (_) { return []; }
+}
+function recordRecent(t, fase) {
+  if (!t?.pubblico) return;
+  const total = contentSteps(t.pubblico).length;
+  const prev = loadRecent().find((r) => r.id === t.id);
+  let f = Number.isInteger(fase) ? fase : (prev?.fase ?? 0);
+  f = total ? Math.max(0, Math.min(f, total - 1)) : 0;
+  const list = [{ id: t.id, fase: f, ts: Date.now() },
+    ...loadRecent().filter((r) => r.id !== t.id)].slice(0, 8);
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch (_) {}
+}
+function removeRecent(id) {
+  try { localStorage.setItem(RECENT_KEY,
+    JSON.stringify(loadRecent().filter((r) => r.id !== id))); } catch (_) {}
+}
+function renderContinue() {
+  const items = loadRecent()
+    .map((r) => ({ r, t: state.tutorials.find((x) => x.id === r.id && x.pubblico) }))
+    .filter((x) => x.t).slice(0, 4);
+  if (!items.length) return null;
+  const sec = document.createElement("section");
+  sec.className = "block continue-block no-print";
+  sec.dataset.continue = "";
+  sec.setAttribute("aria-label", "Continua dove eri");
+  sec.innerHTML = `<h3>${icon("clock", "ic-title")} Continua dove eri</h3>
+    <div class="continue-row"></div>`;
+  const row = sec.querySelector(".continue-row");
+  for (const { r, t } of items) {
+    const c = t.pubblico;
+    const total = contentSteps(c).length;
+    const fase = total ? Math.max(0, Math.min(r.fase || 0, total - 1)) : 0;
+    const cover = coverMedia(c);
+    const card = document.createElement("div");
+    card.className = "continue-card";
+    card.innerHTML = `
+      <button type="button" class="continue-open"
+        aria-label="Continua ${escapeHtml(c.titolo || "tutorial")}, fase ${fase + 1}">
+        ${cover.tipo === "video"
+          ? `<video src="${escapeHtml(safeUrl(cover.src))}" muted playsinline preload="metadata"></video>`
+          : cover.src ? `<img src="${escapeHtml(safeUrl(thumbSrc(cover)))}"${corsAttr(thumbSrc(cover))}${thumbFallback(cover)} alt="" loading="lazy" decoding="async" />` : ""}
+        <span class="continue-text"><strong>${escapeHtml(c.titolo || "Senza titolo")}</strong>
+        <small>${icon("play")} ${total ? `Fase ${fase + 1} di ${total}` : "Riprendi"}</small></span>
+      </button>
+      <button type="button" class="continue-remove" title="Togli dai recenti"
+        aria-label="Togli dai recenti">${iconBtn("x", "Togli")}</button>`;
+    card.querySelector(".continue-open").onclick = () => openDrawer(t.id, false, fase);
+    card.querySelector(".continue-remove").onclick = () => {
+      removeRecent(t.id); refreshContinue();
+    };
+    row.appendChild(card);
+  }
+  return sec;
+}
+function refreshContinue() {
+  const canvas = $("page-canvas");
+  if (!canvas) return;
+  const old = canvas.querySelector("[data-continue]");
+  const fresh = renderContinue();
+  if (old && fresh) old.replaceWith(fresh);
+  else if (old) old.remove();
+  else if (fresh) {
+    const vai = canvas.querySelector(".vai-tutorial-bar");
+    if (vai) vai.after(fresh);
+  }
+}
 function authorClickable(c) {
   return Boolean(c?.autore) && c.firma !== "anonimo" &&
     String(c.autore).trim().toLowerCase() !== "anonimo";
@@ -1838,7 +1911,7 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261225av" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261227a" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? `<video class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" muted loop playsinline preload="metadata"></video>`
         : `<img class="hero-media" src="${escapeHtml(safeUrl(thumbSrc(sl)))}"${corsAttr(thumbSrc(sl))}${thumbFallback(sl)} alt="${escapeHtml(sl.titolo || "")}" decoding="async" ${i ? 'loading="lazy" fetchpriority="low"' : 'fetchpriority="high"'} />`;
@@ -2074,6 +2147,8 @@ function renderBlocks() {
       ${icon("grid")}<span>Vai ai tutorial</span>${icon("chevDown")}</button>`;
     vai.querySelector("button").onclick = goToWorksPage;
     canvas.appendChild(vai);
+    const cont = renderContinue();
+    if (cont) canvas.appendChild(cont);
     const hasEventsBlock = (page.blocchi || []).some((b) => b.tipo === "eventi");
     if (!hasEventsBlock && sortedEvents().length) {
       const sec = document.createElement("section");
@@ -2387,7 +2462,7 @@ function renderBlockContent(sec, blk) {
 }
 
 /* ================= Dettaglio, commenti, esposizione, QR ================= */
-function openDrawer(id, fromRoute) {
+function openDrawer(id, fromRoute, resumeFase) {
   const t = state.tutorials.find((x) => x.id === id);
   if (!t) return;
   state.drawerId = id;
@@ -2398,7 +2473,8 @@ function openDrawer(id, fromRoute) {
       state.drawerPushed = true; } catch (_) { /* file:// ecc. */ }
   }
   updateShareMeta(t);
-  renderDrawer(t);
+  recordRecent(t, resumeFase);
+  renderDrawer(t, null, resumeFase);
   loadComments(t);
 }
 function closeDrawer(fromRoute) {
@@ -2409,6 +2485,7 @@ function closeDrawer(fromRoute) {
   }
   state.drawerPushed = false;
   state.drawerId = null;
+  refreshContinue();
   $("detail-drawer").classList.add("hidden");
   $("drawer-backdrop").classList.add("hidden");
   document.body.classList.remove("drawer-open");
@@ -2432,7 +2509,7 @@ function updateShareMeta(t) {
   }
   set('meta[property="og:url"]', operaUrl(t.id));
 }
-function renderDrawer(t, previewContent) {
+function renderDrawer(t, previewContent, resumeFase) {
   const c = previewContent || contentOf(t);
   const cat = CATEGORIES[c.categoria] || { sym: "■", label: c.categoria || "" };
   const drawer = $("detail-drawer");
@@ -2555,6 +2632,7 @@ function renderDrawer(t, previewContent) {
       b.classList.toggle("active", k === stageIndex));
     const activeFase = fase !== undefined ? fase : cur.fase;
     stepBoxes.forEach((b, k) => b.classList.toggle("step-active", k === activeFase));
+    if (activeFase >= 0 && !previewContent) recordRecent(t, activeFase);
   }
   thumbsBox.innerHTML = stageMedia.map((mm, k) => `
     <button type="button" class="detail-thumb" data-thumb="${k}" title="${escapeHtml(mm.label)}"
@@ -2597,6 +2675,7 @@ function renderDrawer(t, previewContent) {
     box.querySelector("[data-step-done]").onchange = (e) => {
       if (e.target.checked) progress.add(i); else progress.delete(i);
       saveProgress(t.id, progress);
+      if (!previewContent) recordRecent(t, i);
       box.classList.toggle("step-done", e.target.checked);
       const done = [...progress].filter((n) => n < totalSteps).length;
       const label = drawer.querySelector("[data-progress-label]");
@@ -2631,12 +2710,21 @@ function renderDrawer(t, previewContent) {
       const first = s.media[0];
       const idx = first ? stageMedia.findIndex((x) => x.src === first.src && x.tipo === first.tipo) : -1;
       if (idx >= 0) selectStage(idx, i);
-      else stepBoxes.forEach((b, k) => b.classList.toggle("step-active", k === i));
+      else { stepBoxes.forEach((b, k) => b.classList.toggle("step-active", k === i));
+        if (!previewContent) recordRecent(t, i); }
     };
     stepBoxes.push(box);
     steps.appendChild(box);
   });
-  selectStage(0);
+  if (Number.isInteger(resumeFase) && totalSteps) {
+    const rf = Math.max(0, Math.min(resumeFase, totalSteps - 1));
+    let idx = stageMedia.findIndex((x) => x.fase === rf);
+    if (idx < 0 && passi[rf].media[0])
+      idx = stageMedia.findIndex((x) => x.src === passi[rf].media[0].src);
+    selectStage(idx >= 0 ? idx : 0, rf);
+    requestAnimationFrame(() => setTimeout(() =>
+      stepBoxes[rf]?.scrollIntoView({ behavior: "smooth", block: "center" }), 60));
+  } else selectStage(0);
   const presentBtn = drawer.querySelector("[data-present]");
   if (presentBtn) presentBtn.onclick = () => openPresentation(t, c);
   /* Swipe orizzontale sul dettaglio: media/fase precedente-successiva. */
@@ -7298,16 +7386,69 @@ async function listBucketMedia() {
   const root = await state.sb.storage.from("media").list("", { limit: 100 });
   if (root.error) throw root.error;
   const folders = (root.data || []).filter((x) => !x.metadata);
-  for (const f of (root.data || []).filter((x) => x.metadata)) out.push({ path: f.name, size: f.metadata.size || 0 });
+  for (const f of (root.data || []).filter((x) => x.metadata)) out.push({ path: f.name, size: f.metadata.size || 0, created: f.created_at || f.updated_at || null });
   if (folders.length > 20) partial = true;
   for (const folder of folders.slice(0, 20)) {
     const r = await state.sb.storage.from("media").list(folder.name, { limit: 100 });
     if (r.error) { partial = true; continue; }
     if ((r.data || []).length >= 100) partial = true;
     for (const f of r.data || []) if (f.metadata)
-      out.push({ path: folder.name + "/" + f.name, size: f.metadata.size || 0 });
+      out.push({ path: folder.name + "/" + f.name, size: f.metadata.size || 0, created: f.created_at || f.updated_at || null });
   }
   return { files: out, partial };
+}
+/* Pulizia media orfani: file nel bucket non citati da nessuna opera
+   (pubblico+bozza), configurazione sito (pubblica+bozza+versioni)
+   o cestino locale. Protezioni: file degli ultimi 7 giorni mai
+   elencati (potrebbero essere appena caricati e non ancora salvati
+   in un'opera); prima di cancellare si rileggono i riferimenti dal
+   database e si cancella solo ciò che resta orfano; cancellazione
+   solo super (policy sezione 11 di schema.sql). */
+function referencedMediaPaths(objects) {
+  const paths = new Set();
+  const scan = (obj) => {
+    if (!obj) return;
+    const txt = typeof obj === "string" ? obj : JSON.stringify(obj);
+    for (const m of txt.matchAll(/\/object\/public\/media\/([^"'\\\s]+)/g)) {
+      try { paths.add(decodeURIComponent(m[1].split("?")[0])); }
+      catch (_) { paths.add(m[1].split("?")[0]); }
+    }
+  };
+  (objects || []).forEach(scan);
+  return paths;
+}
+function localReferencedPaths() {
+  let trash = [];
+  try { trash = JSON.parse(localStorage.getItem(TRASH_KEY) || "[]"); } catch (_) {}
+  return referencedMediaPaths([
+    ...state.tutorials.flatMap((t) => [t.pubblico, t.bozza]),
+    state.sitePublic, state.siteDraft, trash]);
+}
+async function freshReferencedPaths() {
+  const [tut, cfg, ver] = await Promise.all([
+    state.sb.from("tutorials").select("pubblico,bozza"),
+    state.sb.from("site_config").select("config"),
+    state.sb.from("site_versions").select("config")]);
+  if (tut.error || cfg.error || ver.error)
+    throw new Error("riferimenti non rileggibili dal database");
+  let trash = [];
+  try { trash = JSON.parse(localStorage.getItem(TRASH_KEY) || "[]"); } catch (_) {}
+  return referencedMediaPaths([
+    ...(tut.data || []).flatMap((t) => [t.pubblico, t.bozza]),
+    ...(cfg.data || []).map((r) => r.config),
+    ...(ver.data || []).map((r) => r.config),
+    state.siteDraft, trash]);
+}
+function orphanMedia(files, referenced) {
+  const weekAgo = Date.now() - 7 * 24 * 3600 * 1000;
+  const orphans = [], recent = [];
+  for (const f of files) {
+    if (referenced.has(f.path)) continue;
+    const created = f.created ? new Date(f.created).getTime() : 0;
+    if (created > weekAgo) recent.push(f); else orphans.push(f);
+  }
+  orphans.sort((a, b) => b.size - a.size);
+  return { orphans, recent };
 }
 async function renderStudioQuota(el) {
   if (!el) return;
@@ -7342,7 +7483,9 @@ async function renderStudioQuota(el) {
           <span class="mono small">${formatFileSize(f.size)}</span></div>`).join("")
         : `<div class="empty">Nessun video nel bucket.</div>`}
       <p class="muted small">Per liberare spazio: elimina o sostituisci l'opera che usa il video,
-      poi rimuovi il file da Supabase → Storage → media. Qui si elenca soltanto.</p>`;
+      poi rimuovi il file da Supabase → Storage → media. Qui si elenca soltanto.</p>
+      <div data-orphans></div>`;
+    renderOrphans(box.querySelector("[data-orphans]"), files, partial, el);
   } catch (e) {
     box.innerHTML = `<p class="muted small">Uso bucket non leggibile dal sito
       (${escapeHtml(e.message || e)}): controlla Supabase → Storage / Usage.
@@ -7350,6 +7493,71 @@ async function renderStudioQuota(el) {
       ${ref.videos.length ? `<h4 class="section-title">Video citati nelle opere (dimensione ignota)</h4>` +
         ref.videos.slice(0, 10).map((u) => `<div class="list-item"><span class="mono small">${escapeHtml(u.split("/").pop())}</span></div>`).join("") : ""}`;
   }
+}
+function renderOrphans(box, files, partial, quotaEl) {
+  if (!box) return;
+  const { orphans, recent } = orphanMedia(files, localReferencedPaths());
+  const totalSize = orphans.reduce((n, f) => n + f.size, 0);
+  const typeOf = (path) => /\.(mp4|mov|m4v|webm)$/i.test(path) ? "Video"
+    : /\.(jpe?g|png|webp|gif|heic)$/i.test(path) ? "Foto" : "File";
+  box.innerHTML = `
+    <h4 class="section-title">${icon("trash")} Pulizia media orfani</h4>
+    <p class="muted small">File nel bucket non citati da nessuna opera o dalla
+    configurazione del sito. I file degli ultimi 7 giorni sono protetti
+    (${recent.length} non elencati: potrebbero non essere ancora salvati in un'opera).
+    Prima di eliminare, i riferimenti vengono ricontrollati dal database:
+    viene cancellato solo ciò che risulta ancora orfano.
+    ${partial ? "Elenco bucket parziale." : ""}</p>
+    ${orphans.length ? `
+      <p class="mono small"><strong>${orphans.length}</strong> file orfani ·
+      <strong>${formatFileSize(totalSize)}</strong> recuperabili</p>
+      <div data-orphan-list>${orphans.map((f) => `
+        <label class="list-item orphan-item">
+          <input type="checkbox" data-orphan value="${escapeHtml(f.path)}" />
+          <span class="mono small orphan-path">${escapeHtml(f.path)}</span>
+          <span class="tag">${typeOf(f.path)}</span>
+          <span class="mono small">${formatFileSize(f.size)}</span>
+        </label>`).join("")}</div>
+      ${isSuper() ? `<div class="row" style="margin-top:.6rem">
+        <button type="button" class="btn btn-sm btn-alt" data-orphan-all>${icon("check")}<span>Seleziona tutti</span></button>
+        <button type="button" class="btn btn-sm btn-yellow" data-orphan-delete>${icon("trash")}<span>Elimina selezionati</span></button>
+      </div>` : `<p class="muted small">Solo il super amministratore può eliminare i file orfani.</p>`}`
+    : `<div class="empty">Nessun file orfano: tutto ciò che è nel bucket è usato.</div>`}`;
+  const allBtn = box.querySelector("[data-orphan-all]");
+  if (allBtn) allBtn.onclick = () =>
+    box.querySelectorAll("[data-orphan]").forEach((c) => c.checked = true);
+  const delBtn = box.querySelector("[data-orphan-delete]");
+  if (delBtn) delBtn.onclick = async () => {
+    const chosen = [...box.querySelectorAll("[data-orphan]:checked")].map((c) => c.value);
+    if (!chosen.length) { toast("Seleziona almeno un file orfano."); return; }
+    const size = orphans.filter((f) => chosen.includes(f.path))
+      .reduce((n, f) => n + f.size, 0);
+    const ok = await confirmDialog(
+      `Eliminare definitivamente ${chosen.length} file orfani (${formatFileSize(size)})? ` +
+      "Non sono citati da nessuna opera o configurazione. L'operazione non si può annullare.");
+    if (!ok) return;
+    delBtn.disabled = true;
+    try {
+      /* Ricontrollo fresco dal database: cancella solo chi è ancora orfano. */
+      const fresh = await freshReferencedPaths();
+      const safe = chosen.filter((path) => !fresh.has(path));
+      const skipped = chosen.length - safe.length;
+      if (!safe.length) {
+        toast("Nessun file eliminato: risultano tutti usati al ricontrollo.");
+        renderStudioQuota(quotaEl); return;
+      }
+      const { data, error } = await state.sb.storage.from("media").remove(safe);
+      if (error) throw error;
+      const removed = (data || []).length;
+      if (removed < safe.length)
+        toast(`Eliminati ${removed} su ${safe.length}. Se mancano permessi, esegui la sezione 11 di supabase/schema.sql.`);
+      else toast(`Eliminati ${removed} file orfani${skipped ? ` · ${skipped} saltati perché usati` : ""} ✓`);
+      renderStudioQuota(quotaEl);
+    } catch (e) {
+      toast("Eliminazione non riuscita: " + (e.message || e));
+      delBtn.disabled = false;
+    }
+  };
 }
 async function renderStudioSelfCheck(el) {
   if (!el) return;
